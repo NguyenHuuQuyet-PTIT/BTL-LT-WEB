@@ -1,0 +1,70 @@
+import { useState } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { BarChart3, CalendarDays, ClipboardList, LayoutDashboard, LogOut, Menu, Store, Users, X } from "lucide-react";
+import { useAuth } from "../AuthContext";
+
+export function ManagementLayout() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [error, setError] = useState("");
+  const links = user.role === "admin"
+    ? [
+        ["/admin", "Tổng quan", LayoutDashboard],
+        ["/admin/courts", "Danh sách sân", Store],
+        ["/admin/bookings", "Lịch đặt", ClipboardList],
+        ["/admin/users", "Tài khoản", Users],
+      ]
+    : [
+        ["/owner/stats", "Tổng quan", BarChart3],
+        ["/owner/courts", "Sân của tôi", Store],
+        ["/owner/bookings", "Lịch đặt", ClipboardList],
+      ];
+
+  async function handleLogout() {
+    try {
+      await logout();
+      navigate("/owner/login", { replace: true });
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <div className="management-shell">
+      <aside className="management-sidebar">
+        <div className="management-sidebar-head">
+          <Link className="management-brand" to={user.role === "admin" ? "/admin" : "/owner/stats"}>
+            <span><CalendarDays size={21} /></span>
+            <span>Sân Nhà<small>KHU QUẢN LÝ</small></span>
+          </Link>
+          <button className="management-menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? "Đóng menu quản lý" : "Mở menu quản lý"} aria-expanded={menuOpen}>
+            {menuOpen ? <X size={22} /> : <Menu size={22} />}
+          </button>
+        </div>
+        <div className={`management-sidebar-content${menuOpen ? " is-open" : ""}`}>
+          <p className="management-nav-label">KHÔNG GIAN LÀM VIỆC</p>
+          <nav className="management-nav" aria-label="Điều hướng quản lý">
+            {links.map(([to, label, Icon]) => (
+              <NavLink key={to} to={to} end={to === "/admin"} onClick={() => setMenuOpen(false)}>
+                <Icon size={19} /> {label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="management-sidebar-bottom">
+            <Link to="/">Về trang đặt sân</Link>
+            <button onClick={handleLogout}><LogOut size={18} /> Đăng xuất</button>
+            {error && <p role="alert">{error}</p>}
+          </div>
+        </div>
+      </aside>
+      <div className="management-body">
+        <header className="management-topbar">
+          <div><span>Không gian quản lý</span><strong>{user.role === "admin" ? "Quản trị hệ thống" : "Chủ sân"}</strong></div>
+          <div className="management-account"><span className="avatar">{user.name.charAt(0).toUpperCase()}</span><div><strong>{user.name}</strong><small>{user.role === "admin" ? "Quản trị viên" : "Chủ sân"}</small></div></div>
+        </header>
+        <main className="management-content"><Outlet /></main>
+      </div>
+    </div>
+  );
+}

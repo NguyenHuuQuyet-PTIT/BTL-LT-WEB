@@ -4,9 +4,26 @@ import { Booking } from "../models/Booking.js";
 import { requireAuth, requireOwner } from "../middleware/auth.js";
 import { buildSlots, isFutureSlot, validateDate } from "../lib/slots.js";
 import { httpError, validateObjectId } from "../lib/http.js";
+import courtImages from "../lib/court-images.json" with { type: "json" };
 
 export const courtsRouter = Router();
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function publicCourt(court) {
+  const { source, ...details } = court;
+  let imageUrl = courtImages[String(court._id)] || details.imageUrl;
+  try {
+    const hostname = new URL(imageUrl).hostname;
+    if (hostname === "alobo.vn" || hostname.endsWith(".alobo.vn")) imageUrl = "";
+  } catch { /* Relative image paths stay on this website. */ }
+  return {
+    ...details,
+    imageUrl,
+    bookingEnabled: source?.provider !== "alobo",
+    publishedHours: source?.publishedHours || "",
+    contactPhone: source?.contactPhone || "",
+  };
+}
 
 function courtInput(body = {}) {
   const {
@@ -90,23 +107,25 @@ courtsRouter.get("/", async (req, res) => {
   }
   const [courts, total] = await Promise.all([
     Court.find(query)
+      .select("-source.bookingUrl -source.referenceUrl")
       .sort({ imageUrl: -1, createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
     Court.countDocuments(query),
   ]);
-  res.json({ courts, total, page, pages: Math.ceil(total / limit) });
+  res.json({ courts: courts.map(publicCourt), total, page, pages: Math.ceil(total / limit) });
 });
 
 courtsRouter.get("/:id", async (req, res) => {
   if (!validateObjectId(req.params.id))
     throw httpError(404, "Không tìm thấy sân.");
   const court = await Court.findOne({ _id: req.params.id, active: true })
+    .select("-source.bookingUrl -source.referenceUrl")
     .populate("owner", "name")
     .lean();
   if (!court) throw httpError(404, "Không tìm thấy sân.");
-  res.json({ court });
+  res.json({ court: publicCourt(court) });
 });
 
 courtsRouter.get("/:id/availability", async (req, res) => {
@@ -118,7 +137,7 @@ courtsRouter.get("/:id/availability", async (req, res) => {
   }).lean();
   if (!court) throw httpError(404, "Không tìm thấy sân.");
   if (court.source?.provider === "alobo")
-    throw httpError(409, "Vui lòng kiểm tra lịch sân trên trang đặt lịch bên ngoài.");
+    throw httpError(409, "Lịch trống của sân này chưa được cập nhật.");
   try {
     validateDate(req.query.date);
   } catch (error) {

@@ -61,7 +61,7 @@ export default function CourtDetail() {
     };
   }, [id]);
   useEffect(() => {
-    if (!court || court._id !== id || court.source?.provider === "alobo") return;
+    if (!court || court._id !== id || court.bookingEnabled === false) return;
     let active = true;
     setSlotsLoading(true);
     setSelected([]);
@@ -125,7 +125,7 @@ export default function CourtDetail() {
         </Link>
       </div>
     );
-  if (court.source?.provider === "alobo") return <ExternalCourt court={court} />;
+  if (court.bookingEnabled === false) return <ExternalCourt court={court} />;
   return (
     <div className="container page-space page-enter">
       <Link to="/" className="back-link">

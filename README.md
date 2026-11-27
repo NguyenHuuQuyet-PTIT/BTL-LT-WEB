@@ -4,11 +4,12 @@ Sân Nhà giúp người chơi tìm sân, xem lịch trống theo khung 30 phút
 
 ## Chức năng
 
-- Đăng ký, đăng nhập, đăng xuất và cập nhật thông tin tài khoản; tài khoản có thể là người chơi hoặc chủ sân.
+- Đăng ký và đăng nhập bằng email hoặc số điện thoại kèm mật khẩu, hoặc đăng nhập Google sau khi cấu hình. Người chơi xác thực email hoặc số điện thoại một lần trước khi đặt sân.
 - Tìm kiếm, lọc theo môn thể thao và khu vực, phân trang, xem chi tiết sân và lịch trống.
 - Chọn một hoặc nhiều khung 30 phút, lưu lựa chọn trong giỏ, xác nhận đặt, đổi giờ và hủy lịch chưa bắt đầu.
 - Chủ sân thêm, sửa và ẩn sân của mình; xem lịch đặt và thống kê. Ẩn sân không xóa lịch sử đặt sân.
-- Sân từ ALOBO được lưu trong Atlas cùng nguồn tham khảo. Vì lịch và giá chưa được đồng bộ, người dùng kiểm tra và đặt các sân này trên ALOBO.
+- Admin có cổng quản trị riêng để xem tài khoản, sân, lịch đặt và thay đổi trạng thái hiển thị sân. Phiên đăng nhập của người chơi và khu quản lý được lưu riêng.
+- Một số sân được nhập từ nguồn công khai. Những sân này hiển thị thông tin địa điểm nhưng chưa hỗ trợ đặt trực tuyến vì chưa có giá và lịch trống.
 - Doanh thu hiển thị là **doanh thu dự kiến của các lịch đã xác nhận**, chưa phản ánh việc thu tiền. Ứng dụng không tích hợp thanh toán trực tuyến.
 
 ## Công nghệ
@@ -62,15 +63,48 @@ npm run dev
 
 Mở địa chỉ Vite được hiển thị trong terminal, mặc định là `http://127.0.0.1:5173`. API chạy ở cổng `4000`; Vite chuyển các yêu cầu `/api` sang API trong lúc phát triển.
 
-Tạo tài khoản **Quản lý sân** tại trang đăng ký, sau đó thêm sân trong mục **Quản lý sân**. Để cập nhật danh sách sân được công bố trong bài viết chính thức của ALOBO, chạy:
+- **Người chơi:** vào `http://127.0.0.1:5173/login` hoặc nhấn **Đăng nhập** ở trang chính.
+- **Chủ sân và admin:** vào `http://127.0.0.1:5173/owner/login` hoặc nhấn **Khu quản lý**. Chủ sân mới đăng ký từ trang này, sau đó có thể thêm và quản lý sân của mình.
+- **Thêm chủ sân:** admin mở **Tài khoản → Thêm chủ sân**, nhập họ tên, email hoặc số điện thoại và mật khẩu ban đầu, sau đó cung cấp thông tin đăng nhập an toàn cho người đó. Chủ sân đăng nhập tại cổng quản lý và chỉ quản lý sân thuộc tài khoản mình, không có quyền quản lý tài khoản của người khác. Chủ sân cũng có thể tự đăng ký từ cổng quản lý.
+- Admin không thể tự đăng ký vai trò quản trị qua website. Sau khi tạo tài khoản và xác thực email tại **Tài khoản**, chạy lệnh sau trong terminal để cấp quyền cho tài khoản đã xác thực:
+
+```bash
+npm run admin:grant -- quyetnh.ptit@gmail.com
+```
+
+Đăng nhập lại ở cổng quản lý sau khi cấp quyền. Trước khi xác thực email lần đầu, cần cấu hình gửi email theo hướng dẫn dưới đây. Sau khi đăng nhập bằng Google với tài khoản Gmail, email do Google xác thực có thể được dùng để cấp quyền.
+
+Để cập nhật danh sách sân công khai, chạy:
 
 ```bash
 npm run import:alobo
 ```
 
-Lệnh đọc thông tin công khai từ [bài viết ALOBO](https://www.alobo.vn/cach-dat-san-cau-long-online-vo-cung-don-gian-qua-ung-dung-alobo/), [danh sách sân cầu lông](https://www.alobo.vn/dia-diem-dat-san-cau-long-ha-noi/), [sân pickleball Hà Nội](https://www.alobo.vn/san-pickleball-o-ha-noi-dang-de-trai-nghiem/), [các sân Kiên Giang](https://www.alobo.vn/8-san-cau-long-pickleball-kien-giang-ma-dan-the-thao-nen-biet/) và [sân bóng Huyền Anh 2](https://www.alobo.vn/cung-alobo-kham-pha-san-bong-huyen-anh-2/). Dữ liệu được lưu vào MongoDB và có thể nhập lại mà không tạo bản trùng. Một số sân có thêm giờ hoạt động, số liên hệ, hình ảnh và liên kết đặt sân do ALOBO công bố. Sân do người dùng tự thêm không bị ghi đè. Danh sách này không phải danh mục đầy đủ hoặc đồng bộ theo thời gian thực; thông tin có thể thay đổi. Với sân ALOBO, hãy kiểm tra giá, giờ trống và đặt lịch trên ALOBO.
+Lệnh đọc tên, địa chỉ và các thông tin được công bố, lưu vào MongoDB và có thể nhập lại mà không tạo bản trùng. Một số sân có thêm giờ hoạt động, số liên hệ và hình ảnh. Sân do người dùng tự thêm không bị ghi đè. Danh sách này không đồng bộ theo thời gian thực; thông tin có thể thay đổi. Các sân chưa có dữ liệu giá và lịch trống chưa hỗ trợ đặt trực tuyến trên Sân Nhà.
 
-### 4. Kiểm thử và bản dựng
+### 4. Cấu hình xác thực email miễn phí để chạy thử
+
+1. Bật **Xác minh 2 bước** cho tài khoản Google dùng để gửi email, sau đó mở [Mật khẩu ứng dụng Google](https://myaccount.google.com/apppasswords).
+2. Tạo mật khẩu ứng dụng tên `Sân Nhà`. Google có thể không cho tạo mật khẩu ứng dụng với một số tài khoản trường học, cơ quan hoặc tài khoản có thiết lập bảo mật đặc biệt.
+3. Mở `.env` trên máy và điền `SMTP_USER` bằng địa chỉ Gmail dùng để gửi, `SMTP_PASSWORD` bằng mật khẩu ứng dụng vừa tạo. Đây không phải mật khẩu đăng nhập Gmail thông thường; không gửi mật khẩu ứng dụng vào chat hoặc đưa lên Git.
+4. Khởi động lại `npm run dev`. Người dùng có thể nhận mã trong mục **Tài khoản** hoặc ngay trước khi xác nhận đặt sân. Mã có hiệu lực 10 phút.
+
+Gmail giới hạn số thư gửi, nên cách này phù hợp cho bài tập và chạy thử; xem [giới hạn gửi của Gmail](https://support.google.com/mail/answer/22839?hl=vi).
+
+### 5. Cấu hình nút đăng nhập Google
+
+1. Mở [Google Cloud Console](https://console.cloud.google.com/), tạo hoặc chọn dự án. Vào **Google Auth Platform**, thiết lập màn hình đồng ý, chọn loại người dùng phù hợp và thêm địa chỉ Gmail vào danh sách người kiểm thử nếu ứng dụng đang ở chế độ thử nghiệm.
+2. Tạo **OAuth client ID** loại **Web application**. Thêm `http://127.0.0.1:5173` vào **Authorized JavaScript origins** và `http://127.0.0.1:5173/api/auth/google/callback` vào **Authorized redirect URIs**.
+3. Điền `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` trong `.env`; `GOOGLE_REDIRECT_URI` phải đúng với callback đã khai báo. Khởi động lại ứng dụng. Nếu chạy `npm run build` rồi `npm start` ở cổng 4000, phải khai báo thêm callback `http://127.0.0.1:4000/api/auth/google/callback` ở Google và đổi `GOOGLE_REDIRECT_URI` tương ứng.
+4. Nếu địa chỉ đã được đăng ký bằng mật khẩu, hãy đăng nhập và xác thực email của tài khoản trước khi dùng Google với cùng địa chỉ. Việc liên kết tự động chỉ thực hiện khi Google có thẩm quyền xác thực địa chỉ đó (Gmail hoặc tài khoản Workspace).
+
+Khi chưa cấu hình, nút Google được hiển thị ở trạng thái chưa hoạt động. Không đưa client secret vào Git hoặc gửi trong chat. Hướng dẫn chính thức: [Google OAuth cho ứng dụng web](https://developers.google.com/identity/protocols/oauth2/web-server).
+
+### 6. Cấu hình SMS tùy chọn
+
+Tạo tài khoản [Twilio Verify](https://www.twilio.com/docs/verify/quickstarts), tạo Verify Service, rồi điền `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` và `TWILIO_VERIFY_SERVICE_SID` trong `.env`. Khởi động lại ứng dụng. Bản dùng thử chỉ gửi được đến số đã xác minh trong Twilio và có giới hạn thời gian, số lượng; muốn phục vụ số điện thoại bất kỳ thường cần nâng cấp và có chi phí. Khi chưa cấu hình, tài khoản đăng ký bằng số điện thoại không thể nhận mã hoặc đặt sân.
+
+### 7. Kiểm thử và bản dựng
 
 ```bash
 npm test
@@ -79,16 +113,17 @@ npm run build
 npm start
 ```
 
-Lệnh kiểm thử tạo MongoDB tạm thời độc lập, không sử dụng dữ liệu Atlas. Lần chạy đầu có thể cần tải chương trình MongoDB vào thư mục `.qa/mongodb-binaries`, nên cần mạng và dung lượng trống. Kiểm thử giao diện cần Chrome hoặc Edge; nếu không có, cài Chromium bằng `npx playwright install chromium`. `npm start` phục vụ bản dựng trong `dist` và API cùng một cổng; hãy chạy `npm run build` trước. Khi triển khai công khai, cấu hình `NODE_ENV=production`, `MONGODB_URI` và `JWT_SECRET` trong biến môi trường của dịch vụ lưu trữ.
+Lệnh kiểm thử tạo MongoDB tạm thời độc lập, không sử dụng dữ liệu Atlas. Các dịch vụ gửi mã và Google được giả lập riêng trong kiểm thử tự động; cần cấu hình và thử với tài khoản thật để xác nhận dịch vụ ngoài hoạt động. Lần chạy đầu có thể cần tải chương trình MongoDB vào thư mục `.qa/mongodb-binaries`, nên cần mạng và dung lượng trống. Kiểm thử giao diện cần Chrome hoặc Edge; nếu không có, cài Chromium bằng `npx playwright install chromium`. `npm start` phục vụ bản dựng trong `dist` và API cùng một cổng; hãy chạy `npm run build` trước. Khi triển khai công khai, cấu hình `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET` và các biến dịch vụ cần dùng trong môi trường của dịch vụ lưu trữ.
 
 ## API chính
 
 | Nhóm | Endpoint |
 | --- | --- |
-| Tài khoản | `POST /api/auth/register`, `POST /api/auth/login`, `GET/PATCH /api/auth/me`, `POST /api/auth/logout` |
+| Tài khoản | `POST /api/auth/register`, `POST /api/auth/login`, `GET/PATCH /api/auth/me`, `POST /api/auth/logout`, `POST /api/auth/verification/send`, `POST /api/auth/verification/check` |
 | Sân | `GET/POST /api/courts`, `GET/PUT/DELETE /api/courts/:id`, `GET /api/courts/:id/availability?date=YYYY-MM-DD` |
 | Đặt sân | `POST /api/bookings`, `GET /api/bookings/mine`, `PUT /api/bookings/:id`, `PATCH /api/bookings/:id/cancel` |
 | Chủ sân | `GET /api/owner/courts`, `GET /api/owner/bookings`, `GET /api/owner/stats` |
+| Admin | `GET /api/admin/overview`, `GET /api/admin/courts`, `PATCH /api/admin/courts/:id/status`, `GET/POST /api/admin/users`, `GET /api/admin/bookings` |
 
 API kiểm tra vai trò và quyền sở hữu ở phía server. Giới hạn đăng nhập hiện dùng bộ nhớ tiến trình; khi triển khai nhiều phiên bản cần bổ sung cơ chế giới hạn dùng chung hoặc cấu hình bảo vệ ở nền tảng lưu trữ.
 
@@ -97,4 +132,4 @@ API kiểm tra vai trò và quyền sở hữu ở phía server. Giới hạn đ
 - [Bảng màu và thành phần trong Figma](https://www.figma.com/design/7sRenWLL0rlbDNlmL9umNI)
 - [Hướng dẫn nhận diện trong Canva](https://canva.link/t3iuqctci4vi3zd)
 
-Ảnh trên phần giới thiệu là ảnh minh họa, không đại diện cho một sân cụ thể. Hình trên một số sân được liên kết từ bài giới thiệu của ALOBO; sân chưa có hình được hiển thị bằng hình đồ họa có chú thích.
+Ảnh trên phần giới thiệu là ảnh minh họa, không đại diện cho một sân cụ thể. Sân chưa có hình được hiển thị bằng hình đồ họa có chú thích.
