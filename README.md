@@ -63,6 +63,8 @@ npm run dev
 
 Mở địa chỉ Vite được hiển thị trong terminal, mặc định là `http://127.0.0.1:5173`. API chạy ở cổng `4000`; Vite chuyển các yêu cầu `/api` sang API trong lúc phát triển.
 
+Khi thay đổi `.env` hoặc mã trong thư mục `server`, dừng và chạy lại `npm run dev` để áp dụng. Phần giao diện vẫn tự cập nhật khi sửa mã.
+
 - **Người chơi:** vào `http://127.0.0.1:5173/login` hoặc nhấn **Đăng nhập** ở trang chính.
 - **Chủ sân và admin:** vào `http://127.0.0.1:5173/owner/login` hoặc nhấn **Khu quản lý**. Chủ sân mới đăng ký từ trang này, sau đó có thể thêm và quản lý sân của mình.
 - **Thêm chủ sân:** admin mở **Tài khoản → Thêm chủ sân**, nhập họ tên, email hoặc số điện thoại và mật khẩu ban đầu, sau đó cung cấp thông tin đăng nhập an toàn cho người đó. Chủ sân đăng nhập tại cổng quản lý và chỉ quản lý sân thuộc tài khoản mình, không có quyền quản lý tài khoản của người khác. Chủ sân cũng có thể tự đăng ký từ cổng quản lý.
@@ -88,6 +90,8 @@ Lệnh đọc tên, địa chỉ và các thông tin được công bố, lưu v
 2. Tạo mật khẩu ứng dụng với tên gợi nhớ, ví dụ `Mân Đàn.FC`. Nếu đã tạo mật khẩu ứng dụng trước đó thì có thể tiếp tục dùng. Google có thể không cho tạo mật khẩu ứng dụng với một số tài khoản trường học, cơ quan hoặc tài khoản có thiết lập bảo mật đặc biệt.
 3. Mở `.env` trên máy và điền `SMTP_USER` bằng địa chỉ Gmail dùng để gửi, `SMTP_PASSWORD` bằng mật khẩu ứng dụng vừa tạo. Đây không phải mật khẩu đăng nhập Gmail thông thường; không gửi mật khẩu ứng dụng vào chat hoặc đưa lên Git.
 4. Khởi động lại `npm run dev`. Người dùng có thể nhận mã trong mục **Tài khoản** hoặc ngay trước khi xác nhận đặt sân. Mã có hiệu lực 10 phút.
+
+Email xác thực có tên Mân Đàn.FC, logo, tiêu đề chuyển màu nhẹ và ảnh thác nước động được gửi kèm trong thư. Một số ứng dụng email có thể chỉ hiển thị ảnh tĩnh hoặc ẩn ảnh; mã vẫn có trong nội dung chữ.
 
 Gmail giới hạn số thư gửi, nên cách này phù hợp cho bài tập và chạy thử; xem [giới hạn gửi của Gmail](https://support.google.com/mail/answer/22839?hl=vi).
 

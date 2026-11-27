@@ -1,9 +1,24 @@
-@import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
+
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/dm-sans.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Lora";
+  src: url("/fonts/lora.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
 
 :root {
   font-family:
-    "Be Vietnam Pro",
+    "DM Sans",
     system-ui,
     -apple-system,
     sans-serif;
@@ -2121,4 +2136,60 @@ body { color: var(--ink); }
   .home-page .hero-scene, .home-page .hero-content { transform: none; opacity: 1; }
   .home-page .hero-scroll { opacity: 1; bottom: 25px; }
   @media (max-width: 700px) { .home-page .hero { height: calc(100svh - 68px); } }
+}
+
+/* A continuous rainbow moves through the brand and the main headings. */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  :is(.rainbow-brand, main h1, .section-heading h2, .management-feature h2, .management-auth-copy h2) {
+    background-image: linear-gradient(90deg,
+      #d32038 0%, #c84c00 7.14%, #ac7100 14.29%, #087c3a 21.43%, #007c91 28.57%, #245ad5 35.71%, #a020c2 42.86%,
+      #d32038 50%, #c84c00 57.14%, #ac7100 64.29%, #087c3a 71.43%, #007c91 78.57%, #245ad5 85.71%, #a020c2 92.86%, #d32038 100%);
+    background-size: 200% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    animation: rainbow-flow 5s linear infinite;
+  }
+
+  :is(main h1, .section-heading h2, .management-feature h2, .management-auth-copy h2) {
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  .auth-heading h1 { margin-inline: auto; }
+  .management-auth-card .auth-heading h1 { margin-inline: 0; }
+
+  :is(.rainbow-on-dark, .home-page .hero h1, .management-feature h2, .management-auth-copy h2) {
+    background-image: linear-gradient(90deg,
+      #ff485a 0%, #ff9b2f 7.14%, #ffe52f 14.29%, #68ed77 21.43%, #25dfe8 28.57%, #6d9fff 35.71%, #d978ff 42.86%,
+      #ff485a 50%, #ff9b2f 57.14%, #ffe52f 64.29%, #68ed77 71.43%, #25dfe8 78.57%, #6d9fff 85.71%, #d978ff 92.86%, #ff485a 100%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :is(.rainbow-brand, main h1, .section-heading h2, .management-feature h2, .management-auth-copy h2) {
+      animation: none;
+    }
+  }
+}
+
+@keyframes rainbow-flow {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+
+/* A softer display face gives headings their own voice; controls stay clear. */
+h1, h2 {
+  font-family: "Lora", Georgia, serif;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+.home-page .hero h1 {
+  letter-spacing: -.035em;
+  line-height: 1.2;
+}
+
+:is(.section-heading h2, .page-heading h1, .detail-heading h1, .auth-heading h1, .management-auth-copy h2) {
+  letter-spacing: -.025em;
 }
