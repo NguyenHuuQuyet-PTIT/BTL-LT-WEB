@@ -30,6 +30,16 @@ Mỗi khung 30 phút là một bản ghi đặt sân. Chỉ mục duy nhất tr�
 
 ## Chạy trên máy
 
+### Xem thử ngay, chưa cần Atlas
+
+Sau khi cài thư viện bằng `npm install`, chạy:
+
+```bash
+npm run demo
+```
+
+Mở `http://127.0.0.1:5173`. Bản thử sử dụng MongoDB tạm thời và ba sân minh họa; dữ liệu sẽ bị xóa khi dừng. Để xem chức năng chủ sân, đăng nhập tài khoản mẫu `owner@demo.local` với mật khẩu `password123`. Tài khoản này chỉ tồn tại trong bản xem thử, không được tạo trên Atlas.
+
 ### 1. Yêu cầu
 
 - Node.js **22.12 trở lên** và npm.
