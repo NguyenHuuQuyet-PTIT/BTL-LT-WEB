@@ -41,13 +41,13 @@ export function Layout() {
             className="brand"
             to="/"
             onClick={() => setMenuOpen(false)}
-            aria-label="Sân Nhà, về trang chủ"
+            aria-label="Mân Đàn, về trang chủ"
           >
             <span className="brand-icon">
               <CalendarDays size={21} strokeWidth={2.4} />
             </span>
             <span>
-              Sân Nhà<span className="brand-dot">.</span>
+              Mân Đàn<span className="brand-dot">.</span>
             </span>
           </Link>
           <nav
@@ -138,7 +138,7 @@ export function Layout() {
       <footer className="site-footer">
         <div className="container footer-inner">
           <Link className="footer-brand" to="/">
-            Sân Nhà<span>.</span>
+            Mân Đàn<span>.</span>
           </Link>
           <p>Mỗi cuộc chơi bắt đầu từ một sân phù hợp.</p>
           <span>Đặt sân thể thao dễ dàng hơn.</span>

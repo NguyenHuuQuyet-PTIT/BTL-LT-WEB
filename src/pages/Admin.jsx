@@ -4,6 +4,7 @@ import { CalendarDays, Eye, EyeOff, Plus, Store, Users } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDate, money, time } from "../lib/format";
 import { ConfirmDialog, ErrorNotice } from "../components/Common";
+import ManagementWelcome from "../components/ManagementWelcome";
 
 function useAdminData(path, page = 1, refresh = 0) {
   const [state, setState] = useState({ data: null, error: "" });
@@ -36,7 +37,8 @@ function Pagination({ data, page, setPage }) {
 export function AdminOverview() {
   const { data, error } = useAdminData("/admin/overview");
   return <div className="container page-space page-enter">
-    <PageHeading title="Tổng quan">Theo dõi hoạt động trên toàn hệ thống Sân Nhà.</PageHeading>
+    <PageHeading title="Tổng quan">Theo dõi hoạt động trên toàn hệ thống Mân Đàn.</PageHeading>
+    <ManagementWelcome admin />
     <LoadState data={data} error={error} />
     {data && <>
       <div className="stats-grid">
@@ -44,7 +46,6 @@ export function AdminOverview() {
         <Link className="stat-card management-stat-link" to="/admin/courts"><span className="stat-icon"><Store size={20} /></span><p>Sân đang hiển thị</p><strong>{data.courts}</strong></Link>
         <Link className="stat-card management-stat-link" to="/admin/bookings"><span className="stat-icon"><CalendarDays size={20} /></span><p>Lịch đặt</p><strong>{data.bookings}</strong></Link>
       </div>
-      <div className="panel management-welcome"><h2>Quản lý tại một nơi</h2><p>Kiểm tra danh sách sân, lịch đặt và tài khoản từ thanh điều hướng.</p><Link className="button button-secondary" to="/admin/courts">Xem danh sách sân</Link></div>
     </>}
   </div>;
 }

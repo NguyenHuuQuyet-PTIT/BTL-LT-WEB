@@ -36,7 +36,7 @@ export function ManagementLayout() {
         <div className="management-sidebar-head">
           <Link className="management-brand" to={user.role === "admin" ? "/admin" : "/owner/stats"}>
             <span><CalendarDays size={21} /></span>
-            <span>Sân Nhà<small>KHU QUẢN LÝ</small></span>
+            <span>Mân Đàn.<small>KHU QUẢN LÝ</small></span>
           </Link>
           <button className="management-menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? "Đóng menu quản lý" : "Mở menu quản lý"} aria-expanded={menuOpen}>
             {menuOpen ? <X size={22} /> : <Menu size={22} />}

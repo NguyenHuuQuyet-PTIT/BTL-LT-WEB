@@ -12,6 +12,7 @@ import {
 import { api } from "../lib/api";
 import { formatDate, money, time } from "../lib/format";
 import { ConfirmDialog, CourtVisual, ErrorNotice } from "../components/Common";
+import ManagementWelcome from "../components/ManagementWelcome";
 
 const sports = ["Cầu lông", "Bóng đá", "Tennis", "Pickleball", "Bóng rổ"];
 const options = Array.from({ length: 49 }, (_, index) => index * 30);
@@ -377,6 +378,7 @@ export function OwnerStats() {
         <h1>Thống kê sân</h1>
         <p>Thông tin được tổng hợp từ các lịch đặt đã xác nhận.</p>
       </div>
+      <ManagementWelcome />
       {error ? (
         <ErrorNotice message={error} />
       ) : !data ? (
