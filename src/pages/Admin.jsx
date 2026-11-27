@@ -37,7 +37,7 @@ function Pagination({ data, page, setPage }) {
 export function AdminOverview() {
   const { data, error } = useAdminData("/admin/overview");
   return <div className="container page-space page-enter">
-    <PageHeading title="Tổng quan">Theo dõi hoạt động trên toàn hệ thống Mân Đàn.</PageHeading>
+    <PageHeading title="Tổng quan">Theo dõi hoạt động trên toàn hệ thống Mân Đàn.FC.</PageHeading>
     <ManagementWelcome admin />
     <LoadState data={data} error={error} />
     {data && <>

@@ -151,7 +151,7 @@ export default function CourtDetail() {
             <h2>Về sân này</h2>
             <p>
               {court.description ||
-                "Chọn thời gian phù hợp và đặt sân trực tiếp trên Mân Đàn."}
+                "Chọn thời gian phù hợp và đặt sân trực tiếp trên Mân Đàn.FC."}
             </p>
             <div className="detail-facts">
               <span>

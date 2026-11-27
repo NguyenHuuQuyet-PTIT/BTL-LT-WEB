@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../AuthContext";
+import BrandIcon from "./BrandIcon";
 
 export function Layout() {
   const { user, logout } = useAuth();
@@ -41,13 +42,11 @@ export function Layout() {
             className="brand"
             to="/"
             onClick={() => setMenuOpen(false)}
-            aria-label="Mân Đàn, về trang chủ"
+            aria-label="Mân Đàn.FC, về trang chủ"
           >
-            <span className="brand-icon">
-              <CalendarDays size={21} strokeWidth={2.4} />
-            </span>
+            <BrandIcon />
             <span>
-              Mân Đàn<span className="brand-dot">.</span>
+              Mân Đàn<span className="brand-dot">.</span>FC
             </span>
           </Link>
           <nav
@@ -138,7 +137,7 @@ export function Layout() {
       <footer className="site-footer">
         <div className="container footer-inner">
           <Link className="footer-brand" to="/">
-            Mân Đàn<span>.</span>
+            Mân Đàn<span>.</span>FC
           </Link>
           <p>Mỗi cuộc chơi bắt đầu từ một sân phù hợp.</p>
           <span>Đặt sân thể thao dễ dàng hơn.</span>

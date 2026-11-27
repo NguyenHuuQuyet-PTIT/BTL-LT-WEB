@@ -78,17 +78,17 @@ try {
   };
   await page.goto(`${base}/login`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Chào mừng trở lại" }).waitFor();
-  assert.equal(await page.title(), "Mân Đàn. — Đặt sân thể thao");
-  assert.equal(await page.locator(".brand").innerText(), "Mân Đàn.");
-  await page.getByText("Đăng nhập để tiếp tục đặt sân cùng Mân Đàn.").waitFor();
+  assert.equal(await page.title(), "Mân Đàn.FC — Đặt sân thể thao");
+  assert.equal(await page.locator(".brand").innerText(), "Mân Đàn.FC");
+  await page.getByText("Đăng nhập để tiếp tục đặt sân cùng Mân Đàn.FC.").waitFor();
   await screenshot(page, "customer-login-desktop");
   await page.goto(`${base}/owner/login`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Đăng nhập quản lý" }).waitFor();
-  assert.equal(await page.locator(".management-auth-brand").innerText(), "Mân Đàn.");
+  assert.equal(await page.locator(".management-auth-brand").innerText(), "Mân Đàn.FC");
   await screenshot(page, "management-login-desktop");
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.locator(".court-card").first().waitFor();
-  assert.equal(await page.locator(".footer-brand").innerText(), "Mân Đàn.");
+  assert.equal(await page.locator(".footer-brand").innerText(), "Mân Đàn.FC");
   const introLayout = await page.evaluate(() => ({
     hero: document.querySelector(".hero").getBoundingClientRect().bottom,
     search: document.querySelector(".search-container").getBoundingClientRect().top,
@@ -207,7 +207,7 @@ try {
   ]);
   await page.getByRole("navigation", { name: "Điều hướng quản lý" }).waitFor();
   await page.getByRole("heading", { name: "Thống kê sân" }).waitFor();
-  assert.match(await page.locator(".management-brand").innerText(), /Mân Đàn\./);
+  assert.match(await page.locator(".management-brand").innerText(), /Mân Đàn\.FC/);
   await page.waitForFunction(() => {
     const image = document.querySelector(".management-feature img");
     return image?.complete && image.naturalWidth > 0;
@@ -345,7 +345,7 @@ try {
   await adminPage.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await Promise.all([adminPage.waitForURL(`${base}/admin`), adminPage.getByRole("button", { name: "Đăng nhập", exact: true }).click()]);
   await adminPage.getByRole("heading", { name: "Tổng quan" }).waitFor();
-  assert.match(await adminPage.locator(".management-brand").innerText(), /Mân Đàn\./);
+  assert.match(await adminPage.locator(".management-brand").innerText(), /Mân Đàn\.FC/);
   await adminPage.waitForFunction(() => {
     const image = document.querySelector(".management-feature img");
     return image?.complete && image.naturalWidth > 0;
