@@ -23,6 +23,8 @@ bookingsRouter.post("/", async (req, res) => {
   if (!validateObjectId(courtId)) throw httpError(400, "Sân không hợp lệ.");
   const court = await Court.findOne({ _id: courtId, active: true }).lean();
   if (!court) throw httpError(404, "Sân không còn hoạt động.");
+  if (court.source?.provider === "alobo")
+    throw httpError(409, "Vui lòng đặt sân này qua trang đặt lịch bên ngoài.");
   let selected;
   try {
     selected = validateBooking({
@@ -91,6 +93,8 @@ bookingsRouter.put("/:id", async (req, res) => {
     throw httpError(400, "Không thể sửa lịch đã bắt đầu.");
   const court = await Court.findOne({ _id: booking.court, active: true });
   if (!court) throw httpError(404, "Sân không còn hoạt động.");
+  if (court.source?.provider === "alobo")
+    throw httpError(409, "Vui lòng quản lý lịch sân này trên trang đặt lịch bên ngoài.");
   const { date, startMinute } = req.body ?? {};
   try {
     validateBooking({

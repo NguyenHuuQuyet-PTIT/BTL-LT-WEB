@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import {
   CalendarDays,
@@ -19,6 +19,10 @@ export function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname]);
   async function handleLogout() {
     try {
       await logout();
@@ -31,11 +35,6 @@ export function Layout() {
   }
   return (
     <>
-      {import.meta.env.VITE_DEMO_MODE === "true" && (
-        <div className="demo-banner" role="status">
-          Bản xem thử với dữ liệu mẫu. Dữ liệu sẽ được xóa khi dừng ứng dụng.
-        </div>
-      )}
       <header className="site-header">
         <div className="header-inner container">
           <Link

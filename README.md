@@ -8,6 +8,7 @@ Sân Nhà giúp người chơi tìm sân, xem lịch trống theo khung 30 phút
 - Tìm kiếm, lọc theo môn thể thao và khu vực, phân trang, xem chi tiết sân và lịch trống.
 - Chọn một hoặc nhiều khung 30 phút, lưu lựa chọn trong giỏ, xác nhận đặt, đổi giờ và hủy lịch chưa bắt đầu.
 - Chủ sân thêm, sửa và ẩn sân của mình; xem lịch đặt và thống kê. Ẩn sân không xóa lịch sử đặt sân.
+- Sân từ ALOBO được lưu trong Atlas cùng nguồn tham khảo. Vì lịch và giá chưa được đồng bộ, người dùng kiểm tra và đặt các sân này trên ALOBO.
 - Doanh thu hiển thị là **doanh thu dự kiến của các lịch đã xác nhận**, chưa phản ánh việc thu tiền. Ứng dụng không tích hợp thanh toán trực tuyến.
 
 ## Công nghệ
@@ -29,16 +30,6 @@ users 1 ─── n courts 1 ─── n bookings n ─── 1 users
 Mỗi khung 30 phút là một bản ghi đặt sân. Chỉ mục duy nhất trên sân, ngày và giờ của lịch đã xác nhận ngăn đặt trùng; nhiều khung được lưu trong một giao dịch, nên nếu một khung không còn trống thì cả yêu cầu sẽ không được ghi. MongoDB Atlas hỗ trợ giao dịch; nếu dùng MongoDB tự cài, cần chạy dưới dạng replica set.
 
 ## Chạy trên máy
-
-### Xem thử ngay, chưa cần Atlas
-
-Sau khi cài thư viện bằng `npm install`, chạy:
-
-```bash
-npm run demo
-```
-
-Mở `http://127.0.0.1:5173`. Bản thử sử dụng MongoDB tạm thời và ba sân minh họa; dữ liệu sẽ bị xóa khi dừng. Để xem chức năng chủ sân, đăng nhập tài khoản mẫu `owner@demo.local` với mật khẩu `password123`. Tài khoản này chỉ tồn tại trong bản xem thử, không được tạo trên Atlas.
 
 ### 1. Yêu cầu
 
@@ -71,13 +62,13 @@ npm run dev
 
 Mở địa chỉ Vite được hiển thị trong terminal, mặc định là `http://127.0.0.1:5173`. API chạy ở cổng `4000`; Vite chuyển các yêu cầu `/api` sang API trong lúc phát triển.
 
-Tạo tài khoản **Quản lý sân** tại trang đăng ký, sau đó thêm sân trong mục **Quản lý sân**. Muốn có dữ liệu minh họa, sau khi tạo tài khoản chủ sân có thể chạy:
+Tạo tài khoản **Quản lý sân** tại trang đăng ký, sau đó thêm sân trong mục **Quản lý sân**. Để cập nhật danh sách sân được công bố trong bài viết chính thức của ALOBO, chạy:
 
 ```bash
-npm run seed -- email-chu-san@example.com
+npm run import:alobo
 ```
 
-Lệnh này chỉ thêm tối đa ba sân **mẫu**, với địa chỉ và thông tin minh họa; nó không xóa hoặc ghi đè sân đã có. Chủ sân có thể chỉnh sửa hoặc ẩn các sân mẫu sau đó.
+Lệnh đọc thông tin công khai từ [bài viết ALOBO](https://www.alobo.vn/cach-dat-san-cau-long-online-vo-cung-don-gian-qua-ung-dung-alobo/), [danh sách sân cầu lông](https://www.alobo.vn/dia-diem-dat-san-cau-long-ha-noi/), [sân pickleball Hà Nội](https://www.alobo.vn/san-pickleball-o-ha-noi-dang-de-trai-nghiem/), [các sân Kiên Giang](https://www.alobo.vn/8-san-cau-long-pickleball-kien-giang-ma-dan-the-thao-nen-biet/) và [sân bóng Huyền Anh 2](https://www.alobo.vn/cung-alobo-kham-pha-san-bong-huyen-anh-2/). Dữ liệu được lưu vào MongoDB và có thể nhập lại mà không tạo bản trùng. Một số sân có thêm giờ hoạt động, số liên hệ, hình ảnh và liên kết đặt sân do ALOBO công bố. Sân do người dùng tự thêm không bị ghi đè. Danh sách này không phải danh mục đầy đủ hoặc đồng bộ theo thời gian thực; thông tin có thể thay đổi. Với sân ALOBO, hãy kiểm tra giá, giờ trống và đặt lịch trên ALOBO.
 
 ### 4. Kiểm thử và bản dựng
 
@@ -106,4 +97,4 @@ API kiểm tra vai trò và quyền sở hữu ở phía server. Giới hạn đ
 - [Bảng màu và thành phần trong Figma](https://www.figma.com/design/7sRenWLL0rlbDNlmL9umNI)
 - [Hướng dẫn nhận diện trong Canva](https://canva.link/t3iuqctci4vi3zd)
 
-Ảnh sân trong dự án là ảnh được tạo để minh họa giao diện, không phải ảnh xác minh của các sân thực tế.
+Ảnh trên phần giới thiệu là ảnh minh họa, không đại diện cho một sân cụ thể. Hình trên một số sân được liên kết từ bài giới thiệu của ALOBO; sân chưa có hình được hiển thị bằng hình đồ họa có chú thích.

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDate, money, time } from "../lib/format";
-import { ConfirmDialog, ErrorNotice } from "../components/Common";
+import { ConfirmDialog, CourtVisual, ErrorNotice } from "../components/Common";
 
 const sports = ["Cầu lông", "Bóng đá", "Tennis", "Pickleball", "Bóng rổ"];
 const options = Array.from({ length: 49 }, (_, index) => index * 30);
@@ -95,14 +95,7 @@ export function OwnerCourts() {
         <div className="owner-court-list">
           {courts.map((court) => (
             <article className="owner-court" key={court._id}>
-              <img
-                src={court.imageUrl || "/images/court-hero.jpg"}
-                alt=""
-                onError={(event) => {
-                  event.currentTarget.onerror = null;
-                  event.currentTarget.src = "/images/court-hero.jpg";
-                }}
-              />
+              <CourtVisual court={court} className="owner-court-visual" />
               <div className="owner-court-info">
                 <span className="category-text">{court.sport}</span>
                 <h2>{court.name}</h2>

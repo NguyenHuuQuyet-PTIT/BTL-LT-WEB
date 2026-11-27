@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowRight, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
 import { money } from "../lib/format";
@@ -17,7 +17,31 @@ export function ErrorNotice({ message, onRetry }) {
   );
 }
 
+export function CourtVisual({ court, className = "" }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [court.imageUrl]);
+  if (court.imageUrl && !failed) {
+    return (
+      <img
+        className={className}
+        src={court.imageUrl}
+        alt={`Hình ảnh ${court.name}`}
+        loading="lazy"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  return (
+    <div className={`court-art ${className}`} aria-label="Chưa có ảnh thực tế của sân">
+      <div className="court-art-lines" aria-hidden="true"><i /><i /><i /></div>
+      <span className="court-art-word" aria-hidden="true">SÂN<br />NHÀ<span>.</span></span>
+      <span className="court-art-caption">Chưa có ảnh thực tế</span>
+    </div>
+  );
+}
+
 export function CourtCard({ court, date }) {
+  const external = court.source?.provider === "alobo";
   return (
     <article className="court-card">
       <Link
@@ -25,15 +49,7 @@ export function CourtCard({ court, date }) {
         to={`/courts/${court._id}${date ? `?date=${date}` : ""}`}
         aria-label={`Xem sân ${court.name}`}
       >
-        <img
-          src={court.imageUrl || "/images/court-hero.jpg"}
-          alt=""
-          loading="lazy"
-          onError={(event) => {
-            event.currentTarget.onerror = null;
-            event.currentTarget.src = "/images/court-hero.jpg";
-          }}
-        />
+        <CourtVisual court={court} />
         <span className="sport-label">{court.sport}</span>
       </Link>
       <div className="court-card-content">
@@ -43,19 +59,21 @@ export function CourtCard({ court, date }) {
           </Link>
         </h3>
         <p className="court-address">
-          <MapPin size={15} /> {court.district}, {court.city}
+          <MapPin size={15} /> {external ? court.address : [court.district, court.city].filter(Boolean).join(", ")}
         </p>
         <div className="court-card-bottom">
           <div>
-            <span className="price-label">Từ</span>{" "}
-            <strong>{money(court.pricePerHour)}</strong>
-            <span className="price-unit"> / giờ</span>
+            {court.pricePerHour == null ? (
+              <><span className="price-label">Giá sân</span><strong className="source-name">Xem khi đặt</strong></>
+            ) : (
+              <><span className="price-label">Từ</span>{" "}<strong>{money(court.pricePerHour)}</strong><span className="price-unit"> / giờ</span></>
+            )}
           </div>
           <Link
             className="court-link"
             to={`/courts/${court._id}${date ? `?date=${date}` : ""}`}
           >
-            Xem lịch <ArrowRight size={16} />
+            {external ? "Xem chi tiết" : "Xem lịch"} <ArrowRight size={16} />
           </Link>
         </div>
       </div>

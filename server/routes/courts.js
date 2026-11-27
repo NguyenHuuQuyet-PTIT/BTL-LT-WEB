@@ -90,7 +90,7 @@ courtsRouter.get("/", async (req, res) => {
   }
   const [courts, total] = await Promise.all([
     Court.find(query)
-      .sort({ createdAt: -1 })
+      .sort({ imageUrl: -1, createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
@@ -117,6 +117,8 @@ courtsRouter.get("/:id/availability", async (req, res) => {
     active: true,
   }).lean();
   if (!court) throw httpError(404, "Không tìm thấy sân.");
+  if (court.source?.provider === "alobo")
+    throw httpError(409, "Vui lòng kiểm tra lịch sân trên trang đặt lịch bên ngoài.");
   try {
     validateDate(req.query.date);
   } catch (error) {

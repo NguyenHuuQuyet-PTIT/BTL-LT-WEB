@@ -6,7 +6,7 @@ import { useAuth } from "../AuthContext";
 import { api } from "../lib/api";
 import { formatDate, money, time } from "../lib/format";
 import { clearCart, removeSlot } from "../store";
-import { ErrorNotice } from "../components/Common";
+import { CourtVisual, ErrorNotice } from "../components/Common";
 
 export default function Cart() {
   const cart = useSelector((state) => state.cart);
@@ -70,14 +70,7 @@ export default function Cart() {
       <div className="detail-layout">
         <div className="panel">
           <div className="cart-court">
-            <img
-              src={cart.court.imageUrl || "/images/court-hero.jpg"}
-              alt=""
-              onError={(event) => {
-                event.currentTarget.onerror = null;
-                event.currentTarget.src = "/images/court-hero.jpg";
-              }}
-            />
+            <CourtVisual court={cart.court} className="cart-court-visual" />
             <div>
               <span className="category-text">{cart.court.sport}</span>
               <h2>{cart.court.name}</h2>
