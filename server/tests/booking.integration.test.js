@@ -7,6 +7,8 @@ import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import { createApp } from "../app.js";
 import { Booking } from "../models/Booking.js";
 import { User } from "../models/User.js";
+import { Court } from "../models/Court.js";
+import { savePublishedCourts } from "../lib/alobo-database.js";
 
 test(
   "owner permissions, atomic booking, cancellation and statistics",
@@ -75,6 +77,43 @@ test(
         (await otherOwner.put(`/api/courts/${courtId}`).send(input)).status,
         404,
       );
+
+      const externalCourt = await Court.create({
+        name: "Sân công khai từ nguồn ngoài",
+        sport: "Cầu lông",
+        city: "Hà Nội",
+        address: "Địa chỉ được công bố",
+        source: {
+          provider: "alobo",
+          referenceUrl: "https://www.alobo.vn/",
+          bookingUrl: "https://datlich.alobo.vn/",
+          key: "test-external",
+        },
+      });
+      const detail = await request(app).get(`/api/courts/${externalCourt._id}`);
+      assert.equal(detail.status, 200);
+      assert.equal(detail.body.court.source.provider, "alobo");
+      assert.equal(detail.body.court.pricePerHour, null);
+      assert.equal(
+        (await request(app).get(`/api/courts/${externalCourt._id}/availability`).query({ date: "2035-06-02" })).status,
+        409,
+      );
+      assert.equal(
+        (await first.post("/api/bookings").send({ courtId: externalCourt._id, date: "2035-06-02", starts: [360] })).status,
+        409,
+      );
+      assert.equal(await Booking.countDocuments({ court: externalCourt._id }), 0);
+      const imported = [{
+        name: "Sân nhập để kiểm tra",
+        sport: "Cầu lông",
+        city: "Hà Nội",
+        address: "Địa chỉ đã công bố",
+        source: { provider: "alobo", key: "idempotency-test", referenceUrl: "https://www.alobo.vn/", bookingUrl: "https://datlich.alobo.vn/" },
+      }];
+      assert.deepEqual(await savePublishedCourts(imported), { added: 1, updated: 0 });
+      assert.deepEqual(await savePublishedCourts(imported), { added: 0, updated: 1 });
+      assert.equal(await Court.countDocuments({ "source.key": "idempotency-test" }), 1);
+      assert.equal(await Court.countDocuments({ _id: courtId, owner: created.body.court.owner }), 1);
       assert.equal(
         (
           await owner

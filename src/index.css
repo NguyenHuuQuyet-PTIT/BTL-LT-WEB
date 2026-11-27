@@ -75,14 +75,6 @@ textarea {
   white-space: nowrap;
   border: 0;
 }
-.demo-banner {
-  padding: 8px 16px;
-  background: #e9f7f5;
-  color: #176a69;
-  text-align: center;
-  font-size: 11px;
-  font-weight: 600;
-}
 .site-header {
   height: 78px;
   background: #fff;
@@ -1129,7 +1121,7 @@ main {
   display: flex;
   gap: 20px;
 }
-.cart-court img {
+.cart-court-visual {
   width: 160px;
   height: 110px;
   object-fit: cover;
@@ -1277,7 +1269,7 @@ main {
   display: flex;
   gap: 9px;
 }
-.owner-court img {
+.owner-court-visual {
   width: 135px;
   height: 90px;
   object-fit: cover;
@@ -1668,7 +1660,7 @@ td {
     gap: 12px;
     flex-wrap: wrap;
   }
-  .owner-court img {
+  .owner-court-visual {
     width: 90px;
     height: 75px;
   }
@@ -1676,7 +1668,7 @@ td {
     width: 100%;
     justify-content: flex-end;
   }
-  .cart-court img {
+  .cart-court-visual {
     width: 100px;
     height: 90px;
   }
@@ -1740,4 +1732,161 @@ td {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Sân Nhà: blue courts, bright movement, and clear information. */
+:root {
+  --ink: #102b42;
+  --muted: #6b7f8b;
+  --teal: #1268b8;
+  --teal-dark: #0b4f90;
+  --aqua: #e9f7fb;
+  --line: #e2edf1;
+  --surface: #f5f9fb;
+  scroll-behavior: smooth;
+}
+body { color: var(--ink); }
+.site-header { height: 78px; border-color: #edf2f5; }
+.header-inner { gap: 64px; }
+.brand { color: #0b2a43; letter-spacing: -1.1px; }
+.brand-icon { background: #0c3554; color: #a4f2f1; border-radius: 11px; }
+.brand-dot, .footer-brand span { color: #16aebc; }
+.main-nav a { color: #526a7a; }
+.main-nav a:hover, .main-nav a.active { color: #0e5f9d; background: #eaf6fb; }
+.button-primary { background: #0d446e; color: #fff; }
+.button-primary:hover:not(:disabled) { background: #09618d; box-shadow: 0 8px 22px #0d446e24; }
+.hero-wrap { background: #fff; padding-bottom: 28px; }
+.hero {
+  --pointer-x: 0px;
+  --pointer-y: 0px;
+  height: 355px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #f8fcfd;
+  border-radius: 0;
+}
+.hero-picture {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 58%;
+  background: url("/images/court-hero.jpg") center 55% / cover no-repeat;
+  clip-path: polygon(19% 0, 100% 0, 100% 100%, 0 100%);
+  transform: translate(var(--pointer-x), var(--pointer-y)) scale(1.035);
+  transition: transform .35s ease-out;
+  z-index: -2;
+}
+.hero-swoosh {
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  right: 54%;
+  width: 110px;
+  background: #53dae0;
+  clip-path: polygon(85% 0, 100% 0, 15% 100%, 0 100%);
+  z-index: -1;
+}
+.hero-content { position: relative; padding-top: 48px; color: #0e2e47; text-shadow: none; }
+.hero h1 { max-width: 620px; font-size: clamp(37px, 4.3vw, 59px); line-height: 1.15; letter-spacing: -2.8px; margin-bottom: 17px; }
+.hero h1 span { color: #087aa5; }
+.hero p { color: #5f7684; font-size: 15px; line-height: 1.7; max-width: 460px; }
+.hero-action { display: inline-flex; align-items: center; gap: 10px; color: #0b5677; font-size: 13px; font-weight: 800; margin-top: 21px; }
+.hero-action svg { transition: transform .2s ease; }
+.hero-action:hover svg { transform: translate(3px, -3px); }
+.hero-orbit { position: absolute; left: 43%; bottom: 21px; width: 70px; height: 70px; border: 1px solid #55cbd5a0; border-radius: 50%; transform: rotateX(62deg) rotate(-25deg); animation: orbit-float 5s ease-in-out infinite; }
+.hero-orbit span { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #2dc7d2; }
+.hero-orbit span:first-child { top: 3px; left: 20px; }
+.hero-orbit span:nth-child(2) { bottom: 10px; right: 4px; }
+.hero-orbit span:nth-child(3) { bottom: -2px; left: 30px; }
+@keyframes orbit-float { 50% { transform: rotateX(62deg) rotate(15deg) translateY(-8px); } }
+.search-container { max-width: 1160px; margin-top: -38px; z-index: 3; }
+.search-bar { border-color: #e2eef2; border-radius: 16px; box-shadow: 0 16px 40px #173f5523; padding: 11px; }
+.search-field { color: #0b719d; border-color: #e8f0f3; }
+.search-field input { color: #153c52; }
+.search-field input::placeholder { color: #899da7; }
+.search-field small { color: #7c939e; }
+.search-submit { border-radius: 11px; }
+.catalog-section { padding-top: 39px; }
+.section-heading h2 { color: #112f46; font-size: 29px; letter-spacing: -1.1px; }
+.catalog-decoration { color: #7290a0; }
+.sport-filters { gap: 10px; margin-bottom: 27px; }
+.sport-filter { border-radius: 999px; padding: 10px 19px; color: #496576; border-color: #d8e7ed; }
+.sport-filter:hover { border-color: #42b6ca; color: #076a95; }
+.sport-filter.selected { background: #cbf4f5; color: #0a607c; border-color: #cbf4f5; }
+.court-grid { gap: 22px; }
+.court-card { border-color: #e4eef2; border-radius: 14px; box-shadow: 0 4px 20px #173b4f0a; animation: card-appear .5s both; }
+.court-card:nth-child(3n + 2) { animation-delay: .06s; }
+.court-card:nth-child(3n) { animation-delay: .12s; }
+.court-card:hover { transform: translateY(-5px); box-shadow: 0 14px 32px #17415a1a; }
+@keyframes card-appear { from { opacity: 0; transform: translateY(13px); } to { opacity: 1; transform: translateY(0); } }
+.court-image { background: #dff4f6; aspect-ratio: 1.9; }
+.court-image img, .court-image .court-art { width: 100%; height: 100%; }
+.court-card-content { padding: 20px; }
+.court-card h3 { font-size: 16px; color: #14354a; white-space: normal; line-height: 1.4; min-height: 23px; }
+.court-card h3 a:hover { color: #0b7a9c; }
+.court-address { align-items: flex-start; font-size: 12px; line-height: 1.55; color: #708896; min-height: 37px; margin-bottom: 14px; }
+.court-address svg { color: #23a7b1; margin-top: 2px; }
+.court-card-bottom { border-color: #edf3f5; }
+.court-card-bottom strong { color: #123f59; }
+.source-name { display: block; margin-top: 3px; }
+.court-link { color: #086b88; background: #e7f7f8; }
+.court-link:hover { background: #c9eff1; }
+.sport-label { color: #115a71; background: #ffffffeb; }
+.court-art { position: relative; overflow: hidden; width: 100%; height: 100%; min-height: 120px; color: #fff; background: linear-gradient(135deg, #174b70, #137e9a 62%, #4bb9bd); }
+.court-card:nth-child(3n + 2) .court-art { background: linear-gradient(135deg, #173c67, #376f9b 58%, #67b9c4); }
+.court-card:nth-child(3n) .court-art { background: linear-gradient(135deg, #183e5e, #287a91 60%, #71c7c1); }
+.court-art::before { content: ""; position: absolute; width: 190px; height: 190px; border-radius: 50%; background: #b4ffff15; top: -70px; right: -40px; }
+.court-art-lines { position: absolute; width: 68%; height: 73%; top: 12%; right: -1%; border: 2px solid #d1ffff69; transform: perspective(350px) rotateX(29deg) rotate(-14deg); }
+.court-art-lines::before, .court-art-lines::after { content: ""; position: absolute; inset: 0 22%; border-inline: 1px solid #d1ffff69; }
+.court-art-lines::after { inset: 46% 0 auto; border: 0; border-top: 2px solid #d1ffff69; }
+.court-art-word { position: absolute; left: 21px; top: 54px; color: #ffffffd9; font-weight: 800; font-size: 25px; line-height: .96; letter-spacing: -1.5px; }
+.court-art-word span { color: #9af1ef; }
+.court-art-caption { position: absolute; right: 13px; bottom: 12px; color: #e6ffff; font-size: 10px; background: #103f55a8; border-radius: 5px; padding: 5px 7px; }
+.external-detail .court-art-word { font-size: 39px; left: 35px; top: 66px; }
+.court-art.detail-cover { height: 330px; }
+.external-summary { border: 1px solid #dcecf0; box-shadow: 0 10px 35px #123b5010; }
+.external-summary h2 { line-height: 1.3; }
+.external-summary > p { color: #708795; font-size: 13px; line-height: 1.7; }
+.external-summary .summary-note { margin-top: 14px; }
+.external-facts { margin: 16px 0 20px; }
+.cart-court-visual, .owner-court-visual { flex: none; object-fit: cover; }
+.court-art.cart-court-visual, .court-art.owner-court-visual { min-height: 0; }
+.court-art.cart-court-visual .court-art-word, .court-art.owner-court-visual .court-art-word { left: 10px; top: 12px; font-size: 16px; }
+.court-art.cart-court-visual .court-art-caption, .court-art.owner-court-visual .court-art-caption { display: none; }
+@media (max-width: 900px) {
+  .header-inner { gap: 22px; }
+  .hero h1 { font-size: 42px; max-width: 440px; }
+  .hero-picture { width: 55%; }
+  .hero-swoosh { right: 51%; }
+  .hero-orbit { left: 42%; }
+}
+@media (max-width: 700px) {
+  .site-header { height: 68px; }
+  .hero { height: 455px; }
+  .hero-picture { top: 195px; width: 100%; height: 260px; clip-path: polygon(0 14%, 100% 0, 100% 100%, 0 100%); }
+  .hero-swoosh { top: 187px; right: 0; bottom: auto; width: 100%; height: 55px; clip-path: polygon(0 78%, 100% 0, 100% 16%, 0 100%); }
+  .hero-content { padding-top: 26px; }
+  .hero h1 { max-width: 420px; font-size: clamp(31px, 7vw, 40px); letter-spacing: -1.6px; margin-bottom: 9px; }
+  .hero p { max-width: 390px; font-size: 12px; line-height: 1.6; }
+  .hero-action { margin-top: 12px; }
+  .hero-orbit { display: none; }
+  .search-container { margin-top: -20px; }
+  .search-bar { grid-template-columns: 1fr 1fr; gap: 5px; }
+  .search-field { border: 0; background: #f3fafb; }
+  .catalog-section { padding-top: 32px; }
+  .section-heading h2 { font-size: 24px; }
+  .court-address { min-height: 0; }
+  .external-detail .court-art-word { top: 42px; font-size: 32px; }
+  .court-art.detail-cover { height: 260px; }
+}
+@media (max-width: 430px) {
+  .hero { height: 430px; }
+  .hero-picture { top: 190px; height: 240px; }
+  .hero-swoosh { top: 182px; }
+  .court-grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .hero-picture { transform: none; }
 }

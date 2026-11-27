@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, MapPin, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, CalendarDays, MapPin, Search, SlidersHorizontal } from "lucide-react";
 import { api } from "../lib/api";
 import { today } from "../lib/format";
 import { CourtCard, ErrorNotice, LoadingCards } from "../components/Common";
@@ -60,12 +60,28 @@ export default function Home() {
   return (
     <div className="home-page page-enter">
       <section className="hero-wrap">
-        <div className="hero">
+        <div
+          className="hero"
+          onPointerMove={(event) => {
+            if (event.pointerType !== "mouse") return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            event.currentTarget.style.setProperty("--pointer-x", `${((event.clientX - rect.left) / rect.width - 0.5) * 12}px`);
+            event.currentTarget.style.setProperty("--pointer-y", `${((event.clientY - rect.top) / rect.height - 0.5) * 12}px`);
+          }}
+          onPointerLeave={(event) => {
+            event.currentTarget.style.setProperty("--pointer-x", "0px");
+            event.currentTarget.style.setProperty("--pointer-y", "0px");
+          }}
+        >
+          <div className="hero-picture" aria-hidden="true" />
+          <div className="hero-swoosh" aria-hidden="true" />
+          <div className="hero-orbit" aria-hidden="true"><span /><span /><span /></div>
           <div className="container hero-content">
             <h1>
-              Tìm sân, hẹn cuộc chơi<span>.</span>
+              Tìm sân phù hợp,<br /><span>hẹn cuộc chơi.</span>
             </h1>
-            <p>Chọn sân phù hợp và đặt lịch chỉ trong vài bước.</p>
+            <p>Khám phá những địa điểm thể thao dành cho bạn và bắt đầu cuộc hẹn tiếp theo.</p>
+            <a className="hero-action" href="#danh-sach-san">Khám phá sân <ArrowUpRight size={17} /></a>
           </div>
         </div>
         <div className="container search-container">

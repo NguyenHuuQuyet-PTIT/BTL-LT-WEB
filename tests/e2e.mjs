@@ -20,7 +20,7 @@ try {
   await Promise.all([User.init(), Booking.init()]);
   const owner = await User.create({
     name: "Chủ sân thử",
-    email: "owner@demo.local",
+    email: "owner@example.test",
     passwordHash: await bcrypt.hash("password123", 10),
     role: "owner",
   });
@@ -113,7 +113,7 @@ try {
   const ownerPage = await mobile.newPage();
   ownerPage.on("pageerror", (error) => errors.push(error.message));
   await ownerPage.goto(`${base}/login`, { waitUntil: "domcontentloaded" });
-  await ownerPage.getByLabel("Email").fill("owner@demo.local");
+  await ownerPage.getByLabel("Email").fill("owner@example.test");
   await ownerPage.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await Promise.all([
     ownerPage.waitForURL(`${base}/`),

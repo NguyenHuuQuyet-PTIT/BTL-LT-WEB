@@ -7,7 +7,6 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "demo": "node scripts/demo.mjs",
     "dev": "concurrently -k \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "node --watch server/index.js",
     "dev:client": "vite --host 127.0.0.1",
@@ -15,7 +14,7 @@
     "start": "node server/index.js",
     "test": "node --test --test-isolation=none server/tests/*.test.js",
     "test:e2e": "node tests/e2e.mjs",
-    "seed": "node server/seed.js"
+    "import:alobo": "node server/import-alobo.js"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.9.2",

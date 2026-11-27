@@ -16,7 +16,8 @@ import {
 import { api } from "../lib/api";
 import { formatDate, money, time, today } from "../lib/format";
 import { setCart } from "../store";
-import { ConfirmDialog, ErrorNotice } from "../components/Common";
+import { ConfirmDialog, CourtVisual, ErrorNotice } from "../components/Common";
+import { ExternalCourt } from "../components/ExternalCourt";
 
 export default function CourtDetail() {
   const { id } = useParams();
@@ -60,6 +61,7 @@ export default function CourtDetail() {
     };
   }, [id]);
   useEffect(() => {
+    if (!court || court._id !== id || court.source?.provider === "alobo") return;
     let active = true;
     setSlotsLoading(true);
     setSelected([]);
@@ -77,7 +79,7 @@ export default function CourtDetail() {
     return () => {
       active = false;
     };
-  }, [id, date]);
+  }, [id, date, court]);
   function toggle(start) {
     setSelected((current) =>
       current.includes(start)
@@ -123,6 +125,7 @@ export default function CourtDetail() {
         </Link>
       </div>
     );
+  if (court.source?.provider === "alobo") return <ExternalCourt court={court} />;
   return (
     <div className="container page-space page-enter">
       <Link to="/" className="back-link">
@@ -143,15 +146,7 @@ export default function CourtDetail() {
       </div>
       <div className="detail-layout">
         <div className="detail-main">
-          <img
-            className="detail-cover"
-            src={court.imageUrl || "/images/court-hero.jpg"}
-            alt={`Không gian ${court.name}`}
-            onError={(event) => {
-              event.currentTarget.onerror = null;
-              event.currentTarget.src = "/images/court-hero.jpg";
-            }}
-          />
+          <CourtVisual court={court} className="detail-cover" />
           <div className="detail-about">
             <h2>Về sân này</h2>
             <p>
