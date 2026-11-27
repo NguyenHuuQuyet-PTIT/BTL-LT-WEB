@@ -64,7 +64,7 @@ export default function Auth({ register = false, management = false }) {
           <p>
             {management ? (register ? "Tạo tài khoản để quản lý sân của bạn." : "Dành cho chủ sân và quản trị viên.") : register
               ? "Tạo tài khoản để đặt sân và theo dõi lịch chơi."
-              : "Đăng nhập để tiếp tục đặt sân cùng Sân Nhà."}
+              : "Đăng nhập để tiếp tục đặt sân cùng Mân Đàn."}
           </p>
         </div>
         {(error || googleError) && <ErrorNotice message={error || googleError} />}
@@ -153,7 +153,7 @@ export default function Auth({ register = false, management = false }) {
   return (
     <div className="management-auth page-enter">
       <aside className="management-auth-visual">
-        <Link className="management-auth-brand" to="/"><span><CalendarDays size={22} /></span> Sân Nhà</Link>
+        <Link className="management-auth-brand" to="/"><span><CalendarDays size={22} /></span> Mân Đàn.</Link>
         <div className="management-auth-copy"><span className="management-auth-line" /><h2>Một không gian<br />cho người quản lý.</h2><p>Theo dõi sân và lịch đặt của bạn tại một nơi.</p></div>
       </aside>
       <main className="management-auth-main">{card}</main>

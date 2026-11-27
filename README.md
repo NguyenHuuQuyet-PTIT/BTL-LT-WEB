@@ -1,6 +1,6 @@
-# Sân Nhà — Web đặt sân thể thao
+# Mân Đàn. — Web đặt sân thể thao
 
-Sân Nhà giúp người chơi tìm sân, xem lịch trống theo khung 30 phút, đặt hoặc hủy lịch. Chủ sân có thể quản lý sân, theo dõi lịch đặt và xem doanh thu dự kiến. Giao diện được xây dựng cho máy tính và điện thoại.
+Mân Đàn. giúp người chơi tìm sân, xem lịch trống theo khung 30 phút, đặt hoặc hủy lịch. Chủ sân có thể quản lý sân, theo dõi lịch đặt và xem doanh thu dự kiến. Giao diện được xây dựng cho máy tính và điện thoại.
 
 ## Chức năng
 
@@ -47,7 +47,7 @@ npm install
 
 Tạo tệp `.env` từ `.env.example` nếu chưa có. Điền `MONGODB_URI` bằng chuỗi kết nối Atlas và đặt `JWT_SECRET` là chuỗi ngẫu nhiên dài ít nhất 32 ký tự. Tệp `.env` đã được thêm vào `.gitignore`.
 
-Trong Atlas, chọn cụm → **Connect → Drivers**, sao chép chuỗi kết nối và thay tên người dùng, mật khẩu database và tên database, ví dụ `san_nha`. Nếu mật khẩu có ký tự đặc biệt như `@`, `:`, `/`, cần mã hóa các ký tự đó trong URI. Cấu hình **Network Access** trong Atlas để máy chạy ứng dụng có quyền kết nối. Không đưa mật khẩu hoặc chuỗi kết nối lên Git hay gửi vào chat.
+Trong Atlas, chọn cụm → **Connect → Drivers**, sao chép chuỗi kết nối và thay tên người dùng, mật khẩu database và tên database, ví dụ `man_dan`. Nếu đã có database, giữ nguyên tên database trong cấu hình hiện tại để tiếp tục sử dụng dữ liệu. Nếu mật khẩu có ký tự đặc biệt như `@`, `:`, `/`, cần mã hóa các ký tự đó trong URI. Cấu hình **Network Access** trong Atlas để máy chạy ứng dụng có quyền kết nối. Không đưa mật khẩu hoặc chuỗi kết nối lên Git hay gửi vào chat.
 
 Có thể tạo một khóa ngẫu nhiên trên máy bằng lệnh sau, rồi lưu kết quả vào `JWT_SECRET` trong `.env`:
 
@@ -80,12 +80,12 @@ npm run admin:grant -- quyetnh.ptit@gmail.com
 npm run import:alobo
 ```
 
-Lệnh đọc tên, địa chỉ và các thông tin được công bố, lưu vào MongoDB và có thể nhập lại mà không tạo bản trùng. Một số sân có thêm giờ hoạt động, số liên hệ và hình ảnh. Sân do người dùng tự thêm không bị ghi đè. Danh sách này không đồng bộ theo thời gian thực; thông tin có thể thay đổi. Các sân chưa có dữ liệu giá và lịch trống chưa hỗ trợ đặt trực tuyến trên Sân Nhà.
+Lệnh đọc tên, địa chỉ và các thông tin được công bố, lưu vào MongoDB và có thể nhập lại mà không tạo bản trùng. Một số sân có thêm giờ hoạt động, số liên hệ và hình ảnh. Sân do người dùng tự thêm không bị ghi đè. Danh sách này không đồng bộ theo thời gian thực; thông tin có thể thay đổi. Các sân chưa có dữ liệu giá và lịch trống chưa hỗ trợ đặt trực tuyến trên Mân Đàn.
 
 ### 4. Cấu hình xác thực email miễn phí để chạy thử
 
 1. Bật **Xác minh 2 bước** cho tài khoản Google dùng để gửi email, sau đó mở [Mật khẩu ứng dụng Google](https://myaccount.google.com/apppasswords).
-2. Tạo mật khẩu ứng dụng tên `Sân Nhà`. Google có thể không cho tạo mật khẩu ứng dụng với một số tài khoản trường học, cơ quan hoặc tài khoản có thiết lập bảo mật đặc biệt.
+2. Tạo mật khẩu ứng dụng với tên gợi nhớ, ví dụ `Mân Đàn.`. Nếu đã tạo mật khẩu ứng dụng trước đó thì có thể tiếp tục dùng. Google có thể không cho tạo mật khẩu ứng dụng với một số tài khoản trường học, cơ quan hoặc tài khoản có thiết lập bảo mật đặc biệt.
 3. Mở `.env` trên máy và điền `SMTP_USER` bằng địa chỉ Gmail dùng để gửi, `SMTP_PASSWORD` bằng mật khẩu ứng dụng vừa tạo. Đây không phải mật khẩu đăng nhập Gmail thông thường; không gửi mật khẩu ứng dụng vào chat hoặc đưa lên Git.
 4. Khởi động lại `npm run dev`. Người dùng có thể nhận mã trong mục **Tài khoản** hoặc ngay trước khi xác nhận đặt sân. Mã có hiệu lực 10 phút.
 
@@ -93,7 +93,7 @@ Gmail giới hạn số thư gửi, nên cách này phù hợp cho bài tập v�
 
 ### 5. Cấu hình nút đăng nhập Google
 
-1. Mở [Google Cloud Console](https://console.cloud.google.com/), tạo hoặc chọn dự án. Vào **Google Auth Platform**, thiết lập màn hình đồng ý, chọn loại người dùng phù hợp và thêm địa chỉ Gmail vào danh sách người kiểm thử nếu ứng dụng đang ở chế độ thử nghiệm.
+1. Mở [Google Cloud Console](https://console.cloud.google.com/), tạo hoặc chọn dự án. Vào **Google Auth Platform → Branding**, đặt tên ứng dụng là `Mân Đàn.`, thiết lập màn hình đồng ý, chọn loại người dùng phù hợp và thêm địa chỉ Gmail vào danh sách người kiểm thử nếu ứng dụng đang ở chế độ thử nghiệm.
 2. Tạo **OAuth client ID** loại **Web application**. Thêm `http://127.0.0.1:5173` vào **Authorized JavaScript origins** và `http://127.0.0.1:5173/api/auth/google/callback` vào **Authorized redirect URIs**.
 3. Điền `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` trong `.env`; `GOOGLE_REDIRECT_URI` phải đúng với callback đã khai báo. Khởi động lại ứng dụng. Nếu chạy `npm run build` rồi `npm start` ở cổng 4000, phải khai báo thêm callback `http://127.0.0.1:4000/api/auth/google/callback` ở Google và đổi `GOOGLE_REDIRECT_URI` tương ứng.
 4. Nếu địa chỉ đã được đăng ký bằng mật khẩu, hãy đăng nhập và xác thực email của tài khoản trước khi dùng Google với cùng địa chỉ. Việc liên kết tự động chỉ thực hiện khi Google có thẩm quyền xác thực địa chỉ đó (Gmail hoặc tài khoản Workspace).
@@ -132,4 +132,6 @@ API kiểm tra vai trò và quyền sở hữu ở phía server. Giới hạn đ
 - [Bảng màu và thành phần trong Figma](https://www.figma.com/design/7sRenWLL0rlbDNlmL9umNI)
 - [Hướng dẫn nhận diện trong Canva](https://canva.link/t3iuqctci4vi3zd)
 
-Ảnh trên phần giới thiệu là ảnh minh họa, không đại diện cho một sân cụ thể. Sân chưa có hình được hiển thị bằng hình đồ họa có chú thích.
+Cảnh thác nước trên phần giới thiệu là hình ảnh minh họa, không đại diện cho một sân cụ thể. Sân chưa có hình được hiển thị bằng hình đồ họa có chú thích.
+
+Video thác nước minh họa: [Mehmet Ali Turan trên Pexels](https://www.pexels.com/video/waterfalls-in-the-forest-8832066/), sử dụng theo [giấy phép Pexels](https://www.pexels.com/license/).

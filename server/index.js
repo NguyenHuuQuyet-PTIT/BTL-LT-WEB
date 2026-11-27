@@ -22,7 +22,7 @@ try {
   await Promise.all([migrateUserIndexes(), Booking.init()]);
   const port = Number(process.env.PORT) || 4000;
   createApp().listen(port, () =>
-    console.log(`Sân Nhà đang chạy tại http://localhost:${port}`),
+    console.log(`Mân Đàn. đang chạy tại http://localhost:${port}`),
   );
 } catch (error) {
   console.error(
