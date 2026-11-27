@@ -31,6 +31,11 @@ export function Layout() {
   }
   return (
     <>
+      {import.meta.env.VITE_DEMO_MODE === "true" && (
+        <div className="demo-banner" role="status">
+          Bản xem thử với dữ liệu mẫu. Dữ liệu sẽ được xóa khi dừng ứng dụng.
+        </div>
+      )}
       <header className="site-header">
         <div className="header-inner container">
           <Link
