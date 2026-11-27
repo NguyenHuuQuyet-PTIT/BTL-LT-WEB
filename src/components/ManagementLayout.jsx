@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { BarChart3, CalendarDays, ClipboardList, LayoutDashboard, LogOut, Menu, Store, Users, X } from "lucide-react";
+import { BarChart3, ClipboardList, LayoutDashboard, LogOut, Menu, Store, Users, X } from "lucide-react";
 import { useAuth } from "../AuthContext";
+import BrandIcon from "./BrandIcon";
 
 export function ManagementLayout() {
   const { user, logout } = useAuth();
@@ -35,8 +36,8 @@ export function ManagementLayout() {
       <aside className="management-sidebar">
         <div className="management-sidebar-head">
           <Link className="management-brand" to={user.role === "admin" ? "/admin" : "/owner/stats"}>
-            <span><CalendarDays size={21} /></span>
-            <span>Mân Đàn.<small>KHU QUẢN LÝ</small></span>
+            <BrandIcon />
+            <span>Mân Đàn.FC<small>KHU QUẢN LÝ</small></span>
           </Link>
           <button className="management-menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? "Đóng menu quản lý" : "Mở menu quản lý"} aria-expanded={menuOpen}>
             {menuOpen ? <X size={22} /> : <Menu size={22} />}

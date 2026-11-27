@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 
 export default function ManagementWelcome({ admin = false }) {
   return (
-    <section className="management-feature" aria-label="Không gian quản lý Mân Đàn">
+    <section className="management-feature" aria-label="Không gian quản lý Mân Đàn.FC">
       <img src="/images/management-trophy.png" alt="" />
       <div className="management-feature-copy">
         <h2>Cùng tạo nên những cuộc chơi tuyệt vời.</h2>

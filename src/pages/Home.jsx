@@ -103,7 +103,7 @@ export default function Home() {
 
   return (
     <div className="home-page page-enter">
-      <section className="hero-wrap" ref={introRef} aria-label="Giới thiệu Mân Đàn">
+      <section className="hero-wrap" ref={introRef} aria-label="Giới thiệu Mân Đàn.FC">
         <div className="hero">
           <HeroScene />
           <a className="intro-skip" href="#tim-san">Bỏ qua <span aria-hidden="true">↗</span></a>

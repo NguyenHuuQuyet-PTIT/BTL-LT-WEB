@@ -31,7 +31,7 @@ export function ExternalCourt({ court }) {
           <div className="summary-card external-summary">
             <span className="summary-label">THÔNG TIN ĐẶT SÂN</span>
             <h2>Lịch đặt chưa cập nhật</h2>
-            <p>Giá và lịch trống của sân hiện chưa có trên Mân Đàn.</p>
+            <p>Giá và lịch trống của sân hiện chưa có trên Mân Đàn.FC.</p>
             {court.contactPhone && <p>Liên hệ sân: <strong>{court.contactPhone}</strong></p>}
           </div>
         </aside>

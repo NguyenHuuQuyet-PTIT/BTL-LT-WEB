@@ -1725,7 +1725,7 @@ td {
   }
 }
 
-/* Mân Đàn: blue courts, bright movement, and clear information. */
+/* Mân Đàn.FC: blue courts, bright movement, and clear information. */
 :root {
   --ink: #102b42;
   --muted: #6b7f8b;
@@ -1740,7 +1740,12 @@ body { color: var(--ink); }
 .site-header { height: 78px; border-color: #edf2f5; }
 .header-inner { gap: 64px; }
 .brand { color: #0b2a43; letter-spacing: -1.1px; }
-.brand-icon { background: #0c3554; color: #a4f2f1; border-radius: 11px; }
+.brand-icon { position: relative; flex: none; background: transparent; border-radius: 11px; }
+.brand-icon img { display: block; width: 100%; height: 100%; }
+.brand-icon-orbit { position: absolute; inset: -3px; border: 1px solid #48baaf80; border-radius: 50%; pointer-events: none; animation: brand-orbit 5s linear infinite; }
+.brand-orbit-ball { position: absolute; top: -6px; left: calc(50% - 5.5px); display: block; width: 11px; height: 11px; filter: drop-shadow(0 1px 2px #07393d80); }
+@keyframes brand-orbit { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .brand-icon-orbit { animation: none; } }
 .brand-dot, .footer-brand span { color: #16aebc; }
 .main-nav a { color: #526a7a; }
 .main-nav a:hover, .main-nav a.active { color: #0e5f9d; background: #eaf6fb; }
@@ -1893,7 +1898,8 @@ body { color: var(--ink); }
 .management-auth { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(420px, .92fr); min-height: 100vh; background: white; }
 .management-auth-visual { min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 54px clamp(38px, 6vw, 96px) 80px; color: white; background: linear-gradient(180deg, #092d47b3 0%, #0b395374 45%, #092940e8 100%), url("/images/court-hero.jpg") center / cover no-repeat; }
 .management-auth-brand, .management-brand { display: inline-flex; align-items: center; gap: 11px; font-size: 21px; font-weight: 800; letter-spacing: -.5px; }
-.management-auth-brand > span, .management-brand > span:first-child { display: grid; place-items: center; width: 39px; height: 39px; border-radius: 11px; background: #7ce2e5; color: #0a3b53; }
+.management-auth-brand > span, .management-brand > span:first-child { display: grid; place-items: center; width: 39px; height: 39px; border-radius: 11px; }
+.management-auth-brand > span img, .management-brand > span:first-child img { display: block; width: 100%; height: 100%; }
 .management-auth-copy { max-width: 540px; }
 .management-auth-line { display: block; width: 46px; height: 4px; border-radius: 8px; background: #73e0df; margin-bottom: 22px; }
 .management-auth-copy h2 { font-size: clamp(33px, 3.5vw, 52px); line-height: 1.2; letter-spacing: -1.8px; margin: 0 0 16px; }

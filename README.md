@@ -1,6 +1,6 @@
-# Mân Đàn. — Web đặt sân thể thao
+# Mân Đàn.FC — Web đặt sân thể thao
 
-Mân Đàn. giúp người chơi tìm sân, xem lịch trống theo khung 30 phút, đặt hoặc hủy lịch. Chủ sân có thể quản lý sân, theo dõi lịch đặt và xem doanh thu dự kiến. Giao diện được xây dựng cho máy tính và điện thoại.
+Mân Đàn.FC giúp người chơi tìm sân, xem lịch trống theo khung 30 phút, đặt hoặc hủy lịch. Chủ sân có thể quản lý sân, theo dõi lịch đặt và xem doanh thu dự kiến. Giao diện được xây dựng cho máy tính và điện thoại.
 
 ## Chức năng
 
@@ -80,12 +80,12 @@ npm run admin:grant -- quyetnh.ptit@gmail.com
 npm run import:alobo
 ```
 
-Lệnh đọc tên, địa chỉ và các thông tin được công bố, lưu vào MongoDB và có thể nhập lại mà không tạo bản trùng. Một số sân có thêm giờ hoạt động, số liên hệ và hình ảnh. Sân do người dùng tự thêm không bị ghi đè. Danh sách này không đồng bộ theo thời gian thực; thông tin có thể thay đổi. Các sân chưa có dữ liệu giá và lịch trống chưa hỗ trợ đặt trực tuyến trên Mân Đàn.
+Lệnh đọc tên, địa chỉ và các thông tin được công bố, lưu vào MongoDB và có thể nhập lại mà không tạo bản trùng. Một số sân có thêm giờ hoạt động, số liên hệ và hình ảnh. Sân do người dùng tự thêm không bị ghi đè. Danh sách này không đồng bộ theo thời gian thực; thông tin có thể thay đổi. Các sân chưa có dữ liệu giá và lịch trống chưa hỗ trợ đặt trực tuyến trên Mân Đàn.FC.
 
 ### 4. Cấu hình xác thực email miễn phí để chạy thử
 
 1. Bật **Xác minh 2 bước** cho tài khoản Google dùng để gửi email, sau đó mở [Mật khẩu ứng dụng Google](https://myaccount.google.com/apppasswords).
-2. Tạo mật khẩu ứng dụng với tên gợi nhớ, ví dụ `Mân Đàn.`. Nếu đã tạo mật khẩu ứng dụng trước đó thì có thể tiếp tục dùng. Google có thể không cho tạo mật khẩu ứng dụng với một số tài khoản trường học, cơ quan hoặc tài khoản có thiết lập bảo mật đặc biệt.
+2. Tạo mật khẩu ứng dụng với tên gợi nhớ, ví dụ `Mân Đàn.FC`. Nếu đã tạo mật khẩu ứng dụng trước đó thì có thể tiếp tục dùng. Google có thể không cho tạo mật khẩu ứng dụng với một số tài khoản trường học, cơ quan hoặc tài khoản có thiết lập bảo mật đặc biệt.
 3. Mở `.env` trên máy và điền `SMTP_USER` bằng địa chỉ Gmail dùng để gửi, `SMTP_PASSWORD` bằng mật khẩu ứng dụng vừa tạo. Đây không phải mật khẩu đăng nhập Gmail thông thường; không gửi mật khẩu ứng dụng vào chat hoặc đưa lên Git.
 4. Khởi động lại `npm run dev`. Người dùng có thể nhận mã trong mục **Tài khoản** hoặc ngay trước khi xác nhận đặt sân. Mã có hiệu lực 10 phút.
 
@@ -93,10 +93,13 @@ Gmail giới hạn số thư gửi, nên cách này phù hợp cho bài tập v�
 
 ### 5. Cấu hình nút đăng nhập Google
 
-1. Mở [Google Cloud Console](https://console.cloud.google.com/), tạo hoặc chọn dự án. Vào **Google Auth Platform → Branding**, đặt tên ứng dụng là `Mân Đàn.`, thiết lập màn hình đồng ý, chọn loại người dùng phù hợp và thêm địa chỉ Gmail vào danh sách người kiểm thử nếu ứng dụng đang ở chế độ thử nghiệm.
-2. Tạo **OAuth client ID** loại **Web application**. Thêm `http://127.0.0.1:5173` vào **Authorized JavaScript origins** và `http://127.0.0.1:5173/api/auth/google/callback` vào **Authorized redirect URIs**.
-3. Điền `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` trong `.env`; `GOOGLE_REDIRECT_URI` phải đúng với callback đã khai báo. Khởi động lại ứng dụng. Nếu chạy `npm run build` rồi `npm start` ở cổng 4000, phải khai báo thêm callback `http://127.0.0.1:4000/api/auth/google/callback` ở Google và đổi `GOOGLE_REDIRECT_URI` tương ứng.
-4. Nếu địa chỉ đã được đăng ký bằng mật khẩu, hãy đăng nhập và xác thực email của tài khoản trước khi dùng Google với cùng địa chỉ. Việc liên kết tự động chỉ thực hiện khi Google có thẩm quyền xác thực địa chỉ đó (Gmail hoặc tài khoản Workspace).
+1. Mở [Google Cloud Console](https://console.cloud.google.com/), tạo hoặc chọn dự án. Vào **Google Auth Platform → Overview → Get started** nếu chưa thiết lập. Nhập tên ứng dụng `Mân Đàn.FC`, email hỗ trợ và email liên hệ, chọn đối tượng **External**, rồi hoàn tất. Bạn có thể cập nhật tên ở **Branding** và chọn `public/images/man-dan-icon.png` làm logo ứng dụng.
+2. Ở **Google Auth Platform → Audience**, khi ứng dụng đang ở chế độ **Testing**, thêm các địa chỉ Gmail sẽ dùng thử vào **Test users**, ví dụ `quyetnh.ptit@gmail.com`.
+3. Vào **Google Auth Platform → Clients → Create client**, chọn **Web application**. Thêm `http://127.0.0.1:5173` vào **Authorized JavaScript origins** và `http://127.0.0.1:5173/api/auth/google/callback` vào **Authorized redirect URIs**, sau đó tạo client.
+4. Sao chép **Client ID** và **Client secret** do Google cung cấp vào các dòng `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` trong tệp `.env` trên máy. Giữ `GOOGLE_REDIRECT_URI=http://127.0.0.1:5173/api/auth/google/callback` đúng với địa chỉ đã khai báo và giữ nguyên các cấu hình khác.
+5. Khởi động lại `npm run dev` rồi mở `http://127.0.0.1:5173/login` để thử nút Google. Nếu địa chỉ đã được đăng ký bằng mật khẩu, hãy đăng nhập và xác thực email của tài khoản trước khi dùng Google với cùng địa chỉ. Việc liên kết tự động chỉ thực hiện khi Google có thẩm quyền xác thực địa chỉ đó (Gmail hoặc tài khoản Workspace).
+
+Nếu chạy `npm run build` rồi `npm start` ở cổng 4000, phải khai báo thêm callback `http://127.0.0.1:4000/api/auth/google/callback` ở Google và đổi `GOOGLE_REDIRECT_URI` tương ứng. Tên miền triển khai công khai cũng cần được khai báo riêng trong Google Cloud.
 
 Khi chưa cấu hình, nút Google được hiển thị ở trạng thái chưa hoạt động. Không đưa client secret vào Git hoặc gửi trong chat. Hướng dẫn chính thức: [Google OAuth cho ứng dụng web](https://developers.google.com/identity/protocols/oauth2/web-server).
 
