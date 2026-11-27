@@ -154,7 +154,7 @@ export default function Auth({ register = false, management = false }) {
   return (
     <div className="management-auth page-enter">
       <aside className="management-auth-visual">
-        <Link className="management-auth-brand" to="/"><BrandIcon /> Mân Đàn.FC</Link>
+        <Link className="management-auth-brand" to="/"><BrandIcon /><b className="rainbow-brand rainbow-on-dark">Mân Đàn.FC</b></Link>
         <div className="management-auth-copy"><span className="management-auth-line" /><h2>Một không gian<br />cho người quản lý.</h2><p>Theo dõi sân và lịch đặt của bạn tại một nơi.</p></div>
       </aside>
       <main className="management-auth-main">{card}</main>

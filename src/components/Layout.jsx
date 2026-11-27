@@ -45,9 +45,7 @@ export function Layout() {
             aria-label="Mân Đàn.FC, về trang chủ"
           >
             <BrandIcon />
-            <span>
-              Mân Đàn<span className="brand-dot">.</span>FC
-            </span>
+            <span className="rainbow-brand">Mân Đàn.FC</span>
           </Link>
           <nav
             className={`main-nav ${menuOpen ? "is-open" : ""}`}
@@ -137,7 +135,7 @@ export function Layout() {
       <footer className="site-footer">
         <div className="container footer-inner">
           <Link className="footer-brand" to="/">
-            Mân Đàn<span>.</span>FC
+            <span className="rainbow-brand">Mân Đàn.FC</span>
           </Link>
           <p>Mỗi cuộc chơi bắt đầu từ một sân phù hợp.</p>
           <span>Đặt sân thể thao dễ dàng hơn.</span>
