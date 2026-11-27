@@ -1,35 +1,49 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { ErrorNotice } from "../components/Common";
+import { api } from "../lib/api";
 
-export default function Auth({ register = false }) {
+export default function Auth({ register = false, management = false }) {
   const { login, register: createAccount } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [values, setValues] = useState({
     name: "",
-    email: "",
+    identity: "",
     phone: "",
     password: "",
-    role: "customer",
   });
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  useEffect(() => { api("/auth/config").then((data) => setGoogleEnabled(data.googleEnabled)).catch(() => {}); }, []);
+  const googleError = {
+    existing: "Email này đã có tài khoản. Hãy đăng nhập bằng mật khẩu và xác thực email trước khi dùng Google.",
+    management: "Tài khoản Google này chưa có quyền quản lý. Hãy dùng tài khoản chủ sân hoặc quản trị viên.",
+    cancelled: "Bạn đã hủy đăng nhập Google.",
+    identity: "Không thể xác nhận thông tin từ Google.",
+    state: "Phiên đăng nhập Google đã hết hạn. Vui lòng thử lại.",
+    unavailable: "Không thể đăng nhập Google lúc này. Vui lòng thử lại.",
+  }[params.get("google_error")];
   const next = params.get("next");
-  const destination =
-    next?.startsWith("/") && !next.startsWith("//") ? next : "/";
-  const otherLink = `${register ? "/login" : "/register"}${next ? `?next=${encodeURIComponent(destination)}` : ""}`;
+  const safeNext = next?.startsWith("/") && !next.startsWith("//") ? next : "";
+  const otherBase = management ? (register ? "/owner/login" : "/owner/register") : (register ? "/login" : "/register");
+  const otherLink = `${otherBase}${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ""}`;
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
-      await (register
-        ? createAccount(values)
-        : login({ email: values.email, password: values.password }));
+      const account = await (register
+        ? createAccount({ ...values, role: management ? "owner" : "customer" })
+        : login({ identifier: values.identity, password: values.password }));
+      const allowedNext = management
+        ? account.role === "admin" ? /^\/admin(?:\/|$)/.test(safeNext) : /^\/owner(?:\/|$)/.test(safeNext)
+        : !/^\/(owner|admin)(?:\/|$)/.test(safeNext);
+      const destination = safeNext && allowedNext ? safeNext : management ? (account.role === "admin" ? "/admin" : "/owner/stats") : "/";
       navigate(destination, { replace: true });
     } catch (err) {
       setError(err.message);
@@ -39,22 +53,21 @@ export default function Auth({ register = false }) {
   }
   const set = (name) => (event) =>
     setValues((current) => ({ ...current, [name]: event.target.value }));
-  return (
-    <div className="auth-page page-enter">
-      <div className="auth-card">
+  const card = (
+      <div className={`auth-card${management ? " management-auth-card" : ""}`}>
         <Link className="back-link" to="/">
-          <ArrowLeft size={16} /> Về trang chủ
+          <ArrowLeft size={16} /> {management ? "Về trang đặt sân" : "Về trang chủ"}
         </Link>
         <div className="auth-heading">
-          <span className="auth-mark">S</span>
-          <h1>{register ? "Bắt đầu cuộc chơi" : "Chào mừng trở lại"}</h1>
+          <span className="auth-mark"><CalendarDays size={24} /></span>
+          <h1>{management ? (register ? "Đăng ký chủ sân" : "Đăng nhập quản lý") : (register ? "Bắt đầu cuộc chơi" : "Chào mừng trở lại")}</h1>
           <p>
-            {register
+            {management ? (register ? "Tạo tài khoản để quản lý sân của bạn." : "Dành cho chủ sân và quản trị viên.") : register
               ? "Tạo tài khoản để đặt sân và theo dõi lịch chơi."
               : "Đăng nhập để tiếp tục đặt sân cùng Sân Nhà."}
           </p>
         </div>
-        {error && <ErrorNotice message={error} />}
+        {(error || googleError) && <ErrorNotice message={error || googleError} />}
         <form className="form-stack" onSubmit={submit}>
           {register && (
             <>
@@ -85,15 +98,15 @@ export default function Auth({ register = false }) {
             </>
           )}
           <label className="field">
-            <span>Email</span>
+            <span>Email hoặc số điện thoại</span>
             <input
-              type="email"
+              type="text"
               required
               maxLength={254}
-              value={values.email}
-              onChange={set("email")}
-              placeholder="ban@example.com"
-              autoComplete="email"
+              value={values.identity}
+              onChange={set("identity")}
+              placeholder="Email hoặc số điện thoại"
+              autoComplete="username"
             />
           </label>
           <div className="field">
@@ -118,40 +131,32 @@ export default function Auth({ register = false }) {
               </button>
             </span>
           </div>
-          {register && (
-            <fieldset className="role-field">
-              <legend>Bạn sử dụng Sân Nhà để</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="role"
-                  value="customer"
-                  checked={values.role === "customer"}
-                  onChange={set("role")}
-                />{" "}
-                Đặt sân
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="role"
-                  value="owner"
-                  checked={values.role === "owner"}
-                  onChange={set("role")}
-                />{" "}
-                Quản lý sân
-              </label>
-            </fieldset>
-          )}
           <button className="button button-primary button-wide" disabled={busy}>
             {busy ? "Đang xử lý..." : register ? "Tạo tài khoản" : "Đăng nhập"}
           </button>
         </form>
+        <div className="google-divider"><span>hoặc</span></div>
+        {googleEnabled ? <a className="google-signin" href={`/api/auth/google/start?portal=${management ? "management" : "customer"}${safeNext ? `&next=${encodeURIComponent(safeNext)}` : ""}`}><span aria-hidden="true">G</span> Tiếp tục với Google</a> : <><button className="google-signin" type="button" disabled><span aria-hidden="true">G</span> Tiếp tục với Google</button><p className="google-note">Đăng nhập Google sẽ hoạt động sau khi quản trị viên cấu hình.</p></>}
         <p className="auth-switch">
           {register ? "Đã có tài khoản?" : "Bạn chưa có tài khoản?"}{" "}
           <Link to={otherLink}>{register ? "Đăng nhập" : "Đăng ký ngay"}</Link>
         </p>
+        <div className="auth-other-portal">
+          {management ? "Bạn muốn tìm và đặt sân?" : "Bạn là chủ sân hoặc quản trị viên?"}{" "}
+          <Link to={management ? "/" : "/owner"}>
+            {management ? "Đến trang đặt sân" : "Vào khu quản lý"} <ArrowRight size={15} />
+          </Link>
+        </div>
       </div>
+  );
+  if (!management) return <div className="auth-page page-enter">{card}</div>;
+  return (
+    <div className="management-auth page-enter">
+      <aside className="management-auth-visual">
+        <Link className="management-auth-brand" to="/"><span><CalendarDays size={22} /></span> Sân Nhà</Link>
+        <div className="management-auth-copy"><span className="management-auth-line" /><h2>Một không gian<br />cho người quản lý.</h2><p>Theo dõi sân và lịch đặt của bạn tại một nơi.</p></div>
+      </aside>
+      <main className="management-auth-main">{card}</main>
     </div>
   );
 }

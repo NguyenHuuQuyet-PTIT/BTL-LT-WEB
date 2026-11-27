@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowRight, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
-import { money } from "../lib/format";
 
 export function ErrorNotice({ message, onRetry }) {
   return (
@@ -41,7 +40,7 @@ export function CourtVisual({ court, className = "" }) {
 }
 
 export function CourtCard({ court, date }) {
-  const external = court.source?.provider === "alobo";
+  const external = court.bookingEnabled === false;
   return (
     <article className="court-card">
       <Link
@@ -62,18 +61,11 @@ export function CourtCard({ court, date }) {
           <MapPin size={15} /> {external ? court.address : [court.district, court.city].filter(Boolean).join(", ")}
         </p>
         <div className="court-card-bottom">
-          <div>
-            {court.pricePerHour == null ? (
-              <><span className="price-label">Giá sân</span><strong className="source-name">Xem khi đặt</strong></>
-            ) : (
-              <><span className="price-label">Từ</span>{" "}<strong>{money(court.pricePerHour)}</strong><span className="price-unit"> / giờ</span></>
-            )}
-          </div>
           <Link
             className="court-link"
             to={`/courts/${court._id}${date ? `?date=${date}` : ""}`}
           >
-            {external ? "Xem chi tiết" : "Xem lịch"} <ArrowRight size={16} />
+            Xem chi tiết <ArrowRight size={16} />
           </Link>
         </div>
       </div>

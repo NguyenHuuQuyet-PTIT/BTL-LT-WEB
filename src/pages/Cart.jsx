@@ -7,11 +7,12 @@ import { api } from "../lib/api";
 import { formatDate, money, time } from "../lib/format";
 import { clearCart, removeSlot } from "../store";
 import { CourtVisual, ErrorNotice } from "../components/Common";
+import { VerificationPrompt } from "../components/VerificationPrompt";
 
 export default function Cart() {
   const cart = useSelector((state) => state.cart);
   const dispatch = useDispatch();
-  const { user } = useAuth();
+  const { user, verify } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -116,15 +117,16 @@ export default function Cart() {
               <strong>{money(price * cart.starts.length)}</strong>
             </div>
             {error && <ErrorNotice message={error} />}
+            {user && !user.emailVerified && !user.phoneVerified && <VerificationPrompt user={user} onVerified={verify} />}
             <button
               className="button button-primary button-wide"
               onClick={submit}
-              disabled={busy}
+              disabled={busy || Boolean(user && !user.emailVerified && !user.phoneVerified)}
             >
               {busy
                 ? "Đang xác nhận..."
                 : user
-                  ? "Xác nhận đặt sân"
+                  ? (!user.emailVerified && !user.phoneVerified ? "Xác thực để đặt sân" : "Xác nhận đặt sân")
                   : "Đăng nhập để đặt sân"}
             </button>
             <p className="summary-note">

@@ -2,9 +2,11 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import crypto from "node:crypto";
 import { User } from "../models/User.js";
-import { requireAuth } from "../middleware/auth.js";
+import { portalFromRequest, requireAuth, sessionCookie } from "../middleware/auth.js";
 import { httpError } from "../lib/http.js";
+import { checkSmsCode, normalizePhone, sendSmsCode, sendVerificationEmail, verificationHash } from "../lib/verification.js";
 
 export const authRouter = Router();
 const authLimit = rateLimit({
@@ -21,16 +23,20 @@ const cookieOptions = {
   path: "/",
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
-const publicUser = (user) => ({
+export const publicUser = (user) => ({
   id: user.id,
   name: user.name,
   email: user.email,
   phone: user.phone,
+  phoneLogin: user.phoneLogin,
+  emailVerified: Boolean(user.emailVerified),
+  phoneVerified: Boolean(user.phoneVerified),
   role: user.role,
 });
-const signIn = (res, user) =>
-  res.cookie(
-    "session",
+export const signIn = (res, user, portal) => {
+  res.clearCookie("session", { httpOnly: true, sameSite: "lax", secure: cookieOptions.secure, path: "/" });
+  return res.cookie(
+    sessionCookie(portal),
     jwt.sign({}, process.env.JWT_SECRET, {
       subject: user.id,
       expiresIn: "7d",
@@ -38,16 +44,20 @@ const signIn = (res, user) =>
     }),
     cookieOptions,
   );
+};
 
-authRouter.post("/register", authLimit, async (req, res) => {
-  const { name, email, password, role, phone = "" } = req.body ?? {};
+export async function createPasswordUser(data = {}) {
+  const { name, email, identity, password, role, phone = "" } = data;
+  const login = identity ?? email;
+  const normalizedEmail = typeof login === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login.trim()) ? login.trim().toLowerCase() : null;
+  const phoneLogin = typeof login === "string" && !normalizedEmail ? normalizePhone(login) : null;
   if (
     typeof name !== "string" ||
     name.trim().length < 2 ||
     name.trim().length > 80 ||
-    typeof email !== "string" ||
-    email.length > 254 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+    typeof login !== "string" ||
+    login.length > 254 ||
+    (!normalizedEmail && !phoneLogin) ||
     typeof password !== "string" ||
     password.length < 8 ||
     Buffer.byteLength(password, "utf8") > 72 ||
@@ -57,35 +67,47 @@ authRouter.post("/register", authLimit, async (req, res) => {
   ) {
     throw httpError(
       400,
-      "Hãy kiểm tra tên, email, mật khẩu (tối thiểu 8 ký tự) và vai trò.",
+      "Hãy kiểm tra tên, email hoặc số điện thoại, mật khẩu (tối thiểu 8 ký tự) và vai trò.",
     );
   }
-  const user = await User.create({
+  return User.create({
     name,
-    email: email.trim().toLowerCase(),
-    phone,
+    ...(normalizedEmail ? { email: normalizedEmail } : { phoneLogin }),
+    phone: phoneLogin || phone,
     role,
     passwordHash: await bcrypt.hash(password, 12),
   });
-  signIn(res, user);
+}
+
+authRouter.post("/register", authLimit, async (req, res) => {
+  const user = await createPasswordUser(req.body ?? {});
+  signIn(res, user, user.role === "owner" ? "management" : "customer");
   res.status(201).json({ user: publicUser(user) });
 });
 
 authRouter.post("/login", authLimit, async (req, res) => {
-  const { email, password } = req.body ?? {};
+  const { email, identifier, password, portal: requestedPortal } = req.body ?? {};
+  const login = identifier ?? email;
   if (
-    typeof email !== "string" ||
+    typeof login !== "string" ||
     typeof password !== "string" ||
-    email.length > 254 ||
-    Buffer.byteLength(password, "utf8") > 72
+    login.length > 254 ||
+    Buffer.byteLength(password, "utf8") > 72 ||
+    (requestedPortal !== undefined && !["customer", "management"].includes(requestedPortal))
   )
-    throw httpError(400, "Email hoặc mật khẩu không hợp lệ.");
-  const user = await User.findOne({ email: email.trim().toLowerCase() }).select(
+    throw httpError(400, "Thông tin đăng nhập không hợp lệ.");
+  const phoneLogin = normalizePhone(login);
+  const user = await User.findOne(phoneLogin ? { phoneLogin } : { email: login.trim().toLowerCase() }).select(
     "+passwordHash",
   );
-  if (!user || !(await bcrypt.compare(password, user.passwordHash)))
-    throw httpError(401, "Email hoặc mật khẩu không đúng.");
-  signIn(res, user);
+  if (!user?.passwordHash || !(await bcrypt.compare(password, user.passwordHash)))
+    throw httpError(401, "Thông tin đăng nhập hoặc mật khẩu không đúng.");
+  const portal = requestedPortal || portalFromRequest(req) || (user.role === "customer" ? "customer" : "management");
+  if (portalFromRequest(req) && portalFromRequest(req) !== portal)
+    throw httpError(400, "Khu vực đăng nhập không hợp lệ.");
+  if (portal === "management" && !["owner", "admin"].includes(user.role))
+    throw httpError(403, "Tài khoản này không có quyền vào khu vực quản lý.");
+  signIn(res, user, portal);
   res.json({ user: publicUser(user) });
 });
 
@@ -107,12 +129,63 @@ authRouter.patch("/me", requireAuth, async (req, res) => {
   await req.user.save();
   res.json({ user: publicUser(req.user) });
 });
-authRouter.post("/logout", (_req, res) => {
-  res.clearCookie("session", {
+
+const verificationSendLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Bạn đã yêu cầu quá nhiều mã, vui lòng thử lại sau." } });
+const verificationCheckLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Bạn đã thử quá nhiều lần, vui lòng thử lại sau." } });
+
+authRouter.post("/verification/send", requireAuth, verificationSendLimit, async (req, res) => {
+  const { channel } = req.body ?? {};
+  if (!["email", "sms"].includes(channel)) throw httpError(400, "Phương thức xác thực không hợp lệ.");
+  const user = await User.findById(req.user._id).select("+verification");
+  if (user.emailVerified || user.phoneVerified) throw httpError(400, "Tài khoản đã được xác thực.");
+  const destination = channel === "email" ? user.email : user.phoneLogin;
+  if (!destination) throw httpError(400, "Tài khoản không có thông tin liên hệ phù hợp.");
+  if (user.verification?.sentAt && Date.now() - user.verification.sentAt.getTime() < 60000)
+    throw httpError(429, "Vui lòng chờ một phút trước khi gửi lại mã.");
+  const code = channel === "email" ? crypto.randomInt(0, 1000000).toString().padStart(6, "0") : null;
+  const hash = code ? verificationHash(user.id, destination, code) : undefined;
+  user.verification = { channel, hash, sentAt: new Date(), expiresAt: new Date(Date.now() + 10 * 60 * 1000), attempts: 0 };
+  await user.save();
+  try {
+    if (channel === "email") await (req.app.locals.sendVerificationEmail || sendVerificationEmail)(destination, code);
+    else await (req.app.locals.sendVerificationSms || sendSmsCode)(destination);
+  } catch (error) {
+    await User.updateOne({ _id: user._id, "verification.sentAt": user.verification.sentAt }, { $unset: { verification: 1 } });
+    throw error;
+  }
+  res.json({ message: "Đã gửi mã xác thực." });
+});
+
+authRouter.post("/verification/check", requireAuth, verificationCheckLimit, async (req, res) => {
+  const { channel, code } = req.body ?? {};
+  if (!["email", "sms"].includes(channel) || typeof code !== "string" || !/^\d{6}$/.test(code)) throw httpError(400, "Mã xác thực không hợp lệ.");
+  const user = await User.findById(req.user._id).select("+verification");
+  const current = user.verification;
+  const destination = channel === "email" ? user.email : user.phoneLogin;
+  if (!destination || !current || current.channel !== channel || current.expiresAt <= new Date() || current.attempts >= 5)
+    throw httpError(400, "Mã đã hết hạn hoặc không còn hiệu lực. Vui lòng yêu cầu mã mới.");
+  const valid = channel === "email" ? current.hash === verificationHash(user.id, destination, code) : await (req.app.locals.checkVerificationSms || checkSmsCode)(destination, code);
+  if (!valid) {
+    await User.updateOne({ _id: user._id, "verification.sentAt": current.sentAt }, { $inc: { "verification.attempts": 1 } });
+    throw httpError(400, "Mã xác thực không đúng.");
+  }
+  const updated = await User.findOneAndUpdate({ _id: user._id, "verification.sentAt": current.sentAt, "verification.expiresAt": { $gt: new Date() }, "verification.attempts": { $lt: 5 } }, { $set: { [channel === "email" ? "emailVerified" : "phoneVerified"]: true }, $unset: { verification: 1 } }, { new: true });
+  if (!updated) throw httpError(400, "Mã đã hết hạn hoặc không còn hiệu lực.");
+  res.json({ user: publicUser(updated) });
+});
+authRouter.post("/logout", (req, res) => {
+  const options = {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-  });
+  };
+  const portal = portalFromRequest(req);
+  if (portal) res.clearCookie(sessionCookie(portal), options);
+  else {
+    res.clearCookie(sessionCookie("customer"), options);
+    res.clearCookie(sessionCookie("management"), options);
+  }
+  res.clearCookie("session", options);
   res.status(204).end();
 });

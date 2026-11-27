@@ -60,8 +60,8 @@ export function Layout() {
             <NavLink to="/bookings" onClick={() => setMenuOpen(false)}>
               <CalendarDays size={17} /> Lịch đặt
             </NavLink>
-            <NavLink to="/owner/courts" onClick={() => setMenuOpen(false)}>
-              Quản lý sân
+            <NavLink to="/owner" onClick={() => setMenuOpen(false)}>
+              Khu quản lý
             </NavLink>
             {!user && (
               <Link
@@ -102,12 +102,12 @@ export function Layout() {
                     <Link to="/account" onClick={() => setAccountOpen(false)}>
                       <UserRound size={16} /> Tài khoản
                     </Link>
-                    {user.role === "owner" && (
+                    {(user.role === "owner" || user.role === "admin") && (
                       <Link
-                        to="/owner/stats"
+                        to="/owner"
                         onClick={() => setAccountOpen(false)}
                       >
-                        Thống kê
+                        Khu quản lý
                       </Link>
                     )}
                     <button onClick={handleLogout}>

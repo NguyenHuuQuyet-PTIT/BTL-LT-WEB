@@ -457,3 +457,27 @@ export function OwnerStats() {
     </div>
   );
 }
+
+export function OwnerBookings() {
+  const [bookings, setBookings] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    api("/owner/bookings")
+      .then((data) => { if (active) setBookings(data.bookings); })
+      .catch((err) => { if (active) setError(err.message); });
+    return () => { active = false; };
+  }, []);
+  return (
+    <div className="container page-space page-enter">
+      <div className="page-heading"><p className="section-kicker">KHÔNG GIAN CHỦ SÂN</p><h1>Lịch đặt sân</h1><p>Các lịch đặt gần đây tại sân của bạn.</p></div>
+      {error ? <ErrorNotice message={error} /> : !bookings ? <div className="skeleton skeleton-detail" /> : (
+        <div className="panel management-table-panel">
+          {bookings.length ? <div className="table-scroll"><table><thead><tr><th>Sân</th><th>Người đặt</th><th>Ngày</th><th>Giờ</th><th>Giá</th><th>Trạng thái</th></tr></thead><tbody>
+            {bookings.map((booking) => <tr key={booking._id}><td>{booking.court?.name || "—"}</td><td>{booking.user?.name || "—"}</td><td>{formatDate(booking.date)}</td><td>{time(booking.startMinute)}</td><td>{money(booking.price)}</td><td><span className={`status ${booking.status === "confirmed" ? "confirmed" : "cancelled"}`}>{booking.status === "confirmed" ? "Đã đặt" : "Đã hủy"}</span></td></tr>)}
+          </tbody></table></div> : <p className="muted">Chưa có lịch đặt nào.</p>}
+        </div>
+      )}
+    </div>
+  );
+}

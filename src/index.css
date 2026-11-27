@@ -522,17 +522,8 @@ main {
   padding-top: 15px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
-}
-.court-card-bottom strong {
-  font-size: 14px;
-  color: #174b49;
-}
-.price-label,
-.price-unit {
-  font-size: 10px;
-  color: #91a2a0;
 }
 .court-link {
   display: inline-flex;
@@ -1685,7 +1676,7 @@ td {
     align-items: center;
   }
   .court-link {
-    width: auto;
+    width: 100%;
   }
   .hero h1 {
     font-size: 27px;
@@ -1827,8 +1818,6 @@ body { color: var(--ink); }
 .court-address { align-items: flex-start; font-size: 12px; line-height: 1.55; color: #708896; min-height: 37px; margin-bottom: 14px; }
 .court-address svg { color: #23a7b1; margin-top: 2px; }
 .court-card-bottom { border-color: #edf3f5; }
-.court-card-bottom strong { color: #123f59; }
-.source-name { display: block; margin-top: 3px; }
 .court-link { color: #086b88; background: #e7f7f8; }
 .court-link:hover { background: #c9eff1; }
 .sport-label { color: #115a71; background: #ffffffeb; }
@@ -1847,7 +1836,6 @@ body { color: var(--ink); }
 .external-summary { border: 1px solid #dcecf0; box-shadow: 0 10px 35px #123b5010; }
 .external-summary h2 { line-height: 1.3; }
 .external-summary > p { color: #708795; font-size: 13px; line-height: 1.7; }
-.external-summary .summary-note { margin-top: 14px; }
 .external-facts { margin: 16px 0 20px; }
 .cart-court-visual, .owner-court-visual { flex: none; object-fit: cover; }
 .court-art.cart-court-visual, .court-art.owner-court-visual { min-height: 0; }
@@ -1889,4 +1877,107 @@ body { color: var(--ink); }
   :root { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .hero-picture { transform: none; }
+}
+
+/* The management portal has its own sign-in and workspace. */
+.auth-other-portal { margin-top: 24px; padding-top: 19px; border-top: 1px solid #e4eef1; text-align: center; color: #718692; font-size: 12px; line-height: 1.8; }
+.auth-other-portal a { display: inline-flex; align-items: center; gap: 4px; color: #08799a; font-weight: 700; }
+.google-divider { position: relative; margin: 22px 0 17px; text-align: center; color: #95a8b1; font-size: 11px; }
+.google-divider::before { position: absolute; left: 0; right: 0; top: 50%; content: ""; border-top: 1px solid #e4eef1; }
+.google-divider span { position: relative; background: white; padding: 0 12px; }
+.google-signin { width: 100%; min-height: 45px; display: flex; justify-content: center; align-items: center; gap: 10px; border: 1px solid #d9e6ec; border-radius: 8px; background: white; color: #345468; font-size: 12px; font-weight: 700; }
+.google-signin:not(:disabled):hover { border-color: #91c7d5; background: #f7fcfd; }
+.google-signin span { font-size: 18px; color: #4285f4; font-weight: 800; }
+.google-note { margin: 8px 0 0; color: #8397a1; font-size: 10px; text-align: center; line-height: 1.5; }
+.verify-box { margin: 18px 0; padding: 15px; border: 1px solid #c7e8ee; border-radius: 10px; background: #f4fbfc; }
+.verify-box > strong { font-size: 13px; }
+.verify-box > p { color: #718998; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; margin: 8px 0 12px; }
+.verify-form { display: flex; flex-direction: column; gap: 10px; }
+.verify-form .text-link { align-self: flex-start; }
+.management-auth { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(420px, .92fr); min-height: 100vh; background: white; }
+.management-auth-visual { min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 54px clamp(38px, 6vw, 96px) 80px; color: white; background: linear-gradient(180deg, #092d47b3 0%, #0b395374 45%, #092940e8 100%), url("/images/court-hero.jpg") center / cover no-repeat; }
+.management-auth-brand, .management-brand { display: inline-flex; align-items: center; gap: 11px; font-size: 21px; font-weight: 800; letter-spacing: -.5px; }
+.management-auth-brand > span, .management-brand > span:first-child { display: grid; place-items: center; width: 39px; height: 39px; border-radius: 11px; background: #7ce2e5; color: #0a3b53; }
+.management-auth-copy { max-width: 540px; }
+.management-auth-line { display: block; width: 46px; height: 4px; border-radius: 8px; background: #73e0df; margin-bottom: 22px; }
+.management-auth-copy h2 { font-size: clamp(33px, 3.5vw, 52px); line-height: 1.2; letter-spacing: -1.8px; margin: 0 0 16px; }
+.management-auth-copy p { max-width: 390px; color: #e2f6f7; font-size: 15px; line-height: 1.7; }
+.management-auth-main { display: flex; align-items: center; justify-content: center; padding: 45px 30px; }
+.management-auth-card { border: 0; box-shadow: none; padding: 20px; max-width: 460px; }
+.management-auth-card .auth-heading { text-align: left; margin-top: 28px; }
+.management-auth-card .auth-heading h1 { font-size: 29px; }
+.management-auth-card .auth-heading p { font-size: 13px; }
+.management-auth-card .field { font-size: 13px; }
+.management-auth-card .field input { min-height: 49px; font-size: 13px; }
+.management-auth-card .password-field button { top: 7px; }
+.management-auth-card .button-wide { min-height: 50px; }
+.management-shell { min-height: 100vh; display: grid; grid-template-columns: 250px minmax(0, 1fr); background: #f4f8fb; }
+.management-sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: #10354d; color: #d1e1ea; padding: 31px 17px 22px; }
+.management-brand { color: white; margin: 0 8px 39px; line-height: 1; }
+.management-brand small { display: block; margin-top: 6px; color: #9cbbc9; font-size: 9px; letter-spacing: 1.4px; }
+.management-sidebar-content { display: flex; flex-direction: column; flex: 1; }
+.management-nav-label { margin: 0 12px 12px; color: #8aaaba; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
+.management-nav { display: flex; flex-direction: column; gap: 5px; }
+.management-nav a { display: flex; align-items: center; gap: 12px; padding: 13px 12px; border-radius: 9px; color: #c1d5df; font-size: 13px; font-weight: 600; transition: background .2s, color .2s; }
+.management-nav a:hover, .management-nav a.active { background: #1f6980; color: white; }
+.management-sidebar-bottom { margin-top: auto; padding: 20px 12px 0; border-top: 1px solid #ffffff20; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; font-size: 12px; }
+.management-sidebar-bottom a:hover { color: white; }
+.management-sidebar-bottom button { display: flex; align-items: center; gap: 9px; border: 0; padding: 0; background: none; color: #d1e1ea; }
+.management-sidebar-bottom p { margin: 0; color: #ffcccb; }
+.management-menu-toggle { display: none; border: 0; color: white; background: transparent; }
+.management-body { min-width: 0; }
+.management-topbar { min-height: 84px; padding: 16px 38px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-bottom: 1px solid #e4eef1; background: #fff; }
+.management-topbar > div:first-child { display: flex; flex-direction: column; gap: 4px; }
+.management-topbar > div:first-child span { color: #8296a2; font-size: 11px; }
+.management-topbar > div:first-child strong { font-size: 14px; }
+.management-account { display: flex; align-items: center; gap: 10px; }
+.management-account > div { display: flex; flex-direction: column; gap: 4px; }
+.management-account strong { font-size: 12px; }
+.management-account small { color: #8296a2; font-size: 11px; }
+.management-content { padding: 0 38px 40px; }
+.management-content .container { width: 100%; max-width: 1350px; }
+.management-content .page-space { padding-top: 38px; }
+.management-content .page-heading h1 { font-size: 30px; }
+.management-content .stat-card, .management-table-panel, .management-welcome { box-shadow: 0 8px 30px #173d5210; }
+.management-stat-link:hover { border-color: #79c8d1; }
+.management-welcome h2, .management-table-heading h2 { margin: 0; font-size: 18px; }
+.management-welcome p { color: #718998; font-size: 13px; margin: 10px 0 20px; line-height: 1.6; }
+.management-table-heading { display: flex; justify-content: space-between; gap: 15px; align-items: center; margin-bottom: 16px; }
+.management-table-heading span { color: #8398a4; font-size: 12px; }
+.management-user-form { margin-bottom: 24px; }
+.management-user-form h2 { margin: 0 0 7px; font-size: 18px; }
+.management-user-form p { margin: 0; color: #718998; font-size: 12px; line-height: 1.6; }
+.management-user-notice { margin-bottom: 20px; }
+.management-cell-sub { display: block; margin-top: 5px; color: #8398a4; font-size: 11px; max-width: 360px; white-space: normal; }
+.management-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 20px; color: #718998; font-size: 12px; }
+@media (max-width: 900px) {
+  .management-auth { grid-template-columns: minmax(0, 1fr) minmax(390px, 1fr); }
+  .management-auth-visual { padding: 40px 32px 60px; }
+  .management-shell { grid-template-columns: 210px minmax(0, 1fr); }
+  .management-topbar { padding-inline: 25px; }
+  .management-content { padding-inline: 25px; }
+}
+@media (max-width: 700px) {
+  .management-auth { display: block; }
+  .management-auth-visual { min-height: 195px; padding: 23px 24px 28px; background-position: center 45%; }
+  .management-auth-copy h2 { margin: 22px 0 5px; font-size: 25px; letter-spacing: -.7px; }
+  .management-auth-copy p { margin: 0; font-size: 12px; }
+  .management-auth-line { display: none; }
+  .management-auth-main { padding: 22px 16px 38px; }
+  .management-auth-card { padding: 12px; }
+  .management-auth-card .auth-heading { margin-top: 18px; }
+  .management-shell { display: block; }
+  .management-sidebar { position: relative; height: auto; padding: 15px 20px; }
+  .management-sidebar-head { display: flex; justify-content: space-between; align-items: center; }
+  .management-brand { margin: 0; }
+  .management-menu-toggle { display: grid; place-items: center; padding: 6px; }
+  .management-sidebar-content { display: none; padding-top: 22px; }
+  .management-sidebar-content.is-open { display: flex; }
+  .management-sidebar-bottom { margin-top: 16px; }
+  .management-topbar { min-height: 68px; padding: 12px 20px; }
+  .management-account strong { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .management-content { padding: 0 20px 30px; }
+  .management-content .page-space { padding-top: 26px; }
+  .management-content .page-heading h1 { font-size: 25px; }
+  .management-content .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

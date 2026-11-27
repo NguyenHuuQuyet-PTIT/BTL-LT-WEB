@@ -19,12 +19,17 @@ bookingsRouter.get("/mine", async (req, res) => {
 });
 
 bookingsRouter.post("/", async (req, res) => {
+  if (!req.user.emailVerified && !req.user.phoneVerified) {
+    const error = httpError(403, "Hãy xác thực email hoặc số điện thoại trước khi đặt sân.");
+    error.code = "VERIFICATION_REQUIRED";
+    throw error;
+  }
   const { courtId, date, starts } = req.body ?? {};
   if (!validateObjectId(courtId)) throw httpError(400, "Sân không hợp lệ.");
   const court = await Court.findOne({ _id: courtId, active: true }).lean();
   if (!court) throw httpError(404, "Sân không còn hoạt động.");
   if (court.source?.provider === "alobo")
-    throw httpError(409, "Vui lòng đặt sân này qua trang đặt lịch bên ngoài.");
+    throw httpError(409, "Sân này chưa thể đặt trực tuyến do chưa có lịch trống.");
   let selected;
   try {
     selected = validateBooking({
@@ -94,7 +99,7 @@ bookingsRouter.put("/:id", async (req, res) => {
   const court = await Court.findOne({ _id: booking.court, active: true });
   if (!court) throw httpError(404, "Sân không còn hoạt động.");
   if (court.source?.provider === "alobo")
-    throw httpError(409, "Vui lòng quản lý lịch sân này trên trang đặt lịch bên ngoài.");
+    throw httpError(409, "Sân này chưa thể thay đổi lịch trực tuyến.");
   const { date, startMinute } = req.body ?? {};
   try {
     validateBooking({

@@ -3,9 +3,10 @@ import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { ErrorNotice } from "../components/Common";
+import { VerificationPrompt } from "../components/VerificationPrompt";
 
 export default function Account() {
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, verify } = useAuth();
   const [name, setName] = useState(user.name);
   const [phone, setPhone] = useState(user.phone || "");
   const [error, setError] = useState("");
@@ -53,7 +54,7 @@ export default function Account() {
         </label>
         <label className="field">
           <span>Email</span>
-          <input value={user.email} disabled />
+          <input value={user.email || "Chưa có email"} disabled />
         </label>
         <label className="field">
           <span>Số điện thoại</span>
@@ -69,6 +70,7 @@ export default function Account() {
           </button>
         </div>
       </form>
+      {!user.emailVerified && !user.phoneVerified && <VerificationPrompt user={user} onVerified={verify} />}
     </div>
   );
 }

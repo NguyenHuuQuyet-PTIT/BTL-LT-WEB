@@ -1,14 +1,8 @@
-import { ArrowLeft, Clock3, ExternalLink, MapPin, Phone } from "lucide-react";
+import { ArrowLeft, Clock3, MapPin, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
 import { CourtVisual } from "./Common";
 
 export function ExternalCourt({ court }) {
-  let bookingUrl = "https://datlich.alobo.vn/";
-  try {
-    const url = new URL(court.source?.bookingUrl);
-    if (url.protocol === "https:" && url.hostname === "datlich.alobo.vn") bookingUrl = url.href;
-  } catch { /* Use the public ALOBO homepage when no venue link is available. */ }
-  const directLink = new URL(bookingUrl).pathname.startsWith("/san/");
   return (
     <div className="container page-space page-enter external-detail">
       <Link to="/" className="back-link"><ArrowLeft size={16} /> Tất cả sân</Link>
@@ -25,10 +19,10 @@ export function ExternalCourt({ court }) {
           <div className="detail-about external-about">
             <h2>Thông tin sân</h2>
             <p>Thông tin địa chỉ và giờ hoạt động có thể thay đổi. Bạn nên kiểm tra lại trước khi đến sân.</p>
-            {(court.source?.publishedHours || court.source?.contactPhone) && (
+            {(court.publishedHours || court.contactPhone) && (
               <div className="detail-facts external-facts">
-                {court.source.publishedHours && <span><Clock3 size={18} /> Giờ hoạt động: {court.source.publishedHours}</span>}
-                {court.source.contactPhone && <span><Phone size={18} /> {court.source.contactPhone}</span>}
+                {court.publishedHours && <span><Clock3 size={18} /> Giờ hoạt động: {court.publishedHours}</span>}
+                {court.contactPhone && <span><Phone size={18} /> {court.contactPhone}</span>}
               </div>
             )}
           </div>
@@ -36,10 +30,9 @@ export function ExternalCourt({ court }) {
         <aside className="booking-summary">
           <div className="summary-card external-summary">
             <span className="summary-label">THÔNG TIN ĐẶT SÂN</span>
-            <h2>Xem lịch và giá sân</h2>
-            <p>Bạn sẽ được chuyển sang trang đặt lịch bên ngoài để xem giá và khung giờ hiện có.</p>
-            <a className="button button-primary button-wide" href={bookingUrl} target="_blank" rel="noreferrer">Xem lịch &amp; đặt sân <ExternalLink size={17} /></a>
-            <p className="summary-note">{directLink ? "Trang đặt lịch sẽ mở trong cửa sổ mới." : `Trên trang mở ra, tìm tên “${court.name}” để đặt lịch.`}</p>
+            <h2>Lịch đặt chưa cập nhật</h2>
+            <p>Giá và lịch trống của sân hiện chưa có trên Sân Nhà.</p>
+            {court.contactPhone && <p>Liên hệ sân: <strong>{court.contactPhone}</strong></p>}
           </div>
         </aside>
       </div>
