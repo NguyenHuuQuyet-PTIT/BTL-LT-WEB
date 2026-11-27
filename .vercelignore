@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+.qa/
+.npm-cache/
+.vscode/
+node_modules/
+dist/

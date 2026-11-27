@@ -1,0 +1,76 @@
+import express from "express";
+import cookieParser from "cookie-parser";
+import mongoose from "mongoose";
+import path from "node:path";
+import { existsSync } from "node:fs";
+import { authRouter } from "./routes/auth.js";
+import { courtsRouter } from "./routes/courts.js";
+import { bookingsRouter } from "./routes/bookings.js";
+import { ownerRouter } from "./routes/owner.js";
+
+export function createApp() {
+  const app = express();
+  app.disable("x-powered-by");
+  if (process.env.VERCEL) app.set("trust proxy", 1);
+  app.use((_req, res, next) => {
+    res.set({
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+    });
+    next();
+  });
+  app.use((req, res, next) => {
+    if (
+      !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+      req.get("Sec-Fetch-Site") === "cross-site"
+    )
+      return res.status(403).json({ message: "Yêu cầu không hợp lệ." });
+    next();
+  });
+  app.use(express.json({ limit: "20kb" }));
+  app.use(cookieParser());
+  app.get("/api/health", (_req, res) =>
+    res.json({ ok: mongoose.connection.readyState === 1 }),
+  );
+  app.use("/api/auth", authRouter);
+  app.use("/api/courts", courtsRouter);
+  app.use("/api/bookings", bookingsRouter);
+  app.use("/api/owner", ownerRouter);
+  app.use("/api", (_req, res) =>
+    res.status(404).json({ message: "Không tìm thấy API." }),
+  );
+
+  const dist = path.resolve("dist");
+  if (existsSync(path.join(dist, "index.html"))) {
+    app.use(express.static(dist));
+    app.get(/.*/, (_req, res) => res.sendFile(path.join(dist, "index.html")));
+  }
+
+  app.use((error, _req, res, _next) => {
+    if (error.code === 11000) {
+      const message = error.keyPattern?.email
+        ? "Email này đã được đăng ký."
+        : "Một hoặc nhiều khung giờ vừa được đặt. Vui lòng chọn lại.";
+      return res.status(409).json({ message });
+    }
+    if (error.name === "ValidationError" || error.name === "CastError")
+      return res.status(400).json({ message: "Dữ liệu nhập không hợp lệ." });
+    if (error.type === "entity.parse.failed")
+      return res.status(400).json({ message: "Dữ liệu gửi lên không hợp lệ." });
+    const status =
+      error.status && error.status >= 400 && error.status < 600
+        ? error.status
+        : 500;
+    if (status === 500) console.error("Lỗi máy chủ:", error.message);
+    res
+      .status(status)
+      .json({
+        message:
+          status === 500
+            ? "Đã có lỗi xảy ra. Vui lòng thử lại."
+            : error.message,
+      });
+  });
+  return app;
+}

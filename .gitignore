@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.npm-cache/
+.qa/
+.vercel/
+.vscode/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
