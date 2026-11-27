@@ -1,0 +1,50 @@
+import mongoose from "mongoose";
+import { createApp } from "../server/app.js";
+import { User } from "../server/models/User.js";
+import { Booking } from "../server/models/Booking.js";
+
+const app = createApp();
+let connection;
+
+async function connect() {
+  if (
+    !process.env.MONGODB_URI ||
+    !process.env.JWT_SECRET ||
+    process.env.JWT_SECRET.length < 32
+  )
+    throw new Error("Missing environment configuration");
+  if (!connection) {
+    connection = (async () => {
+      if (mongoose.connection.readyState !== 1)
+        await mongoose.connect(process.env.MONGODB_URI, {
+          serverSelectionTimeoutMS: 10000,
+        });
+      await Promise.all([User.init(), Booking.init()]);
+    })().catch((error) => {
+      connection = undefined;
+      throw error;
+    });
+  }
+  return connection;
+}
+
+export default async function handler(req, res) {
+  try {
+    await connect();
+    const url = new URL(req.url, "http://localhost");
+    const route = url.searchParams.get("route");
+    if (url.pathname === "/api/index" && route) {
+      if (!/^[a-z\d/_-]+$/i.test(route))
+        return res.status(400).json({ message: "Đường dẫn không hợp lệ." });
+      url.searchParams.delete("route");
+      req.url = `/api/${route}${url.search}`;
+    }
+    return app(req, res);
+  } catch {
+    return res
+      .status(503)
+      .json({
+        message: "Không thể kết nối cơ sở dữ liệu. Vui lòng thử lại sau.",
+      });
+  }
+}

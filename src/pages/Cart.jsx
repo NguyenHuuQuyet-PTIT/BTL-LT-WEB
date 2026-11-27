@@ -1,0 +1,145 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { ArrowLeft, CalendarDays, ShoppingBag, Trash2 } from "lucide-react";
+import { useAuth } from "../AuthContext";
+import { api } from "../lib/api";
+import { formatDate, money, time } from "../lib/format";
+import { clearCart, removeSlot } from "../store";
+import { ErrorNotice } from "../components/Common";
+
+export default function Cart() {
+  const cart = useSelector((state) => state.cart);
+  const dispatch = useDispatch();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit() {
+    if (!user) {
+      navigate("/login?next=%2Fcart");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api("/bookings", {
+        method: "POST",
+        body: { courtId: cart.court._id, date: cart.date, starts: cart.starts },
+      });
+      dispatch(clearCart());
+      navigate("/bookings?success=1");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!cart.court || !cart.starts.length)
+    return (
+      <div className="container page-space page-enter">
+        <Link className="back-link" to="/">
+          <ArrowLeft size={16} /> Tiếp tục tìm sân
+        </Link>
+        <div className="empty-state page-empty">
+          <span className="empty-icon">
+            <ShoppingBag size={25} />
+          </span>
+          <h1>Giỏ đặt sân đang trống</h1>
+          <p>Chọn một sân và khung giờ phù hợp để bắt đầu.</p>
+          <Link className="button button-primary" to="/">
+            Tìm sân ngay
+          </Link>
+        </div>
+      </div>
+    );
+  const price = Math.round(cart.court.pricePerHour / 2);
+  return (
+    <div className="container page-space page-enter">
+      <Link
+        className="back-link"
+        to={`/courts/${cart.court._id}?date=${cart.date}`}
+      >
+        <ArrowLeft size={16} /> Chọn thêm giờ
+      </Link>
+      <div className="page-heading">
+        <p className="section-kicker">SẮP XẾP CUỘC CHƠI</p>
+        <h1>Kiểm tra lịch đặt</h1>
+        <p>Xem lại thông tin trước khi xác nhận đặt sân.</p>
+      </div>
+      <div className="detail-layout">
+        <div className="panel">
+          <div className="cart-court">
+            <img
+              src={cart.court.imageUrl || "/images/court-hero.jpg"}
+              alt=""
+              onError={(event) => {
+                event.currentTarget.onerror = null;
+                event.currentTarget.src = "/images/court-hero.jpg";
+              }}
+            />
+            <div>
+              <span className="category-text">{cart.court.sport}</span>
+              <h2>{cart.court.name}</h2>
+              <p>{cart.court.address}</p>
+              <p>
+                <CalendarDays size={15} /> {formatDate(cart.date)}
+              </p>
+            </div>
+          </div>
+          <div className="list-divider" />
+          <h3>Khung giờ đã chọn</h3>
+          <div className="cart-slots">
+            {cart.starts.map((start) => (
+              <div className="cart-slot" key={start}>
+                <div>
+                  <strong>
+                    {time(start)} – {time(start + 30)}
+                  </strong>
+                  <span>30 phút</span>
+                </div>
+                <strong>{money(price)}</strong>
+                <button
+                  className="icon-button"
+                  aria-label={`Xóa khung ${time(start)}`}
+                  onClick={() => dispatch(removeSlot(start))}
+                >
+                  <Trash2 size={17} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+        <aside className="booking-summary">
+          <div className="summary-card">
+            <span className="summary-label">TÓM TẮT</span>
+            <h2>Thông tin thanh toán</h2>
+            <div className="summary-line">
+              <span>{cart.starts.length} khung giờ × 30 phút</span>
+              <strong>{money(price * cart.starts.length)}</strong>
+            </div>
+            <div className="summary-total">
+              <span>Tổng tạm tính</span>
+              <strong>{money(price * cart.starts.length)}</strong>
+            </div>
+            {error && <ErrorNotice message={error} />}
+            <button
+              className="button button-primary button-wide"
+              onClick={submit}
+              disabled={busy}
+            >
+              {busy
+                ? "Đang xác nhận..."
+                : user
+                  ? "Xác nhận đặt sân"
+                  : "Đăng nhập để đặt sân"}
+            </button>
+            <p className="summary-note">
+              Chưa có thanh toán trực tuyến. Vui lòng liên hệ sân để thanh toán.
+            </p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,466 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  BarChart3,
+  CalendarDays,
+  MapPin,
+  Plus,
+  Store,
+  Wallet,
+} from "lucide-react";
+import { api } from "../lib/api";
+import { formatDate, money, time } from "../lib/format";
+import { ConfirmDialog, ErrorNotice } from "../components/Common";
+
+const sports = ["Cầu lông", "Bóng đá", "Tennis", "Pickleball", "Bóng rổ"];
+const options = Array.from({ length: 49 }, (_, index) => index * 30);
+const initial = {
+  name: "",
+  sport: "Cầu lông",
+  city: "",
+  district: "",
+  address: "",
+  description: "",
+  imageUrl: "",
+  pricePerHour: "",
+  openMinute: 360,
+  closeMinute: 1320,
+};
+
+export function OwnerCourts() {
+  const [courts, setCourts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const [remove, setRemove] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    api("/owner/courts")
+      .then((data) => {
+        if (active) setCourts(data.courts);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refresh]);
+  async function archive() {
+    setBusy(true);
+    try {
+      await api(`/courts/${remove._id}`, { method: "DELETE" });
+      setRemove(null);
+      setRefresh((value) => value + 1);
+    } catch (err) {
+      setRemove(null);
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="container page-space page-enter">
+      <div className="owner-header">
+        <div className="page-heading">
+          <p className="section-kicker">KHÔNG GIAN CHỦ SÂN</p>
+          <h1>Quản lý sân</h1>
+          <p>Theo dõi và cập nhật các sân của bạn.</p>
+        </div>
+        <div className="owner-header-actions">
+          <Link className="button button-secondary" to="/owner/stats">
+            <BarChart3 size={17} /> Thống kê
+          </Link>
+          <Link className="button button-primary" to="/owner/courts/new">
+            <Plus size={17} /> Thêm sân
+          </Link>
+        </div>
+      </div>
+      {error && (
+        <ErrorNotice
+          message={error}
+          onRetry={() => setRefresh((value) => value + 1)}
+        />
+      )}
+      {loading ? (
+        <div className="skeleton skeleton-detail" />
+      ) : courts.length ? (
+        <div className="owner-court-list">
+          {courts.map((court) => (
+            <article className="owner-court" key={court._id}>
+              <img
+                src={court.imageUrl || "/images/court-hero.jpg"}
+                alt=""
+                onError={(event) => {
+                  event.currentTarget.onerror = null;
+                  event.currentTarget.src = "/images/court-hero.jpg";
+                }}
+              />
+              <div className="owner-court-info">
+                <span className="category-text">{court.sport}</span>
+                <h2>{court.name}</h2>
+                <p>
+                  <MapPin size={15} /> {court.district}, {court.city}
+                </p>
+                <strong>
+                  {money(court.pricePerHour)} <small>/ giờ</small>
+                </strong>
+              </div>
+              <div className="owner-court-actions">
+                <Link
+                  className="button button-secondary"
+                  to={`/owner/courts/${court._id}/edit`}
+                >
+                  Chỉnh sửa
+                </Link>
+                <button
+                  className="text-link danger-text"
+                  onClick={() => setRemove(court)}
+                >
+                  Ẩn sân
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        !error && (
+          <div className="empty-state">
+            <span className="empty-icon">
+              <Store size={25} />
+            </span>
+            <h2>Bạn chưa có sân nào</h2>
+            <p>Thêm sân đầu tiên để khách có thể tìm và đặt lịch.</p>
+            <Link className="button button-primary" to="/owner/courts/new">
+              <Plus size={17} /> Thêm sân
+            </Link>
+          </div>
+        )
+      )}
+      <ConfirmDialog
+        open={Boolean(remove)}
+        title="Ẩn sân này?"
+        confirmLabel="Ẩn sân"
+        busy={busy}
+        onCancel={() => setRemove(null)}
+        onConfirm={archive}
+      >
+        Sân sẽ không còn xuất hiện trong danh sách tìm kiếm. Lịch đã đặt vẫn
+        được lưu trong lịch sử.
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+export function CourtForm() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [values, setValues] = useState(initial);
+  const [loading, setLoading] = useState(Boolean(id));
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    api(`/courts/${id}`)
+      .then((data) => {
+        if (active)
+          setValues(
+            Object.fromEntries(
+              Object.keys(initial).map((key) => [
+                key,
+                data.court[key] ?? initial[key],
+              ]),
+            ),
+          );
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+  const set = (key) => (event) =>
+    setValues((current) => ({ ...current, [key]: event.target.value }));
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api(id ? `/courts/${id}` : "/courts", {
+        method: id ? "PUT" : "POST",
+        body: {
+          ...values,
+          pricePerHour: Number(values.pricePerHour),
+          openMinute: Number(values.openMinute),
+          closeMinute: Number(values.closeMinute),
+        },
+      });
+      navigate("/owner/courts");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (loading)
+    return (
+      <div className="container page-space">
+        <div className="skeleton skeleton-detail" />
+      </div>
+    );
+  return (
+    <div className="container page-space narrow-page page-enter">
+      <Link className="back-link" to="/owner/courts">
+        <ArrowLeft size={16} /> Quản lý sân
+      </Link>
+      <div className="page-heading">
+        <h1>{id ? "Chỉnh sửa sân" : "Thêm sân mới"}</h1>
+        <p>Thông tin rõ ràng giúp người chơi dễ tìm được sân của bạn.</p>
+      </div>
+      <form className="panel form-stack" onSubmit={submit}>
+        {error && <ErrorNotice message={error} />}
+        <div className="form-grid">
+          <label className="field">
+            <span>Tên sân</span>
+            <input
+              required
+              minLength={2}
+              maxLength={100}
+              value={values.name}
+              onChange={set("name")}
+              placeholder="Ví dụ: Sân cầu lông An Phú"
+            />
+          </label>
+          <label className="field">
+            <span>Môn thể thao</span>
+            <select value={values.sport} onChange={set("sport")}>
+              {sports.map((sport) => (
+                <option key={sport}>{sport}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Tỉnh / thành phố</span>
+            <input
+              required
+              maxLength={80}
+              value={values.city}
+              onChange={set("city")}
+              placeholder="Ví dụ: Hà Nội"
+            />
+          </label>
+          <label className="field">
+            <span>Quận / huyện</span>
+            <input
+              required
+              maxLength={80}
+              value={values.district}
+              onChange={set("district")}
+              placeholder="Ví dụ: Cầu Giấy"
+            />
+          </label>
+        </div>
+        <label className="field">
+          <span>Địa chỉ</span>
+          <input
+            required
+            maxLength={200}
+            value={values.address}
+            onChange={set("address")}
+            placeholder="Số nhà, tên đường"
+          />
+        </label>
+        <label className="field">
+          <span>
+            Mô tả sân <small>(không bắt buộc)</small>
+          </span>
+          <textarea
+            rows={4}
+            maxLength={2000}
+            value={values.description}
+            onChange={set("description")}
+            placeholder="Giới thiệu ngắn về sân và tiện ích..."
+          />
+        </label>
+        <label className="field">
+          <span>
+            Đường dẫn ảnh <small>(không bắt buộc)</small>
+          </span>
+          <input
+            inputMode="url"
+            maxLength={500}
+            value={values.imageUrl}
+            onChange={set("imageUrl")}
+            placeholder="https://..."
+          />
+        </label>
+        <div className="form-grid three">
+          <label className="field">
+            <span>Giá / giờ (đ)</span>
+            <input
+              required
+              type="number"
+              min="0"
+              max="100000000"
+              step="1000"
+              value={values.pricePerHour}
+              onChange={set("pricePerHour")}
+              placeholder="120000"
+            />
+          </label>
+          <label className="field">
+            <span>Giờ mở cửa</span>
+            <select value={values.openMinute} onChange={set("openMinute")}>
+              {options.slice(0, -1).map((minute) => (
+                <option key={minute} value={minute}>
+                  {time(minute)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Giờ đóng cửa</span>
+            <select value={values.closeMinute} onChange={set("closeMinute")}>
+              {options.slice(1).map((minute) => (
+                <option key={minute} value={minute}>
+                  {time(minute)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="form-actions">
+          <Link className="button button-secondary" to="/owner/courts">
+            Hủy
+          </Link>
+          <button className="button button-primary" disabled={busy}>
+            {busy ? "Đang lưu..." : id ? "Lưu thay đổi" : "Tạo sân"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function OwnerStats() {
+  const [data, setData] = useState(null);
+  const [bookings, setBookings] = useState([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    Promise.all([api("/owner/stats"), api("/owner/bookings")])
+      .then(([stats, list]) => {
+        if (active) {
+          setData(stats);
+          setBookings(list.bookings);
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return (
+    <div className="container page-space page-enter">
+      <Link className="back-link" to="/owner/courts">
+        <ArrowLeft size={16} /> Quản lý sân
+      </Link>
+      <div className="page-heading">
+        <p className="section-kicker">TỔNG QUAN</p>
+        <h1>Thống kê sân</h1>
+        <p>Thông tin được tổng hợp từ các lịch đặt đã xác nhận.</p>
+      </div>
+      {error ? (
+        <ErrorNotice message={error} />
+      ) : !data ? (
+        <div className="skeleton skeleton-detail" />
+      ) : (
+        <>
+          <div className="stats-grid">
+            <div className="stat-card">
+              <span className="stat-icon">
+                <Store size={20} />
+              </span>
+              <p>Sân đang hoạt động</p>
+              <strong>{data.courtCount}</strong>
+            </div>
+            <div className="stat-card">
+              <span className="stat-icon">
+                <CalendarDays size={20} />
+              </span>
+              <p>Khung giờ đã đặt</p>
+              <strong>{data.totalBookings}</strong>
+            </div>
+            <div className="stat-card">
+              <span className="stat-icon">
+                <Wallet size={20} />
+              </span>
+              <p>Doanh thu dự kiến</p>
+              <strong>{money(data.estimatedRevenue)}</strong>
+            </div>
+          </div>
+          <div className="panel stats-list">
+            <div className="section-heading compact">
+              <div>
+                <h2>Lịch đặt gần đây</h2>
+                <p>Doanh thu dự kiến chưa phản ánh trạng thái thanh toán.</p>
+              </div>
+            </div>
+            {bookings.length ? (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Sân</th>
+                      <th>Người đặt</th>
+                      <th>Ngày</th>
+                      <th>Giờ</th>
+                      <th>Giá</th>
+                      <th>Trạng thái</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bookings.map((booking) => (
+                      <tr key={booking._id}>
+                        <td>{booking.court?.name || "—"}</td>
+                        <td>{booking.user?.name || "—"}</td>
+                        <td>{formatDate(booking.date)}</td>
+                        <td>{time(booking.startMinute)}</td>
+                        <td>{money(booking.price)}</td>
+                        <td>
+                          <span
+                            className={`status ${booking.status === "confirmed" ? "confirmed" : "cancelled"}`}
+                          >
+                            {booking.status === "confirmed"
+                              ? "Đã đặt"
+                              : "Đã hủy"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted">Chưa có lịch đặt nào.</p>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
