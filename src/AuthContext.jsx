@@ -15,7 +15,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (sessions[portal].loaded) return;
     let active = true;
-    api("/auth/me", { portal })
+    api("/auth/session", { portal })
       .then((data) => {
         if (active) setSessions((current) => current[portal].loaded ? current : ({ ...current, [portal]: { user: data.user, loading: false, loaded: true } }));
       })

@@ -9,7 +9,7 @@ import { createApp } from "../app.js";
 import { Booking } from "../models/Booking.js";
 import { migrateUserIndexes, User } from "../models/User.js";
 import { Court } from "../models/Court.js";
-import { savePublishedCourts } from "../lib/alobo-database.js";
+import { seedCourts } from "../lib/seed-data.js";
 
 test(
   "owner permissions, atomic booking, cancellation and statistics",
@@ -77,6 +77,12 @@ test(
       assert.equal((await both.get("/api/auth/me").set("X-SanNha-Portal", "management")).body.user.role, "owner");
       assert.equal((await both.post("/api/auth/logout").set("X-SanNha-Portal", "customer")).status, 204);
       assert.equal((await both.get("/api/auth/me").set("X-SanNha-Portal", "customer")).status, 401);
+      const guestSession = await both.get("/api/auth/session").set("X-SanNha-Portal", "customer");
+      assert.equal(guestSession.status, 200);
+      assert.equal(guestSession.body.user, null);
+      const mgmtSession = await both.get("/api/auth/session").set("X-SanNha-Portal", "management");
+      assert.equal(mgmtSession.status, 200);
+      assert.equal(mgmtSession.body.user.role, "owner");
       assert.equal((await both.get("/api/auth/me").set("X-SanNha-Portal", "management")).status, 200);
       assert.equal((await both.post("/api/auth/login").set("X-SanNha-Portal", "management").send({ email: "first@example.test", password: "password123", portal: "management" })).status, 403);
       assert.equal((await register(request.agent(app), "new-admin@example.test", "admin")).status, 400);
@@ -230,57 +236,47 @@ test(
         404,
       );
 
-      const externalCourt = await Court.create({
-        name: "Sân công khai từ nguồn ngoài",
-        sport: "Cầu lông",
-        city: "Hà Nội",
-        address: "Địa chỉ được công bố",
-        imageUrl: "https://www.alobo.vn/test.png",
-        source: {
-          provider: "alobo",
-          referenceUrl: "https://www.alobo.vn/",
-          bookingUrl: "https://datlich.alobo.vn/",
-          key: "test-external",
-        },
-      });
-      const detail = await request(app).get(`/api/courts/${externalCourt._id}`);
-      assert.equal(detail.status, 200);
-      assert.equal(detail.body.court.bookingEnabled, false);
-      assert.equal(detail.body.court.source, undefined);
-      assert.equal(detail.body.court.imageUrl, "");
-      assert.equal(JSON.stringify(detail.body).toLowerCase().includes("alobo"), false);
-      const externalList = await request(app).get("/api/courts").query({ q: "Sân công khai từ nguồn ngoài" });
-      assert.equal(externalList.body.courts[0].source, undefined);
-      assert.equal(JSON.stringify(externalList.body).toLowerCase().includes("alobo"), false);
-      assert.equal(detail.body.court.pricePerHour, null);
-      assert.equal(
-        (await request(app).get(`/api/courts/${externalCourt._id}/availability`).query({ date: "2035-06-02" })).status,
-        409,
-      );
-      assert.equal(
-        (await first.post("/api/bookings").send({ courtId: externalCourt._id, date: "2035-06-02", starts: [360] })).status,
-        409,
-      );
-      assert.equal(await Booking.countDocuments({ court: externalCourt._id }), 0);
-      const imported = [{
-        name: "Sân nhập để kiểm tra",
-        sport: "Cầu lông",
-        city: "Hà Nội",
-        address: "Địa chỉ đã công bố",
-        source: { provider: "alobo", key: "idempotency-test", referenceUrl: "https://www.alobo.vn/", bookingUrl: "https://datlich.alobo.vn/" },
-      }];
-      assert.deepEqual(await savePublishedCourts(imported), { added: 1, updated: 0 });
-      assert.deepEqual(await savePublishedCourts(imported), { added: 0, updated: 1 });
-      assert.equal(await Court.countDocuments({ "source.key": "idempotency-test" }), 1);
-      assert.equal(await Court.countDocuments({ _id: courtId, owner: created.body.court.owner }), 1);
+      // Upload image validation + owner upload flow
+      const validPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+      assert.equal((await first.post("/api/courts/upload").send({ dataUrl: validPng })).status, 403);
+      assert.equal((await owner.post("/api/courts/upload").send({ dataUrl: "data:image/png;base64,ZmFrZWRhdGE=" })).status, 400);
+      const uploadRes = await owner.post("/api/courts/upload").send({ dataUrl: validPng });
+      assert.equal(uploadRes.status, 201);
+      assert.match(uploadRes.body.imageUrl, /^\/api\/courts\/uploads\/[a-f0-9]{24}$/);
+      const uploadedImage = await request(app).get(uploadRes.body.imageUrl);
+      assert.equal(uploadedImage.status, 200);
+      assert.equal(uploadedImage.headers["content-type"], "image/png");
       assert.equal(
         (
           await owner
             .put(`/api/courts/${courtId}`)
-            .send({ ...input, imageUrl: "/images/court-badminton.png" })
+            .send({ ...input, imageUrl: uploadRes.body.imageUrl })
         ).status,
         200,
       );
+
+      // Court search filtering by price range, sort and availableOnly
+      const expensiveCourt = (await owner.post("/api/courts").send({
+        ...input,
+        name: "Sân cao cấp chỉ 1 khung",
+        pricePerHour: 300000,
+        openMinute: 360,
+        closeMinute: 390,
+      })).body.court;
+      const cheapList = await request(app).get("/api/courts").query({ minPrice: 100000, maxPrice: 150000, sort: "price_asc" });
+      assert.equal(cheapList.status, 200);
+      assert.equal(cheapList.body.courts.some((c) => c._id === courtId), true);
+      assert.equal(cheapList.body.courts.some((c) => c._id === expensiveCourt._id), false);
+      const sortedDesc = await request(app).get("/api/courts").query({ sort: "price_desc" });
+      assert.equal(sortedDesc.body.courts[0]._id, expensiveCourt._id);
+      const availBefore = await request(app).get("/api/courts").query({ availableOnly: "1", date: "2035-06-05" });
+      assert.equal(availBefore.body.courts.some((c) => c._id === expensiveCourt._id), true);
+      const availBooked = await first.post("/api/bookings").send({ courtId: expensiveCourt._id, date: "2035-06-05", starts: [360] });
+      assert.equal(availBooked.status, 201);
+      const availAfter = await request(app).get("/api/courts").query({ availableOnly: "1", date: "2035-06-05" });
+      assert.equal(availAfter.body.courts.some((c) => c._id === expensiveCourt._id), false);
+      assert.equal((await first.patch(`/api/bookings/${availBooked.body.bookings[0]._id}/cancel`)).status, 200);
+      await owner.delete(`/api/courts/${expensiveCourt._id}`);
 
       const date = "2035-06-02";
       assert.equal(
@@ -353,6 +349,29 @@ test(
       assert.equal((await phoneAccount.post("/api/auth/verification/check").send({ channel: "sms", code: "000000" })).status, 400);
       assert.equal((await phoneAccount.post("/api/auth/verification/check").send({ channel: "sms", code: "123456" })).status, 200);
       assert.equal((await phoneAccount.post("/api/bookings").send({ courtId, date, starts: [480] })).status, 201);
+
+      // Seed migration & idempotency test
+      const legacyId = new mongoose.Types.ObjectId();
+      await Court.collection.insertOne({
+        _id: legacyId,
+        name: "Sân cầu lông Tiểu Vương Quốc",
+        sport: "Cầu lông",
+        city: "Hà Nội",
+        address: "Địa chỉ cũ",
+        source: { provider: "legacy-feed", key: "legacy-1" },
+        active: true,
+      });
+      const firstSeed = await seedCourts();
+      assert.equal(firstSeed.totalSeeded, 60);
+      assert.equal(firstSeed.updated, 1);
+      assert.equal(firstSeed.added, 59);
+      const migrated = await Court.collection.findOne({ _id: legacyId });
+      assert.equal(migrated.source, undefined);
+      assert.equal(migrated.seedKey, "venue-01");
+      assert.ok(migrated.pricePerHour > 0);
+      assert.equal(await Court.countDocuments({ _id: courtId }), 1);
+      const secondSeed = await seedCourts();
+      assert.deepEqual({ added: secondSeed.added, updated: secondSeed.updated }, { added: 0, updated: 60 });
     } finally {
       await mongoose.disconnect();
       await mongo.stop();

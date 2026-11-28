@@ -10,14 +10,15 @@ import {
   ArrowLeft,
   CalendarDays,
   Clock3,
+  ExternalLink,
   MapPin,
+  Phone,
   ShieldCheck,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDate, money, time, today } from "../lib/format";
 import { setCart } from "../store";
 import { ConfirmDialog, CourtVisual, ErrorNotice } from "../components/Common";
-import { ExternalCourt } from "../components/ExternalCourt";
 
 export default function CourtDetail() {
   const { id } = useParams();
@@ -61,7 +62,7 @@ export default function CourtDetail() {
     };
   }, [id]);
   useEffect(() => {
-    if (!court || court._id !== id || court.bookingEnabled === false) return;
+    if (!court || court._id !== id) return;
     let active = true;
     setSlotsLoading(true);
     setSelected([]);
@@ -125,7 +126,9 @@ export default function CourtDetail() {
         </Link>
       </div>
     );
-  if (court.bookingEnabled === false) return <ExternalCourt court={court} />;
+  const mapQuery = encodeURIComponent(
+    `${court.name}, ${court.address}, ${court.district}, ${court.city}`,
+  );
   return (
     <div className="container page-space page-enter">
       <Link to="/" className="back-link">
@@ -137,6 +140,14 @@ export default function CourtDetail() {
           <h1>{court.name}</h1>
           <p>
             <MapPin size={17} /> {court.address}, {court.district}, {court.city}
+            <a
+              className="detail-map-link"
+              href={`https://www.google.com/maps/search/?api=1&query=${mapQuery}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Chỉ đường <ExternalLink size={14} />
+            </a>
           </p>
         </div>
         <div className="detail-price">
@@ -158,6 +169,11 @@ export default function CourtDetail() {
                 <Clock3 size={18} /> Mở cửa {time(court.openMinute)} –{" "}
                 {time(court.closeMinute)}
               </span>
+              {court.contactPhone && (
+                <a href={`tel:${court.contactPhone.replace(/\s+/g, "")}`}>
+                  <Phone size={18} /> {court.contactPhone}
+                </a>
+              )}
               <span>
                 <ShieldCheck size={18} /> Xác nhận lịch trực tuyến
               </span>

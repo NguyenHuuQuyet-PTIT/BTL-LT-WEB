@@ -9,28 +9,31 @@ export function portalFromRequest(req) {
 
 export const sessionCookie = (portal) => portal === "management" ? "session_management" : "session_customer";
 
+export async function resolveAuthUser(req) {
+  const portal = portalFromRequest(req);
+  const token = portal
+    ? req.cookies[sessionCookie(portal)] || req.cookies.session
+    : req.cookies.session_customer || req.cookies.session_management || req.cookies.session;
+  if (!token) return { user: null, error: "Vui lòng đăng nhập để tiếp tục." };
+  let payload;
+  try {
+    payload = jwt.verify(token, process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
+  } catch {
+    return { user: null, error: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." };
+  }
+  const user = await User.findById(payload.sub);
+  if (!user) return { user: null, error: "Tài khoản không còn tồn tại." };
+  if (portal === "management" && !["owner", "admin"].includes(user.role))
+    return { user: null, error: "Vui lòng đăng nhập bằng tài khoản quản lý." };
+  return { user, error: null };
+}
+
 export async function requireAuth(req, _res, next) {
   try {
-    const portal = portalFromRequest(req);
-    const token = portal
-      ? req.cookies[sessionCookie(portal)] || req.cookies.session
-      : req.cookies.session_customer || req.cookies.session_management || req.cookies.session;
-    if (!token) throw httpError(401, "Vui lòng đăng nhập để tiếp tục.");
-    let payload;
-    try {
-      payload = jwt.verify(token, process.env.JWT_SECRET, {
-        algorithms: ["HS256"],
-      });
-    } catch {
-      throw httpError(
-        401,
-        "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
-      );
-    }
-    const user = await User.findById(payload.sub);
-    if (!user) throw httpError(401, "Tài khoản không còn tồn tại.");
-    if (portal === "management" && !["owner", "admin"].includes(user.role))
-      throw httpError(401, "Vui lòng đăng nhập bằng tài khoản quản lý.");
+    const { user, error } = await resolveAuthUser(req);
+    if (!user) throw httpError(401, error);
     req.user = user;
     next();
   } catch (error) {

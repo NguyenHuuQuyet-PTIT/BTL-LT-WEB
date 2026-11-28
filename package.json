@@ -14,7 +14,7 @@
     "start": "node server/index.js",
     "test": "node --test --test-isolation=none server/tests/*.test.js",
     "test:e2e": "node tests/e2e.mjs",
-    "import:alobo": "node server/import-alobo.js",
+    "seed": "node server/seed.js",
     "admin:grant": "node scripts/grant-admin.js"
   },
   "dependencies": {

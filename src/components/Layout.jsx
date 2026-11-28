@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import {
@@ -19,11 +19,31 @@ export function Layout() {
   const count = useSelector((state) => state.cart.starts.length);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const accountMenuRef = useRef(null);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
+    setAccountOpen(false);
+    setMenuOpen(false);
   }, [pathname]);
+  useEffect(() => {
+    if (!accountOpen) return;
+    function onPointerDown(event) {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(event.target)) {
+        setAccountOpen(false);
+      }
+    }
+    function onKeyDown(event) {
+      if (event.key === "Escape") setAccountOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [accountOpen]);
   async function handleLogout() {
     try {
       await logout();
@@ -80,7 +100,7 @@ export function Layout() {
               {count > 0 && <span>{count}</span>}
             </Link>
             {user ? (
-              <div className="account-menu">
+              <div className="account-menu" ref={accountMenuRef}>
                 <button
                   className="account-button"
                   onClick={() => setAccountOpen(!accountOpen)}

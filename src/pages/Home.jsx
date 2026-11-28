@@ -13,7 +13,22 @@ const sports = [
   "Pickleball",
   "Bóng rổ",
 ];
-const initial = { q: "", sport: "", city: "", date: today() };
+const initial = {
+  q: "",
+  sport: "",
+  city: "",
+  date: today(),
+  priceRange: "",
+  sort: "newest",
+  availableOnly: false,
+};
+
+const PRICE_RANGES = [
+  { value: "", label: "Tất cả mức giá" },
+  { value: "0-120000", label: "Dưới 120.000 đ / giờ" },
+  { value: "120000-250000", label: "120.000 – 250.000 đ / giờ" },
+  { value: "250000-", label: "Trên 250.000 đ / giờ" },
+];
 
 export default function Home() {
   const [draft, setDraft] = useState(initial);
@@ -56,6 +71,16 @@ export default function Home() {
     const query = new URLSearchParams({ page: String(page), limit: "9" });
     for (const key of ["q", "sport", "city"])
       if (filters[key]) query.set(key, filters[key]);
+    if (filters.priceRange) {
+      const [minPrice, maxPrice] = filters.priceRange.split("-");
+      if (minPrice) query.set("minPrice", minPrice);
+      if (maxPrice) query.set("maxPrice", maxPrice);
+    }
+    if (filters.sort && filters.sort !== "newest") query.set("sort", filters.sort);
+    if (filters.availableOnly) {
+      query.set("availableOnly", "1");
+      if (filters.date) query.set("date", filters.date);
+    }
     api(`/courts?${query}`)
       .then((data) => {
         if (active) setResult(data);
@@ -73,7 +98,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const elements = document.querySelectorAll(".home-discovery .search-container, .home-discovery .section-heading, .home-discovery .sport-filters, .home-discovery .court-card, .home-discovery .pagination, .home-discovery .empty-state");
+    const elements = document.querySelectorAll(".home-discovery .search-container, .home-discovery .section-heading, .home-discovery .sport-filters, .home-discovery .catalog-toolbar, .home-discovery .court-card, .home-discovery .pagination, .home-discovery .empty-state");
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (entry.isIntersecting) {
@@ -94,12 +119,27 @@ export default function Home() {
     setPage(1);
     setFilters({ ...draft });
   }
-  function chooseSport(sport) {
-    const next = sport === "Tất cả" ? "" : sport;
-    setDraft((value) => ({ ...value, sport: next }));
-    setFilters((value) => ({ ...value, sport: next }));
+  function updateImmediate(patch) {
+    setDraft((value) => ({ ...value, ...patch }));
+    setFilters((value) => ({ ...value, ...patch }));
     setPage(1);
   }
+  function chooseSport(sport) {
+    updateImmediate({ sport: sport === "Tất cả" ? "" : sport });
+  }
+  function clearFilters() {
+    setDraft(initial);
+    setFilters(initial);
+    setPage(1);
+  }
+  const hasActiveFilters = Boolean(
+    filters.q ||
+      filters.sport ||
+      filters.city ||
+      filters.priceRange ||
+      filters.sort !== "newest" ||
+      filters.availableOnly,
+  );
 
   return (
     <div className="home-page page-enter">
@@ -199,6 +239,51 @@ export default function Home() {
             </button>
           ))}
         </div>
+        <div className="catalog-toolbar">
+          <label className="toolbar-select">
+            <span>Khoảng giá</span>
+            <select
+              aria-label="Khoảng giá"
+              value={filters.priceRange}
+              onChange={(event) => updateImmediate({ priceRange: event.target.value })}
+            >
+              {PRICE_RANGES.map((item) => (
+                <option key={item.value || "all"} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="toolbar-select">
+            <span>Sắp xếp</span>
+            <select
+              aria-label="Sắp xếp"
+              value={filters.sort}
+              onChange={(event) => updateImmediate({ sort: event.target.value })}
+            >
+              <option value="newest">Mới nhất</option>
+              <option value="price_asc">Giá thấp đến cao</option>
+              <option value="price_desc">Giá cao đến thấp</option>
+            </select>
+          </label>
+          <label className="toolbar-check">
+            <input
+              type="checkbox"
+              checked={filters.availableOnly}
+              onChange={(event) => updateImmediate({ availableOnly: event.target.checked })}
+            />
+            <span>Còn lịch trống ngày đã chọn</span>
+          </label>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="text-link toolbar-clear"
+              onClick={clearFilters}
+            >
+              Xóa bộ lọc
+            </button>
+          )}
+        </div>
         {error ? (
           <ErrorNotice
             message={error}
@@ -244,11 +329,7 @@ export default function Home() {
             <p>Thử thay đổi môn thể thao, khu vực hoặc từ khóa tìm kiếm.</p>
             <button
               className="button button-secondary"
-              onClick={() => {
-                setDraft(initial);
-                setFilters(initial);
-                setPage(1);
-              }}
+              onClick={clearFilters}
             >
               Xóa bộ lọc
             </button>
