@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowLeft, Check, Eye, EyeOff, KeyRound, Mail, MailCheck, ShieldCheck } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, KeyRound, Mail, MailCheck, ShieldCheck } from "lucide-react";
 import { api } from "../lib/api";
+import { portalUrl } from "../lib/portal";
 import { ErrorNotice } from "../components/Common";
 import BrandIcon from "../components/BrandIcon";
 import OtpInput from "../components/OtpInput";
@@ -25,8 +26,12 @@ function validateEmailFormat(value) {
 }
 
 export default function ForgotPassword({ management = false }) {
+  const [searchParams] = useSearchParams();
+  // Nhận sẵn email từ ?email=... khi được tự động chuyển hướng từ cổng khác sang.
+  const initialEmail = (searchParams.get("email") || "").trim().slice(0, 254);
+  const portal = management ? "management" : "customer";
   const [step, setStep] = useState(1);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [emailError, setEmailError] = useState("");
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
@@ -36,10 +41,24 @@ export default function ForgotPassword({ management = false }) {
   const [confirmError, setConfirmError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [redirectInfo, setRedirectInfo] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [done, setDone] = useState(false);
+
+  // Đếm ngược 3 giây rồi tự động chuyển sang trang quên mật khẩu đúng với vai trò tài khoản.
+  useEffect(() => {
+    if (!redirectInfo?.url) return undefined;
+    if (redirectInfo.seconds <= 0) {
+      window.location.assign(redirectInfo.url);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setRedirectInfo((prev) => (prev ? { ...prev, seconds: prev.seconds - 1 } : null));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [redirectInfo]);
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -60,21 +79,25 @@ export default function ForgotPassword({ management = false }) {
 
   async function requestCode(event) {
     event?.preventDefault();
-    const formatIssue = validateEmailFormat(email);
+    const trimmedEmail = email.trim();
+    const formatIssue = validateEmailFormat(trimmedEmail);
     if (formatIssue) {
       setEmailError(formatIssue);
       setError("");
       setMessage("");
+      setRedirectInfo(null);
       return;
     }
     setEmailError("");
+    setRedirectInfo(null);
     setBusy(true);
     setError("");
     setMessage("");
     try {
       const data = await api("/auth/forgot-password", {
         method: "POST",
-        body: { email: email.trim() },
+        portal,
+        body: { email: trimmedEmail, portal },
       });
       if (data.email) setEmail(data.email);
       setCode("");
@@ -87,7 +110,23 @@ export default function ForgotPassword({ management = false }) {
       setMessage(data.message || "Đã gửi mã xác nhận 6 số đến email của bạn.");
       setStep((current) => Math.max(current, 2));
     } catch (err) {
-      setError(err.message);
+      // Nếu email thuộc vai trò của cổng kia, báo lỗi và tự động chuyển hướng kèm sẵn email.
+      if (err.code === "WRONG_PORTAL_MANAGEMENT" || err.code === "WRONG_PORTAL_CUSTOMER") {
+        const targetPortal = err.code === "WRONG_PORTAL_MANAGEMENT" ? "management" : "customer";
+        const targetPath = targetPortal === "management" ? "/owner/forgot-password" : "/forgot-password";
+        const url = portalUrl(targetPortal, `${targetPath}?email=${encodeURIComponent(trimmedEmail)}`);
+        setError(err.message);
+        if (url) {
+          setRedirectInfo({
+            url,
+            label: targetPortal === "management" ? "trang quên mật khẩu quản lý" : "trang quên mật khẩu khách hàng",
+            cta: targetPortal === "management" ? "Chuyển sang trang quản lý ngay" : "Chuyển sang trang khách hàng ngay",
+            seconds: 3,
+          });
+        }
+      } else {
+        setError(err.message);
+      }
     } finally {
       setBusy(false);
     }
@@ -108,7 +147,8 @@ export default function ForgotPassword({ management = false }) {
     try {
       const data = await api("/auth/forgot-password/verify", {
         method: "POST",
-        body: { email: email.trim(), code: submittedCode },
+        portal,
+        body: { email: email.trim(), code: submittedCode, portal },
       });
       setMessage(data.message || "Mã xác nhận hợp lệ. Vui lòng nhập mật khẩu mới.");
       setStep((current) => Math.max(current, 3));
@@ -142,7 +182,8 @@ export default function ForgotPassword({ management = false }) {
     try {
       const data = await api("/auth/reset-password", {
         method: "POST",
-        body: { email: email.trim(), code, newPassword },
+        portal,
+        body: { email: email.trim(), code, newPassword, portal },
       });
       setMessage(data.message);
       setDone(true);
@@ -209,6 +250,17 @@ export default function ForgotPassword({ management = false }) {
       )}
 
       {error && <ErrorNotice message={error} />}
+      {redirectInfo && (
+        <div className="forgot-redirect-box" role="status">
+          <p>
+            Đang tự động chuyển sang {redirectInfo.label} sau{" "}
+            <strong>{redirectInfo.seconds} giây</strong>...
+          </p>
+          <a className="forgot-redirect-link" href={redirectInfo.url}>
+            {redirectInfo.cta} <ArrowRight size={15} />
+          </a>
+        </div>
+      )}
       {message && (
         <div className="notice notice-success" role="status">
           {message}
@@ -234,6 +286,7 @@ export default function ForgotPassword({ management = false }) {
                 const next = event.target.value;
                 setEmail(next);
                 if (error) setError("");
+                if (redirectInfo) setRedirectInfo(null);
                 if (!next.trim()) {
                   setEmailError("");
                 } else if (emailError && !validateEmailFormat(next)) {
