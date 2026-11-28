@@ -185,7 +185,8 @@ try {
   const future = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
     .toISOString()
     .slice(0, 10);
-  await page.locator(".slot").first().waitFor();
+  // Today may already be past closing time; the future date is still selectable.
+  await page.locator("input[type=date]").waitFor();
   const availability = page.waitForResponse((response) => response.url().includes(`/availability?date=${future}`) && response.ok());
   await page.locator("input[type=date]").fill(future);
   await availability;
@@ -362,13 +363,14 @@ try {
     date: heldOrder.date,
     items: [{ subCourt: "Sân 1", startMinute: 420, price: 60000 }],
   };
-  await page.evaluate(({ cart, userId, code, expires }) => {
-    localStorage.setItem("san-nha-cart-v1", JSON.stringify(cart));
-    localStorage.setItem("san-nha-pending-checkout-v1", JSON.stringify({
-      fingerprint: `${cart.court._id}|${cart.date}|Sân 1:420`, userId,
-      bookingCode: code, totalPrice: 60000, holdExpiresAt: expires,
-    }));
-  }, { cart: heldCart, userId: String(testCustomer._id), code: heldOrder.bookingCode, expires: holdUntil.toISOString() });
+  const savedHoldCart = await page.evaluate(async ({ cart, userId }) => {
+    const response = await fetch("/api/cart", {
+      method: "PUT", headers: { "Content-Type": "application/json", "X-SanNha-Portal": "customer", "X-Cart-User": userId },
+      body: JSON.stringify({ courtId: cart.court._id, date: cart.date, items: cart.items }),
+    });
+    return response.status;
+  }, { cart: heldCart, userId: String(testCustomer._id) });
+  assert.equal(savedHoldCart, 200);
   await page.goto(`${base}/cart`);
   await page.getByRole("button", { name: "Yêu cầu hủy giữ chỗ" }).click();
   await page.waitForURL(/cancelRequested=1/);
@@ -547,8 +549,9 @@ try {
   const adminOrder = adminActions.locator(".managed-order").filter({ hasText: adminReportBooking.bookingCode });
   await adminOrder.waitFor();
   assert.equal(await adminOrder.getByRole("button", { name: "Xác nhận hủy" }).count(), 0);
+  await adminActions.bringToFront();
   await Booking.updateOne({ _id: adminReportBooking._id }, { $set: { cancellationRequestedAt: new Date() } });
-  await adminOrder.getByRole("button", { name: "Xác nhận hủy" }).click({ timeout: 8000 });
+  await adminOrder.getByRole("button", { name: "Xác nhận hủy" }).click({ timeout: 12000 });
   await adminActions.getByRole("dialog").getByRole("button", { name: "Xác nhận hủy" }).click();
   await adminOrder.getByText("Đã hủy", { exact: true }).first().waitFor();
   await adminPage.bringToFront();

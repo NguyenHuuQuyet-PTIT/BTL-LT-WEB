@@ -60,6 +60,7 @@ export function QrDepositDialog({
       try {
         const data = await api(
           `/bookings/group/${encodeURIComponent(code)}/payment`,
+          order?.userId ? { headers: { "X-Cart-User": order.userId } } : {},
         );
         if (!active) return;
         failCount = 0;
@@ -97,7 +98,7 @@ export function QrDepositDialog({
       active = false;
       clearInterval(timer);
     };
-  }, [open, code]);
+  }, [open, code, order?.userId]);
 
   const holdExpiresAt = payment?.holdExpiresAt || order?.holdExpiresAt || null;
   const displayAmount = payment?.amount ?? Number(order?.totalPrice || 0);
@@ -133,7 +134,7 @@ export function QrDepositDialog({
     try {
       await api(
         `/bookings/group/${encodeURIComponent(code)}/deposit-claim`,
-        { method: "PATCH" },
+        { method: "PATCH", ...(order?.userId ? { headers: { "X-Cart-User": order.userId } } : {}) },
       );
       setPayment((cur) => (cur ? { ...cur, paymentStatus: "pending_review" } : cur));
       onClaimed?.();

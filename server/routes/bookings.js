@@ -4,11 +4,13 @@ import mongoose from "mongoose";
 import crypto from "node:crypto";
 import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { Court } from "../models/Court.js";
+import { User } from "../models/User.js";
 import { requireAuth } from "../middleware/auth.js";
 import { getSlotPrice, isFutureSlot, validateBooking } from "../lib/slots.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 import { generateDynamicVietQrDataUrl, getPaymentConfig } from "../lib/vietqr.js";
 import { createNotificationsForBookings, publishBookingNotifications } from "../lib/booking-notifications.js";
+import { cartFingerprint } from "../lib/cart-draft.js";
 
 const PAYMENT_HOLD_MS = 30 * 60 * 1000;
 
@@ -27,7 +29,11 @@ const claimLimit = rateLimit({
   legacyHeaders: false,
   message: { message: "Bạn thao tác xác nhận quá nhiều lần, vui lòng chờ." },
 });
-bookingsRouter.use(requireAuth);
+bookingsRouter.use(requireAuth, (req, _res, next) => {
+  if (req.get("X-Cart-User") && req.get("X-Cart-User") !== String(req.user._id))
+    return next(httpError(409, "Tài khoản đăng nhập đã thay đổi. Vui lòng tải lại trang."));
+  next();
+});
 
 bookingsRouter.get("/mine", async (req, res) => {
   const bookings = await Booking.find({
@@ -114,6 +120,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
     (a, b) =>
       a.subCourt.localeCompare(b.subCourt, "vi") || a.startMinute - b.startMinute,
   );
+  const draftFingerprint = cartFingerprint(String(court._id), date, requestedItems);
 
   await releaseExpiredPendingBookings({ court: court._id, date });
   const paymentConfig = getPaymentConfig();
@@ -142,6 +149,10 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
       );
       if (isExactSameSlots) {
         const reuseCode = existingSorted[0].bookingCode;
+        await User.updateOne(
+          { _id: req.user._id, deletedAt: null, "cartDraft.fingerprint": draftFingerprint },
+          { $set: { "cartDraft.bookingCode": reuseCode } },
+        );
         if (existingSorted[0].note !== cleanNote) {
           await Booking.updateMany(
             { user: req.user._id, bookingCode: reuseCode, status: "pending_payment" },
@@ -205,6 +216,11 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
           note: cleanNote,
         })),
         { session, ordered: true },
+      );
+      await User.updateOne(
+        { _id: req.user._id, deletedAt: null, "cartDraft.fingerprint": draftFingerprint },
+        { $set: { "cartDraft.bookingCode": bookingCode } },
+        { session },
       );
       notifications = await createNotificationsForBookings(bookings, "booking_created", session);
     });

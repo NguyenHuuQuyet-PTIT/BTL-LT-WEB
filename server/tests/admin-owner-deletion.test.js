@@ -55,6 +55,9 @@ test("admin deletes only owners and transfers their courts without losing histor
       { ...input, owner: ownerUser._id },
       { ...input, name: "Sân đã ẩn", owner: ownerUser._id, active: false },
     ]);
+    await User.updateOne({ _id: ownerUser._id }, { $set: { cartDraft: {
+      court: activeCourt._id, date: "2035-07-20", items: [{ subCourt: "Sân 1", startMinute: 360 }], fingerprint: "test-draft",
+    } } });
     const [customerBooking, ownerBooking] = await Booking.create([
       { user: customerUser._id, court: activeCourt._id, date: "2035-07-20", startMinute: 360, price: 60000, bookingCode: "MD-B00001" },
       { user: ownerUser._id, court: activeCourt._id, date: "2035-07-20", startMinute: 390, price: 60000, bookingCode: "MD-B00002" },
@@ -78,11 +81,11 @@ test("admin deletes only owners and transfers their courts without losing histor
     assert.equal(removed.status, 200);
     assert.equal(removed.body.transferredCourts, 2);
     assert.equal((await admin.delete(`/api/admin/users/${ownerUser._id}`).set(adminHeader)).status, 404);
-    const anonymized = await User.findById(ownerUser._id).select("+passwordHash +verification +passwordReset").lean();
+    const anonymized = await User.findById(ownerUser._id).select("+passwordHash +verification +passwordReset +cartDraft").lean();
     assert.equal(anonymized.name, "Tài khoản đã xóa");
     assert.ok(anonymized.deletedAt);
     assert.equal(String(anonymized.deletedBy), String(adminUser._id));
-    for (const key of ["email", "phoneLogin", "googleId", "passwordHash", "verification", "passwordReset"]) assert.equal(anonymized[key], undefined);
+    for (const key of ["email", "phoneLogin", "googleId", "passwordHash", "verification", "passwordReset", "cartDraft"]) assert.equal(anonymized[key], undefined);
     assert.equal(anonymized.phone, "");
     assert.equal((await admin.get("/api/admin/users").set(adminHeader)).body.users.some((item) => item._id === String(ownerUser._id)), false);
     assert.equal((await admin.get("/api/admin/overview").set(adminHeader)).body.users, beforeCount - 1);

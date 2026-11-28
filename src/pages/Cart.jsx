@@ -5,8 +5,8 @@ import { ArrowLeft, CalendarDays, QrCode, ShoppingBag, Trash2 } from "lucide-rea
 import { useAuth } from "../AuthContext";
 import { api } from "../lib/api";
 import { formatDate, formatDuration, money, time } from "../lib/format";
-import { cartFingerprint, loadPendingCheckout, savePendingCheckout } from "../lib/pendingCheckout";
-import { clearCart, removeSlot } from "../store";
+import { cartFingerprint } from "../lib/pendingCheckout";
+import { clearCart, flushCart, publishCartChange, refreshCartScope, removeSlot, setCheckout, store } from "../store";
 import { CourtVisual, ErrorNotice } from "../components/Common";
 import { QrDepositDialog } from "../components/QrDepositDialog";
 import { VerificationPrompt } from "../components/VerificationPrompt";
@@ -25,9 +25,6 @@ export default function Cart() {
     configured: false,
     webhookEnabled: false,
   });
-  const [pendingCheckout, setPendingCheckout] = useState(() =>
-    loadPendingCheckout(fingerprint),
-  );
   const [qrOpen, setQrOpen] = useState(false);
   const redirectTimerRef = useRef(null);
   const redirectStartedRef = useRef(false);
@@ -57,20 +54,11 @@ export default function Cart() {
     };
   }, []);
 
-  useEffect(() => {
-    if (pendingCheckout && pendingCheckout.fingerprint !== fingerprint) {
-      setPendingCheckout(null);
-      setQrOpen(false);
-      savePendingCheckout(null);
-    } else if (!pendingCheckout && fingerprint) {
-      const restored = loadPendingCheckout(fingerprint);
-      if (restored) setPendingCheckout(restored);
-    }
-  }, [fingerprint]);
+  useEffect(() => { setQrOpen(false); }, [fingerprint, user?.id]);
 
   const activePending =
-    pendingCheckout && pendingCheckout.fingerprint === fingerprint
-      ? pendingCheckout
+    cart.checkout && cart.checkout.userId === user?.id && cart.scope === user.id && cart.checkout.fingerprint === fingerprint
+      ? cart.checkout
       : null;
 
   function handleRemoveSlot(item) {
@@ -91,11 +79,11 @@ export default function Cart() {
       const code = activePending.bookingCode;
       await api(
         `/bookings/group/${encodeURIComponent(code)}/cancel`,
-        { method: "PATCH" },
+        { method: "PATCH", headers: { "X-Cart-User": user.id } },
       );
-      setPendingCheckout(null);
+      const current = store.getState().cart;
+      if (current.scope !== user.id || current.checkout?.bookingCode !== code) return;
       setQrOpen(false);
-      savePendingCheckout(null);
       dispatch(clearCart());
       navigate(`/bookings?cancelRequested=1&code=${encodeURIComponent(code)}`);
     } catch (err) {
@@ -106,21 +94,19 @@ export default function Cart() {
   }
 
   function handlePaid(paidCode) {
-    if (redirectStartedRef.current) return;
+    if (redirectStartedRef.current || store.getState().cart.scope !== user?.id) return;
     redirectStartedRef.current = true;
-    savePendingCheckout(null);
     dispatch(clearCart());
     redirectTimerRef.current = setTimeout(() => {
-      setPendingCheckout(null);
       setQrOpen(false);
       navigate(`/bookings?success=1&code=${encodeURIComponent(paidCode)}`);
     }, 900);
   }
 
   function handleExpired(message) {
-    setPendingCheckout(null);
+    if (store.getState().cart.scope !== user?.id) return;
+    dispatch(setCheckout(null));
     setQrOpen(false);
-    savePendingCheckout(null);
     setError(
       message ||
         "Phiên giữ chỗ thanh toán đã hết hạn. Vui lòng bấm thanh toán lại để tạo mã QR mới.",
@@ -141,8 +127,10 @@ export default function Cart() {
     setError("");
     redirectStartedRef.current = false;
     try {
+      await flushCart(user.id);
       const created = await api("/bookings", {
         method: "POST",
+        headers: { "X-Cart-User": user.id },
         body: {
           courtId: cart.court._id,
           date: cart.date,
@@ -153,6 +141,7 @@ export default function Cart() {
           })),
         },
       });
+      if (store.getState().cart.scope !== user.id || cartFingerprint(store.getState().cart) !== fingerprint) return;
       if (created.requiresPayment) {
         const nextPending = {
           fingerprint,
@@ -164,8 +153,8 @@ export default function Cart() {
           holdExpiresAt: created.holdExpiresAt,
           initialPayment: created.payment || null,
         };
-        setPendingCheckout(nextPending);
-        savePendingCheckout(nextPending);
+        dispatch(setCheckout(nextPending));
+        publishCartChange();
         setQrOpen(true);
         return;
       }
@@ -180,6 +169,8 @@ export default function Cart() {
       setBusy(false);
     }
   }
+  if (!cart.ready)
+    return <div className="container page-space"><div className="skeleton skeleton-detail" /></div>;
   if (!cart.court || !cart.items.length)
     return (
       <div className="container page-space page-enter">
@@ -192,6 +183,10 @@ export default function Cart() {
           </span>
           <h1>Giỏ đặt sân đang trống</h1>
           <p>Chọn một sân và khung giờ phù hợp để bắt đầu.</p>
+          {cart.syncError && <ErrorNotice message={cart.syncError} onRetry={user?.id ? () => {
+            if (cart.writeFailed) flushCart(user.id).catch(() => {});
+            else refreshCartScope(user.id);
+          } : undefined} />}
           <Link className="button button-primary" to="/">
             Tìm sân ngay
           </Link>
@@ -280,7 +275,7 @@ export default function Cart() {
                 placeholder="Ví dụ: Cần thuê thêm 2 vợt, đến đúng giờ"
               />
             </label>
-            {error && <ErrorNotice message={error} />}
+            {(error || cart.syncError) && <ErrorNotice message={error || cart.syncError} />}
             {activePending && (
               <div className="cart-pending-banner" role="status">
                 <div>
@@ -334,12 +329,14 @@ export default function Cart() {
         </aside>
       </div>
       <QrDepositDialog
+        key={user?.id || "guest"}
         open={Boolean(qrOpen && activePending)}
         mode="cart"
         order={
           activePending
             ? {
                 bookingCode: activePending.bookingCode,
+                userId: activePending.userId,
                 totalPrice: activePending.totalPrice,
                 holdExpiresAt: activePending.holdExpiresAt,
                 paymentStatus: "unpaid",
