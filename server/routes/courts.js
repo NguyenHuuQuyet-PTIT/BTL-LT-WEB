@@ -1,9 +1,11 @@
 import { Router } from "express";
+import mongoose from "mongoose";
 import { rateLimit } from "express-rate-limit";
 import { Court, SPORTS } from "../models/Court.js";
 import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { Review, recomputeCourtRating } from "../models/Review.js";
 import { Upload } from "../models/Upload.js";
+import { User } from "../models/User.js";
 import { requireAuth, requireManager, requireOwner, resolveAuthUser } from "../middleware/auth.js";
 import {
   buildSlots,
@@ -528,10 +530,21 @@ courtsRouter.delete("/:id/reviews/mine", requireAuth, async (req, res) => {
 });
 
 courtsRouter.post("/", requireAuth, requireManager, createCourtLimit, async (req, res) => {
-  const court = await Court.create({
-    ...courtInput(req.body),
-    owner: req.user._id,
-  });
+  const input = courtInput(req.body);
+  const session = await mongoose.startSession();
+  let court;
+  try {
+    await session.withTransaction(async () => {
+      const activeUser = await User.updateOne(
+        { _id: req.user._id, role: { $in: ["owner", "admin"] }, deletedAt: null },
+        { $inc: { courtWriteVersion: 1 } }, { session },
+      );
+      if (!activeUser.matchedCount) throw httpError(401, "Tài khoản không còn hoạt động.");
+      [court] = await Court.create([{ ...input, owner: req.user._id }], { session });
+    });
+  } finally {
+    await session.endSession();
+  }
   res.status(201).json({ court: publicCourt(court.toObject()) });
 });
 
@@ -574,7 +587,13 @@ courtsRouter.put("/:id", requireAuth, requireManager, async (req, res) => {
   }
   const previousImage = court.imageUrl;
   Object.assign(court, updates);
-  await court.save();
+  if (req.user.role !== "admin") court.$where = { owner: req.user._id, active: true };
+  try {
+    await court.save();
+  } catch (error) {
+    if (error.name === "DocumentNotFoundError") throw httpError(404, "Sân không còn thuộc quyền quản lý của bạn.");
+    throw error;
+  }
   if (previousImage && previousImage !== court.imageUrl) {
     const match = /^\/api\/courts\/uploads\/([a-f0-9]{24})$/i.exec(previousImage);
     if (match && (await Court.countDocuments({ imageUrl: previousImage })) === 0) {

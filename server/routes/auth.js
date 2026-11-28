@@ -100,7 +100,7 @@ authRouter.post("/login", authLimit, async (req, res) => {
   )
     throw httpError(400, "Thông tin đăng nhập không hợp lệ.");
   const phoneLogin = normalizePhone(login);
-  const user = await User.findOne(phoneLogin ? { phoneLogin } : { email: login.trim().toLowerCase() }).select(
+  const user = await User.findOne({ ...(phoneLogin ? { phoneLogin } : { email: login.trim().toLowerCase() }), deletedAt: null }).select(
     "+passwordHash",
   );
   if (!user?.passwordHash || !(await bcrypt.compare(password, user.passwordHash)))

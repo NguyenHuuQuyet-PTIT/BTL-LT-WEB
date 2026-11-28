@@ -49,9 +49,9 @@ googleRouter.get("/google/callback", async (req, res) => {
     if (!identity?.sub || !identity.email || !identity.email_verified) return fail("identity");
     const email = identity.email.toLowerCase();
     const authoritative = email.endsWith("@gmail.com") || Boolean(identity.hd);
-    let user = await User.findOne({ googleId: identity.sub });
+    let user = await User.findOne({ googleId: identity.sub, deletedAt: null });
     if (!user) {
-      user = await User.findOne({ email });
+      user = await User.findOne({ email, deletedAt: null });
       if (user) {
         if (!authoritative || !user.emailVerified || user.googleId) return fail("existing");
         user.googleId = identity.sub;

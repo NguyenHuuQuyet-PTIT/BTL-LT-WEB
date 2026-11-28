@@ -23,7 +23,7 @@ export async function resolveAuthUser(req) {
   } catch {
     return { user: null, error: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." };
   }
-  const user = await User.findById(payload.sub);
+  const user = await User.findOne({ _id: payload.sub, deletedAt: null });
   if (!user) return { user: null, error: "Tài khoản không còn tồn tại." };
   if (portal === "management" && !["owner", "admin"].includes(user.role))
     return { user: null, error: "Vui lòng đăng nhập bằng tài khoản quản lý." };
