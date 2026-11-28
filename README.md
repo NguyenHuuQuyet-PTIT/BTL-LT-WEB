@@ -6,10 +6,11 @@ Mân Đàn.FC giúp người chơi tìm sân, xem lịch trống theo khung 30 p
 
 - Đăng ký và đăng nhập bằng email hoặc số điện thoại kèm mật khẩu, hoặc đăng nhập Google sau khi cấu hình. Người chơi xác thực email hoặc số điện thoại một lần trước khi đặt sân.
 - Tìm kiếm, lọc theo môn thể thao và khu vực, phân trang, xem chi tiết sân và lịch trống.
-- Chọn một hoặc nhiều khung 30 phút, lưu lựa chọn trong giỏ, xác nhận đặt, đổi giờ và hủy lịch chưa bắt đầu.
+- Chọn một hoặc nhiều khung 30 phút, lưu lựa chọn trong giỏ, xác nhận đặt, đổi giờ và gửi yêu cầu hủy lịch chưa bắt đầu. Lịch chỉ được hủy sau khi admin hoặc chủ sân xác nhận yêu cầu của khách.
 - Chủ sân thêm, sửa và ẩn sân của mình; xem lịch đặt và thống kê. Ẩn sân không xóa lịch sử đặt sân.
 - Admin có cổng quản trị riêng để xem tài khoản, sân, lịch đặt và thay đổi trạng thái hiển thị sân. Phiên đăng nhập của người chơi và khu quản lý được lưu riêng.
-- Doanh thu hiển thị là **doanh thu dự kiến của các lịch đã xác nhận**, chưa phản ánh việc thu tiền. Ứng dụng không tích hợp thanh toán trực tuyến.
+- Chuông thông báo trong khu quản lý báo lịch đặt mới, khách báo chuyển khoản và yêu cầu hủy; chủ sân chỉ xem sân của mình, còn admin xem toàn hệ thống. Trạng thái đã đọc được lưu riêng cho từng tài khoản.
+- Doanh thu dự kiến và số đã xác nhận thanh toán chỉ tính các lịch còn hiệu lực; lịch chờ duyệt hủy vẫn được tính đến khi duyệt. VietQR hỗ trợ xác nhận thủ công hoặc qua webhook. Hủy lịch không tự động hoàn tiền.
 
 ## Công nghệ
 
@@ -25,7 +26,8 @@ users 1 ─── n courts 1 ─── n bookings n ─── 1 users
 
 - `users`: tên, email, số điện thoại, mật khẩu đã băm và vai trò.
 - `courts`: chủ sân, tên, môn thể thao, địa chỉ, giá và giờ hoạt động.
-- `bookings`: người đặt, sân, ngày, thời điểm bắt đầu, giá của 30 phút và trạng thái.
+- `bookings`: người đặt, sân, ngày, thời điểm bắt đầu, giá của 30 phút, trạng thái và các mốc tạo lịch, xác nhận thanh toán, yêu cầu hủy và xác nhận hủy.
+- `bookingnotifications`: sự kiện đặt sân, báo thanh toán và yêu cầu hủy, cùng danh sách tài khoản quản lý đã đọc.
 
 Mỗi khung 30 phút là một bản ghi đặt sân. Chỉ mục duy nhất trên sân, ngày và giờ của lịch đã xác nhận ngăn đặt trùng; nhiều khung được lưu trong một giao dịch, nên nếu một khung không còn trống thì cả yêu cầu sẽ không được ghi. MongoDB Atlas hỗ trợ giao dịch; nếu dùng MongoDB tự cài, cần chạy dưới dạng replica set.
 
@@ -118,7 +120,7 @@ Tạo tài khoản [Twilio Verify](https://www.twilio.com/docs/verify/quickstart
    - `PAYMENT_ACCOUNT_NO`: số tài khoản ngân hàng nhận tiền.
    - `PAYMENT_ACCOUNT_NAME`: tên chủ tài khoản hiển thị trên hộp thanh toán.
    - `PAYMENT_WEBHOOK_SECRET`: mã bí mật xác thực webhook — dùng **Secret/Checksum Key** của Casso Webhook V2 (`X-Casso-Signature`), **Secure Token** của Casso V1 (`secure-token`), hoặc **API Key** của SePay (`Authorization: Apikey`).
-2. Trỏ URL webhook về `https://<domain>/api/payments/webhook`. Hệ thống giữ chỗ trong giỏ **30 phút** và hỗ trợ 2 hướng xác nhận song song: webhook tự đối chiếu mã đơn `MD-XXXXXX` + đủ 100% số tiền, hoặc khách bấm *"Tôi đã chuyển khoản đủ"* để **Admin / Chủ sân** xác nhận thủ công sang **Đã thanh toán** rồi chuyển sang **Lịch đặt**.
+2. Trỏ URL webhook về `https://<domain>/api/payments/webhook`. Hệ thống giữ chỗ trong giỏ **30 phút** và hỗ trợ 2 hướng xác nhận song song: webhook tự đối chiếu mã đơn `MD-XXXXXX` + đủ 100% số tiền, hoặc khách bấm *"Tôi đã chuyển khoản đủ"* để **Admin / Chủ sân** xác nhận thủ công sang **Đã thanh toán** rồi chuyển sang **Lịch đặt**. Khi khách gửi yêu cầu hủy giữ chỗ còn hạn, lịch được giữ cho đến khi quản lý xác nhận hủy.
 
 ### 8. Kiểm thử và bản dựng
 
@@ -138,8 +140,9 @@ Lệnh kiểm thử tạo MongoDB tạm thời độc lập, không sử dụng 
 | Tài khoản | `POST /api/auth/register`, `POST /api/auth/login`, `GET/PATCH /api/auth/me`, `POST /api/auth/logout`, `POST /api/auth/verification/send`, `POST /api/auth/verification/check` |
 | Sân | `GET/POST /api/courts`, `GET/PUT/DELETE /api/courts/:id`, `GET /api/courts/:id/availability?date=YYYY-MM-DD` |
 | Đặt sân | `POST /api/bookings`, `GET /api/bookings/mine`, `PUT /api/bookings/:id`, `PATCH /api/bookings/:id/cancel` |
-| Chủ sân | `GET /api/owner/courts`, `GET /api/owner/bookings`, `GET /api/owner/stats` |
-| Admin | `GET /api/admin/overview`, `GET /api/admin/courts`, `PATCH /api/admin/courts/:id/status`, `GET/POST /api/admin/users`, `GET /api/admin/bookings` |
+| Thông báo quản lý | `GET /api/management/notifications`, `GET /api/management/notifications/stream`, `PATCH /api/management/notifications/:id/read`, `PATCH /api/management/notifications/read-all` |
+| Chủ sân | `GET /api/owner/courts`, `GET /api/owner/bookings`, `GET /api/owner/stats`, `PATCH /api/owner/bookings/:id/cancel` (xác nhận yêu cầu hủy) |
+| Admin | `GET /api/admin/overview`, `GET /api/admin/courts`, `PATCH /api/admin/courts/:id/status`, `GET/POST /api/admin/users`, `GET /api/admin/bookings`, `PATCH /api/admin/bookings/:id/cancel` (xác nhận yêu cầu hủy) |
 
 API kiểm tra vai trò và quyền sở hữu ở phía server. Giới hạn đăng nhập hiện dùng bộ nhớ tiến trình; khi triển khai nhiều phiên bản cần bổ sung cơ chế giới hạn dùng chung hoặc cấu hình bảo vệ ở nền tảng lưu trữ.
 

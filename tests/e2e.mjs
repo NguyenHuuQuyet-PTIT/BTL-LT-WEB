@@ -181,7 +181,9 @@ try {
   await page.getByRole("button", { name: "Xác thực", exact: true }).click();
   await page.getByRole("button", { name: "Xác nhận đặt sân" }).click();
   await page.getByText("Đặt sân thành công", { exact: false }).waitFor();
-  assert.equal((await Booking.findOne().lean()).date, future);
+  const originalBooking = await Booking.findOne().lean();
+  assert.equal(originalBooking.date, future);
+  await page.getByText("Đặt lúc:", { exact: false }).first().waitFor();
   await page.getByRole("button", { name: "Đổi giờ" }).click();
   await page
     .locator("dialog select option")
@@ -196,9 +198,10 @@ try {
   await page.getByRole("button", { name: "Hủy lịch", exact: true }).click();
   await page
     .locator("dialog")
-    .getByRole("button", { name: "Hủy lịch" })
+    .getByRole("button", { name: "Gửi yêu cầu" })
     .click();
-  await page.getByText("Đã hủy", { exact: true }).first().waitFor();
+  await page.getByText("Chờ xác nhận hủy", { exact: true }).first().waitFor();
+  assert.equal((await Booking.findById(originalBooking._id).lean()).status, "confirmed");
   await page.goto(`${base}/owner/login`);
   await page.getByLabel("Email hoặc số điện thoại").fill("owner@example.test");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
@@ -214,10 +217,139 @@ try {
     return image?.complete && image.naturalWidth > 0;
   });
   await screenshot(page, "management-dashboard-desktop");
+  await page.getByRole("button", { name: /Thông báo/ }).click();
+  const initialNotices = page.getByRole("region", { name: "Thông báo quản lý" });
+  await screenshot(page, "notifications-desktop");
+  const initialCancellation = initialNotices.locator(".management-notification-item")
+    .filter({ hasText: "Yêu cầu hủy lịch" }).filter({ hasText: originalBooking.bookingCode });
+  await initialCancellation.click();
+  await page.waitForURL(new RegExp(`/owner/bookings\\?booking=${originalBooking._id}`));
+  const originalOrder = page.locator(".managed-order").filter({ hasText: originalBooking.bookingCode });
+  await originalOrder.getByRole("button", { name: "Xác nhận hủy" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Xác nhận hủy" }).click();
+  await originalOrder.getByText("Đã hủy", { exact: true }).first().waitFor();
+  assert.ok((await Booking.findById(originalBooking._id).lean()).cancelledAt);
+  await page.goto(`${base}/owner/stats`);
   await page.getByRole("link", { name: "Quản lý sân của tôi" }).click();
   await page.waitForURL(`${base}/owner/courts`);
+
+  // Customer cancellation updates the owner's report in another tab.
+  const testCustomer = await User.findOne({ email: "customer@example.test" }).lean();
+  const testCourt = await Court.findOne({ name: "Sân cầu lông thử" }).lean();
+  const [paidForReport, unpaidForReport] = await Booking.create([
+    { user: testCustomer._id, court: testCourt._id, date: "2035-07-06", startMinute: 360, price: 60000, paymentStatus: "paid", paidAt: new Date("2030-01-01T10:00:00Z"), bookingCode: "MD-ABC001" },
+    { user: testCustomer._id, court: testCourt._id, date: "2035-07-06", startMinute: 390, price: 60000, paymentStatus: "unpaid", bookingCode: "MD-ABC002" },
+  ]);
   await page.goto(`${base}/bookings`);
   await page.getByText("Đã hủy", { exact: true }).first().waitFor();
+  const ownerReport = await context.newPage();
+  ownerReport.on("pageerror", (error) => errors.push(error.message));
+  await ownerReport.goto(`${base}/owner/revenue`);
+  const ownerPaid = ownerReport.locator(".rev-kpi-card").nth(0).locator(".rev-kpi-val");
+  const ownerEstimated = ownerReport.locator(".rev-kpi-card").nth(1).locator(".rev-kpi-val");
+  await ownerEstimated.getByText("120.000 đ", { exact: true }).waitFor();
+  assert.equal(await ownerPaid.innerText(), "60.000 đ");
+  const ownerActions = await context.newPage();
+  ownerActions.on("pageerror", (error) => errors.push(error.message));
+  const streamReady = ownerActions.waitForResponse((response) => response.url().includes("/api/management/notifications/stream") && response.status() === 200);
+  const noticesLoaded = ownerActions.waitForResponse((response) => response.url().includes("/api/management/notifications?limit=") && response.status() === 200);
+  await ownerActions.goto(`${base}/owner/bookings`);
+  await Promise.all([streamReady, noticesLoaded]);
+  await ownerActions.locator(".management-notification-count").waitFor();
+  const unreadBeforeRequest = Number(await ownerActions.locator(".management-notification-count").innerText());
+  await page.bringToFront();
+  const paidOrder = page.locator(".booking-group-card").filter({ hasText: paidForReport.bookingCode });
+  await paidOrder.getByText("Xác nhận thanh toán lúc:", { exact: false }).waitFor();
+  await paidOrder.getByRole("button", { name: "Hủy lịch" }).click();
+  assert.match(await page.getByRole("dialog").innerText(), /không tự động hoàn tiền/);
+  await page.getByRole("dialog").getByRole("button", { name: "Gửi yêu cầu" }).click();
+  await paidOrder.getByText("Chờ xác nhận hủy", { exact: true }).waitFor();
+  await ownerActions.waitForFunction((expected) => Number(document.querySelector(".management-notification-count")?.textContent) === expected,
+    unreadBeforeRequest + 1, { timeout: 3000 });
+  await ownerReport.bringToFront();
+  assert.equal(await ownerEstimated.innerText(), "120.000 đ");
+  await ownerActions.getByRole("button", { name: /Thông báo/ }).click();
+  const liveNotice = ownerActions.getByRole("region", { name: "Thông báo quản lý" }).locator(".management-notification-item")
+    .filter({ hasText: "Yêu cầu hủy lịch" }).filter({ hasText: paidForReport.bookingCode });
+  await liveNotice.click();
+  await ownerActions.waitForURL(new RegExp(`/owner/bookings\\?booking=${paidForReport._id}`));
+  const paidManagedOrder = ownerActions.locator(".managed-order").filter({ hasText: paidForReport.bookingCode });
+  await paidManagedOrder.getByRole("button", { name: "Xác nhận hủy" }).click();
+  await ownerActions.getByRole("dialog").getByRole("button", { name: "Xác nhận hủy" }).click();
+  await paidManagedOrder.getByText("Đã hủy", { exact: true }).first().waitFor();
+  await ownerReport.bringToFront();
+  await ownerEstimated.getByText("60.000 đ", { exact: true }).waitFor({ timeout: 3000 });
+  assert.equal(await ownerPaid.innerText(), "0 đ");
+  await page.bringToFront();
+  await paidOrder.getByText("Hủy lúc:", { exact: true }).waitFor({ timeout: 3000 });
+
+  // A new booking on another client must reach the owner without waiting for the polling interval.
+  const unreadBeforeBooking = Number(await ownerActions.locator(".management-notification-count").innerText());
+  const liveBooking = await page.evaluate(async (courtId) => {
+    const response = await fetch("/api/bookings", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-SanNha-Portal": "customer" },
+      body: JSON.stringify({ courtId, date: "2035-07-09", starts: [600] }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, String(testCourt._id));
+  assert.equal(liveBooking.status, 201);
+  await ownerActions.waitForFunction((expected) => Number(document.querySelector(".management-notification-count")?.textContent) === expected,
+    unreadBeforeBooking + 1, { timeout: 3000 });
+  await ownerActions.locator(".management-notification-toast").getByText("Lịch đặt mới", { exact: true }).waitFor({ timeout: 3000 });
+  await ownerActions.getByRole("button", { name: /Thông báo/ }).click();
+  await ownerActions.getByRole("region", { name: "Thông báo quản lý" }).locator(".management-notification-item")
+    .filter({ hasText: "Lịch đặt mới" }).filter({ hasText: liveBooking.body.bookingCode }).click();
+  const liveManagedOrder = ownerActions.locator(".managed-order").filter({ hasText: liveBooking.body.bookingCode });
+  await liveManagedOrder.waitFor();
+  const cancellationStatus = await page.evaluate(async (id) => (await fetch(`/api/bookings/${id}/cancel`, {
+    method: "PATCH", headers: { "X-SanNha-Portal": "customer" },
+  })).status, liveBooking.body.bookings[0]._id);
+  assert.equal(cancellationStatus, 200);
+  await liveManagedOrder.getByRole("button", { name: "Xác nhận hủy" }).click({ timeout: 3000 });
+  await ownerActions.getByRole("dialog").getByRole("button", { name: "Xác nhận hủy" }).click();
+  await liveManagedOrder.getByText("Đã hủy", { exact: true }).first().waitFor();
+  await ownerActions.close();
+  await ownerReport.bringToFront();
+
+  // A change from another device has no browser event, so the open report must poll.
+  await Booking.updateOne({ _id: unpaidForReport._id }, { $set: { status: "cancelled", cancellationRequestedAt: new Date(), cancelledAt: new Date() } });
+  await ownerEstimated.getByText("0 đ", { exact: true }).waitFor({ timeout: 8000 });
+  await ownerReport.close();
+
+  // Requesting cancellation from a pending checkout keeps the hold until approval.
+  const holdUntil = new Date(Date.now() + 30 * 60 * 1000);
+  const heldOrder = await Booking.create({
+    user: testCustomer._id, court: testCourt._id, date: "2035-07-08", startMinute: 420,
+    price: 60000, status: "pending_payment", holdExpiresAt: holdUntil, bookingCode: "MD-ABC004",
+  });
+  const heldCart = {
+    court: { _id: String(testCourt._id), name: testCourt.name, sport: testCourt.sport, address: testCourt.address },
+    date: heldOrder.date,
+    items: [{ subCourt: "Sân 1", startMinute: 420, price: 60000 }],
+  };
+  await page.evaluate(({ cart, userId, code, expires }) => {
+    localStorage.setItem("san-nha-cart-v1", JSON.stringify(cart));
+    localStorage.setItem("san-nha-pending-checkout-v1", JSON.stringify({
+      fingerprint: `${cart.court._id}|${cart.date}|Sân 1:420`, userId,
+      bookingCode: code, totalPrice: 60000, holdExpiresAt: expires,
+    }));
+  }, { cart: heldCart, userId: String(testCustomer._id), code: heldOrder.bookingCode, expires: holdUntil.toISOString() });
+  await page.goto(`${base}/cart`);
+  await page.getByRole("button", { name: "Yêu cầu hủy giữ chỗ" }).click();
+  await page.waitForURL(/cancelRequested=1/);
+  await page.getByText("Đã gửi yêu cầu hủy", { exact: false }).waitFor();
+  const pendingHeldOrder = await Booking.findById(heldOrder._id).lean();
+  assert.equal(pendingHeldOrder.status, "pending_payment");
+  assert.ok(pendingHeldOrder.cancellationRequestedAt);
+  const holdActions = await context.newPage();
+  holdActions.on("pageerror", (error) => errors.push(error.message));
+  await holdActions.goto(`${base}/owner/bookings`);
+  const managedHold = holdActions.locator(".managed-order").filter({ hasText: heldOrder.bookingCode });
+  await managedHold.getByRole("button", { name: "Xác nhận hủy" }).click();
+  await holdActions.getByRole("dialog").getByRole("button", { name: "Xác nhận hủy" }).click();
+  await managedHold.getByText("Đã hủy", { exact: true }).first().waitFor();
+  assert.ok((await Booking.findById(heldOrder._id).lean()).cancelledAt);
+  await holdActions.close();
   await context.close();
 
   const mobile = await browser.newContext({
@@ -238,6 +370,11 @@ try {
   await ownerPage.locator(".management-feature img").waitFor();
   await screenshot(ownerPage, "management-dashboard-mobile");
   assert.equal(await ownerPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await ownerPage.getByRole("button", { name: /Thông báo/ }).click();
+  await ownerPage.getByRole("region", { name: "Thông báo quản lý" }).waitFor();
+  await screenshot(ownerPage, "notifications-mobile");
+  assert.equal(await ownerPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await ownerPage.getByRole("button", { name: /Thông báo/ }).click();
   await ownerPage.goto(`${base}/owner/courts`, {
     waitUntil: "domcontentloaded",
   });
@@ -296,7 +433,7 @@ try {
   );
   await ownerPage.getByRole("button", { name: "Mở menu" }).click();
   assert.equal(
-    await ownerPage.getByRole("link", { name: /Lịch đặt/ }).isVisible(),
+    await ownerPage.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: "Lịch đặt", exact: true }).isVisible(),
     true,
   );
   await mobile.close();
@@ -352,6 +489,38 @@ try {
     return image?.complete && image.naturalWidth > 0;
   });
   await screenshot(adminPage, "admin-dashboard-desktop");
+  await adminPage.getByRole("button", { name: /Thông báo/ }).click();
+  const adminNotice = adminPage.getByRole("region", { name: "Thông báo quản lý" }).locator(".management-notification-item")
+    .filter({ hasText: "Yêu cầu hủy lịch" }).filter({ hasText: paidForReport.bookingCode });
+  await adminNotice.waitFor();
+  assert.equal(await adminNotice.locator(".management-notification-dot").count(), 1);
+  await adminNotice.click();
+  await adminPage.waitForURL(new RegExp(`/admin/bookings\\?booking=${paidForReport._id}`));
+  await adminPage.locator(".managed-order").filter({ hasText: paidForReport.bookingCode }).waitFor();
+
+  // A customer request appears in the admin list and its approval refreshes revenue.
+  const adminReportBooking = await Booking.create({
+    user: testCustomer._id, court: testCourt._id, date: "2035-07-07", startMinute: 360,
+    price: 80000, paymentStatus: "paid", bookingCode: "MD-ABC003",
+  });
+  await adminPage.goto(`${base}/admin/revenue`);
+  const adminPaid = adminPage.locator(".rev-kpi-card").nth(0).locator(".rev-kpi-val");
+  await adminPaid.getByText("80.000 đ", { exact: true }).waitFor();
+  const adminActions = await adminContext.newPage();
+  adminActions.on("pageerror", (error) => errors.push(error.message));
+  await adminActions.goto(`${base}/admin/bookings`);
+  const adminOrder = adminActions.locator(".managed-order").filter({ hasText: adminReportBooking.bookingCode });
+  await adminOrder.waitFor();
+  assert.equal(await adminOrder.getByRole("button", { name: "Xác nhận hủy" }).count(), 0);
+  await Booking.updateOne({ _id: adminReportBooking._id }, { $set: { cancellationRequestedAt: new Date() } });
+  await adminOrder.getByRole("button", { name: "Xác nhận hủy" }).click({ timeout: 8000 });
+  await adminActions.getByRole("dialog").getByRole("button", { name: "Xác nhận hủy" }).click();
+  await adminOrder.getByText("Đã hủy", { exact: true }).first().waitFor();
+  await adminPage.bringToFront();
+  await adminPaid.getByText("0 đ", { exact: true }).waitFor({ timeout: 3000 });
+  await adminActions.close();
+  await adminPage.goto(`${base}/admin`);
+  await adminPage.getByRole("heading", { name: "Tổng quan" }).waitFor();
   await adminPage.getByRole("link", { name: "Xem danh sách sân" }).click();
   await adminPage.getByRole("heading", { name: "Danh sách sân" }).waitFor();
   const courtRow = adminPage.getByRole("row").filter({ hasText: "Sân cầu lông thử" });

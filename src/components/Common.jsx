@@ -34,7 +34,7 @@ export function CourtVisual({ court, className = "" }) {
   return (
     <div className={`court-art ${className}`} aria-label="Chưa có ảnh thực tế của sân">
       <div className="court-art-lines" aria-hidden="true"><i /><i /><i /></div>
-      <span className="court-art-word" aria-hidden="true">SÂN<br />NHÀ<span>.</span></span>
+      <span className="court-art-word" aria-hidden="true">MÂN<br />ĐÀN<span>.</span></span>
       <span className="court-art-caption">Chưa có ảnh thực tế</span>
     </div>
   );

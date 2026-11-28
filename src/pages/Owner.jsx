@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   BarChart3,
@@ -28,6 +28,8 @@ import {
 import { ConfirmDialog, CourtVisual, ErrorNotice } from "../components/Common";
 import ManagementWelcome from "../components/ManagementWelcome";
 import { RevenueDashboard } from "../components/RevenueDashboard";
+import { useLiveData, useLiveRevenue } from "../lib/useLiveRevenue";
+import { BookingTimeline } from "../components/BookingTimeline";
 import { ManagementBookingsTable } from "../components/ManagementBookingsTable";
 
 const sports = ["Cầu lông", "Bóng đá", "Tennis", "Pickleball", "Bóng rổ"];
@@ -785,8 +787,9 @@ export function OwnerStats() {
   const [courts, setCourts] = useState([]);
   const [filterCourtId, setFilterCourtId] = useState("");
   const [range, setRange] = useState("all");
-  const [data, setData] = useState(null);
-  const [error, setError] = useState("");
+  const statsQuery = new URLSearchParams({ range });
+  if (filterCourtId) statsQuery.set("courtId", filterCourtId);
+  const { data, error } = useLiveRevenue(`/owner/stats?${statsQuery}`);
 
   useEffect(() => {
     let active = true;
@@ -797,22 +800,6 @@ export function OwnerStats() {
       .catch(() => {});
     return () => { active = false; };
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    const query = new URLSearchParams({ range });
-    if (filterCourtId) query.set("courtId", filterCourtId);
-    api(`/owner/stats?${query}`)
-      .then((stats) => {
-        if (active) setData(stats);
-      })
-      .catch((err) => {
-        if (active) setError(err.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [filterCourtId, range]);
 
   const bookings = data?.recent || [];
   return (
@@ -926,8 +913,9 @@ export function OwnerRevenue() {
   const [courts, setCourts] = useState([]);
   const [filterCourtId, setFilterCourtId] = useState("");
   const [range, setRange] = useState("all");
-  const [data, setData] = useState(null);
-  const [error, setError] = useState("");
+  const statsQuery = new URLSearchParams({ range });
+  if (filterCourtId) statsQuery.set("courtId", filterCourtId);
+  const { data, error } = useLiveRevenue(`/owner/stats?${statsQuery}`);
 
   useEffect(() => {
     let active = true;
@@ -938,21 +926,6 @@ export function OwnerRevenue() {
       .catch(() => {});
     return () => { active = false; };
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    setError("");
-    const query = new URLSearchParams({ range });
-    if (filterCourtId) query.set("courtId", filterCourtId);
-    api(`/owner/stats?${query}`)
-      .then((stats) => {
-        if (active) setData(stats);
-      })
-      .catch((err) => {
-        if (active) setError(err.message);
-      });
-    return () => { active = false; };
-  }, [filterCourtId, range]);
 
   return (
     <RevenueDashboard
@@ -978,7 +951,6 @@ export function OwnerSchedule({ admin = false }) {
     [currentToday],
   );
   const [date, setDate] = useState(() => today());
-  const [schedule, setSchedule] = useState(null);
   const [lockSelected, setLockSelected] = useState([]);
   const [lockNote, setLockNote] = useState("");
   const [activeCell, setActiveCell] = useState(null);
@@ -986,6 +958,8 @@ export function OwnerSchedule({ admin = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const schedulePath = courtId ? `${base}/schedule?courtId=${encodeURIComponent(courtId)}&date=${encodeURIComponent(date)}` : null;
+  const { data: schedule, error: scheduleError } = useLiveData(schedulePath, refresh);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 15000);
@@ -1035,20 +1009,19 @@ export function OwnerSchedule({ admin = false }) {
   }, [admin]);
 
   useEffect(() => {
-    if (!courtId) return;
-    let active = true;
-    setError("");
     setLockSelected([]);
     setActiveCell(null);
-    api(`${base}/schedule?courtId=${encodeURIComponent(courtId)}&date=${encodeURIComponent(date)}`)
-      .then((data) => {
-        if (active) setSchedule(data);
-      })
-      .catch((err) => {
-        if (active) setError(err.message);
-      });
-    return () => { active = false; };
-  }, [base, courtId, date, refresh]);
+  }, [base, courtId, date]);
+
+  useEffect(() => {
+    if (!schedule) return;
+    setActiveCell((current) => {
+      if (!current) return null;
+      const slot = schedule.matrix.find((row) => row.subCourt === current.subCourt)
+        ?.slots.find((item) => item.startMinute === current.startMinute);
+      return slot && slot.status !== "free" ? { ...slot, subCourt: current.subCourt } : null;
+    });
+  }, [schedule]);
 
   function toggleLockCell(subCourt, startMinute) {
     setLockSelected((current) => {
@@ -1167,7 +1140,7 @@ export function OwnerSchedule({ admin = false }) {
         </div>
       </div>
 
-      {error && <ErrorNotice message={error} />}
+      {(error || scheduleError) && <ErrorNotice message={error || scheduleError} />}
 
       {!schedule ? (
         <div className="skeleton skeleton-detail" />
@@ -1292,8 +1265,10 @@ export function OwnerSchedule({ admin = false }) {
                     <span className={`pay-badge ${(PAYMENT_BADGES[activeCell.paymentStatus] || PAYMENT_BADGES.unpaid).cls}`}>
                       {(PAYMENT_BADGES[activeCell.paymentStatus] || PAYMENT_BADGES.unpaid).text}
                     </span>
+                    {activeCell.cancellationRequestedAt && <span className="status pending">Chờ xác nhận hủy</span>}
                   </p>
                 )}
+                {activeCell.status !== "locked" && <BookingTimeline booking={activeCell} />}
               </div>
               <div className="owner-cell-actions">
                 {activeCell.status === "locked" ? (
@@ -1317,14 +1292,14 @@ export function OwnerSchedule({ admin = false }) {
                         Xác nhận đã TT
                       </button>
                     )}
-                    {isFutureSlot(date, activeCell.startMinute) && (
+                    {activeCell.cancellationRequestedAt && (
                       <button
                         type="button"
                         className="button button-secondary danger-text"
                         disabled={busy}
                         onClick={() => setCancelTarget(activeCell)}
                       >
-                        {activeCell.bookingStatus === "pending_payment" ? "Hủy giữ chỗ" : "Hủy đơn"}
+                        Xác nhận hủy
                       </button>
                     )}
                   </>
@@ -1337,34 +1312,35 @@ export function OwnerSchedule({ admin = false }) {
 
       <ConfirmDialog
         open={Boolean(cancelTarget)}
-        title="Hủy đơn đặt sân này?"
-        confirmLabel="Hủy đơn"
+        title="Xác nhận yêu cầu hủy?"
+        confirmLabel="Xác nhận hủy"
         danger
         busy={busy}
         onCancel={() => setCancelTarget(null)}
         onConfirm={cancelBookingCell}
       >
-        Toàn bộ các khung giờ thuộc đơn {cancelTarget?.bookingCode || "này"} sẽ được hủy và mở lại cho khách khác.
+        Chỉ những khung giờ khách đã yêu cầu hủy trong đơn {cancelTarget?.bookingCode || "này"} được hủy và mở lại. Việc hủy không tự động hoàn tiền.
       </ConfirmDialog>
     </div>
   );
 }
 
 export function OwnerBookings() {
-  const [bookings, setBookings] = useState(null);
+  const [params] = useSearchParams();
+  const bookingId = params.get("booking") || "";
   const [page, setPage] = useState(1);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [cancelTarget, setCancelTarget] = useState(null);
   const [refresh, setRefresh] = useState(0);
+  const query = new URLSearchParams({ page: String(page) });
+  if (bookingId) query.set("booking", bookingId);
+  const { data: bookings, error: loadError } = useLiveData(`/owner/bookings?${query}`, refresh);
+  useEffect(() => { setPage(1); }, [bookingId]);
 
   useEffect(() => {
-    let active = true;
-    api(`/owner/bookings?page=${page}`)
-      .then((data) => { if (active) setBookings(data); })
-      .catch((err) => { if (active) setError(err.message); });
-    return () => { active = false; };
-  }, [refresh, page]);
+    if (bookings && page > Math.max(1, bookings.pages)) setPage(Math.max(1, bookings.pages));
+  }, [bookings, page]);
 
   async function approve(bookingId) {
     setBusy(true);
@@ -1403,11 +1379,14 @@ export function OwnerBookings() {
 
   return (
     <div className="container page-space page-enter">
-      <div className="page-heading"><p className="section-kicker">KHÔNG GIAN CHỦ SÂN</p><h1>Lịch đặt sân</h1><p>Các lịch đặt gần đây tại sân của bạn.</p></div>
-      {error ? <ErrorNotice message={error} /> : !bookings ? <div className="skeleton skeleton-detail" /> : (
+      <div className="page-heading"><p className="section-kicker">KHÔNG GIAN CHỦ SÂN</p><h1>Lịch đặt sân</h1><p>Theo dõi lịch đặt và xác nhận yêu cầu hủy từ khách.</p></div>
+      {bookingId && <p className="management-notification-filter">Đang xem lịch từ thông báo. <Link to="/owner/bookings">Xem tất cả lịch đặt</Link></p>}
+      {(error || loadError) ? <ErrorNotice message={error || loadError} /> : !bookings ? <div className="skeleton skeleton-detail" /> : (
         <div className="panel management-table-panel">
           <div className="management-table-heading"><h2>Lịch đặt gần đây</h2><span>{bookings.total} đơn</span></div>
-          <ManagementBookingsTable bookings={bookings.bookings} busy={busy} onApprove={approve} onCancel={setCancelTarget} />
+          {bookingId && !bookings.bookings.length
+            ? <p className="muted">Lịch trong thông báo không còn tồn tại hoặc đã hết hạn.</p>
+            : <ManagementBookingsTable bookings={bookings.bookings} busy={busy} onApprove={approve} onCancel={setCancelTarget} />}
           {bookings.pages > 1 && <div className="pagination">
             <button className="button button-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trước</button>
             <span>Trang {page} / {bookings.pages}</span>
@@ -1417,14 +1396,14 @@ export function OwnerBookings() {
       )}
       <ConfirmDialog
         open={Boolean(cancelTarget)}
-        title="Hủy đơn đặt sân?"
-        confirmLabel="Hủy đơn"
+        title="Xác nhận yêu cầu hủy?"
+        confirmLabel="Xác nhận hủy"
         danger
         busy={busy}
         onCancel={() => setCancelTarget(null)}
         onConfirm={confirmCancel}
       >
-        Các khung giờ thuộc đơn {cancelTarget?.bookingCode || "này"} sẽ được hủy và mở lại cho khách khác.
+        Chỉ những khung giờ khách đã yêu cầu hủy trong đơn {cancelTarget?.bookingCode || "này"} được hủy và mở lại. Việc hủy không tự động hoàn tiền.
       </ConfirmDialog>
     </div>
   );

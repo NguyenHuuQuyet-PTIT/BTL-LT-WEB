@@ -219,21 +219,22 @@ paymentsRouter.post("/webhook", webhookLimit, async (req, res) => {
       continue;
     }
 
+    const confirmedAt = new Date();
     await Booking.updateMany(
       {
         bookingCode,
         status: { $in: ["confirmed", "pending_payment"] },
         source: { $ne: "owner_lock" },
       },
-      {
+      [{
         $set: {
           status: "confirmed",
           paymentStatus: "paid",
-          paidAt: new Date(),
+          paidAt: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$paidAt", confirmedAt] },
           holdExpiresAt: null,
-          ...(tx.ref ? { paymentRef: tx.ref.slice(0, 100) } : {}),
+          ...(tx.ref ? { paymentRef: { $literal: tx.ref.slice(0, 100) } } : {}),
         },
-      },
+      }],
     );
     processed.push({
       matched: true,

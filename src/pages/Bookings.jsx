@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CalendarDays, Clock3, MapPin, QrCode } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveData } from "../lib/useLiveRevenue";
 import { formatDate, isFutureSlot, money, time, today } from "../lib/format";
 import { ConfirmDialog, ErrorNotice } from "../components/Common";
 import { QrDepositDialog } from "../components/QrDepositDialog";
+import { BookingTimeline } from "../components/BookingTimeline";
 import "./Bookings.css";
 
 const PAYMENT_LABELS = {
@@ -18,7 +20,9 @@ function groupBookingsByOrder(bookings) {
   const groups = [];
   const codeMap = new Map();
   for (const booking of bookings) {
-    const key = booking.bookingCode || `single:${booking._id}`;
+    const key = booking.bookingCode
+      ? JSON.stringify([booking.bookingCode, booking.court?._id || null])
+      : `single:${booking._id}`;
     if (!codeMap.has(key)) {
       const group = {
         key,
@@ -35,11 +39,12 @@ function groupBookingsByOrder(bookings) {
   }
   return groups.map((group) => {
     const confirmedItems = group.items.filter((i) => i.status === "confirmed");
-    const totalPrice = (confirmedItems.length ? confirmedItems : group.items).reduce(
+    const activeItems = group.items.filter((i) => i.status === "confirmed" || i.status === "pending_payment");
+    const totalPrice = (activeItems.length ? activeItems : group.items).reduce(
       (sum, item) => sum + Number(item.price || 0),
       0,
     );
-    const statuses = new Set(confirmedItems.map((i) => i.paymentStatus || "unpaid"));
+    const statuses = new Set(activeItems.map((i) => i.paymentStatus || "unpaid"));
     const paymentStatus = statuses.size === 1 && statuses.has("paid")
       ? "paid"
       : statuses.has("paid")
@@ -55,6 +60,8 @@ function groupBookingsByOrder(bookings) {
       ),
       totalPrice,
       hasConfirmed: confirmedItems.length > 0,
+      hasActive: activeItems.length > 0,
+      hasCancellationRequest: activeItems.some((item) => item.cancellationRequestedAt),
       paymentStatus,
     };
   });
@@ -219,34 +226,18 @@ function EditDialog({ booking, onClose, onSaved }) {
 
 export default function Bookings() {
   const [params] = useSearchParams();
-  const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const { data, error: loadError } = useLiveData("/bookings/mine", refresh);
+  const bookings = data?.bookings || [];
+  const loading = !data && !loadError;
   const [cancel, setCancel] = useState(null);
   const [edit, setEdit] = useState(null);
   const [qrOrder, setQrOrder] = useState(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError("");
-    api("/bookings/mine")
-      .then((data) => {
-        if (active) setBookings(data.bookings);
-      })
-      .catch((err) => {
-        if (active) setError(err.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [refresh]);
   async function cancelBooking() {
     setBusy(true);
+    setError("");
     try {
       await api(`/bookings/${cancel._id}/cancel`, { method: "PATCH" });
       setCancel(null);
@@ -275,7 +266,7 @@ export default function Bookings() {
           <span>
             Đặt sân thành công{highlightCode ? ` (Mã đơn ${highlightCode})` : ""}. Bạn có thể xem lịch của mình bên dưới.
           </span>
-          {highlightOrder && highlightOrder.hasConfirmed && !["paid", "partial"].includes(highlightOrder.paymentStatus) && (
+          {highlightOrder && highlightOrder.hasConfirmed && !highlightOrder.hasCancellationRequest && !["paid", "partial"].includes(highlightOrder.paymentStatus) && (
             <button
               type="button"
               className="button button-secondary"
@@ -286,10 +277,15 @@ export default function Bookings() {
           )}
         </div>
       )}
-      {error && (
+      {params.get("cancelRequested") && (
+        <div className="notice notice-success booking-success-banner" role="status">
+          Đã gửi yêu cầu hủy{highlightCode ? ` cho đơn ${highlightCode}` : ""}. Lịch vẫn được giữ cho đến khi quản lý xác nhận.
+        </div>
+      )}
+      {(error || loadError) && (
         <ErrorNotice
-          message={error}
-          onRetry={() => setRefresh((value) => value + 1)}
+          message={error || loadError}
+          onRetry={() => { setError(""); setRefresh((value) => value + 1); }}
         />
       )}
       {loading ? (
@@ -304,15 +300,15 @@ export default function Bookings() {
                   <div className="order-card-main">
                     <div className="order-card-labels">
                       {group.bookingCode && <span className="booking-code-pill">{group.bookingCode}</span>}
-                      {group.hasConfirmed && <span className={`pay-badge ${payBadge.cls}`}>{payBadge.text}</span>}
+                      {group.hasActive && <span className={`pay-badge ${payBadge.cls}`}>{payBadge.text}</span>}
                     </div>
                     <h2>{group.court?.name || "Sân không còn hoạt động"}</h2>
                     <p><MapPin size={15} aria-hidden="true" /> {group.court?.address || "Không có địa chỉ"}</p>
                   </div>
                   <div className="order-card-total">
-                    <span>{group.hasConfirmed ? "Tổng lịch còn hiệu lực" : "Tổng đơn"}</span>
+                    <span>{group.hasActive ? "Tổng lịch còn hiệu lực" : "Tổng đơn"}</span>
                     <strong>{money(group.totalPrice)}</strong>
-                    {group.hasConfirmed && !["paid", "partial"].includes(group.paymentStatus) && group.bookingCode && (
+                    {group.hasConfirmed && !group.hasCancellationRequest && !["paid", "partial"].includes(group.paymentStatus) && group.bookingCode && (
                       <button type="button" className="button button-secondary qr-open-btn" onClick={() => setQrOrder(group)}>
                         <QrCode size={15} /> Thanh toán VietQR
                       </button>
@@ -334,16 +330,17 @@ export default function Bookings() {
                           <Clock3 size={17} aria-hidden="true" />
                           <strong>{time(booking.startMinute)} – {time(booking.startMinute + 30)}</strong>
                           <span
-                            className={`status ${booking.status === "confirmed" ? "confirmed" : "cancelled"}`}
+                            className={`status ${booking.status === "cancelled" ? "cancelled" : booking.cancellationRequestedAt || booking.status === "pending_payment" ? "pending" : "confirmed"}`}
                           >
-                            {booking.status === "confirmed" ? "Đã đặt" : "Đã hủy"}
+                            {booking.status === "cancelled" ? "Đã hủy" : booking.cancellationRequestedAt ? "Chờ xác nhận hủy" : booking.status === "pending_payment" ? "Chờ thanh toán" : "Đã đặt"}
                           </span>
                         </div>
                         <p><CalendarDays size={15} aria-hidden="true" /> {formatDate(booking.date)}{booking.subCourt && ` · ${booking.subCourt}`}</p>
+                        <BookingTimeline booking={booking} />
                       </div>
                       <div className="order-slot-actions">
                         <strong>{money(booking.price)}</strong>
-                        {booking.status === "confirmed" &&
+                        {booking.status === "confirmed" && !booking.cancellationRequestedAt &&
                           isFutureSlot(booking.date, booking.startMinute) && (
                             <div className="order-slot-buttons">
                               {booking.court?.active && (
@@ -371,7 +368,7 @@ export default function Bookings() {
           })}
         </div>
       ) : (
-        !error && (
+        !error && !loadError && (
           <div className="empty-state">
             <span className="empty-icon">
               <CalendarDays size={25} />
@@ -386,13 +383,14 @@ export default function Bookings() {
       )}
       <ConfirmDialog
         open={Boolean(cancel)}
-        title="Hủy lịch đặt?"
-        confirmLabel="Hủy lịch"
+        title="Gửi yêu cầu hủy lịch?"
+        confirmLabel="Gửi yêu cầu"
         busy={busy}
         onCancel={() => setCancel(null)}
         onConfirm={cancelBooking}
       >
-        Khung giờ này sẽ được mở lại cho người khác đặt.
+        Lịch vẫn được giữ cho đến khi chủ sân hoặc admin xác nhận yêu cầu hủy.
+        {cancel?.paymentStatus === "paid" && " Việc hủy không tự động hoàn tiền; bạn cần liên hệ chủ sân."}
       </ConfirmDialog>
       <QrDepositDialog
         open={Boolean(qrOrder)}

@@ -474,9 +474,7 @@ export function RevenueDashboard({
           <p className="section-kicker">{admin ? "PHÂN TÍCH TÀI CHÍNH HỆ THỐNG" : "DOANH THU CHỦ SÂN"}</p>
           <h1>Trung tâm doanh thu</h1>
           <p>
-            {admin
-              ? "Theo dõi dòng tiền thực thu, hiệu suất từng địa điểm và khung giờ cao điểm toàn hệ thống."
-              : "Theo dõi dòng tiền thực thu, hiệu suất sân và khung giờ đặt nhiều nhất."}
+            Chỉ tính các lịch đã xác nhận và còn hiệu lực; lịch đã hủy và giữ chỗ chờ thanh toán không được tính vào doanh thu.
           </p>
         </div>
 
@@ -526,7 +524,7 @@ export function RevenueDashboard({
           <div className="rev-kpi-grid">
             <article className="rev-kpi-card rev-kpi-hero">
               <div className="rev-kpi-top">
-                <span className="rev-kpi-label">DOANH THU THỰC THU</span>
+                <span className="rev-kpi-label">ĐÃ THANH TOÁN</span>
                 <span className="rev-trend-pill is-light">
                   <CheckCircle2 size={12} /> {collectionRate}% đã thu
                 </span>
@@ -642,7 +640,7 @@ export function RevenueDashboard({
                       <span className="paid" style={{ width: `${collectionRate}%` }} />
                     </div>
                     <div className="rev-health-meta">
-                      <span><i className="dot-paid" /> Đã thu: <b className="rev-num">{money(paidRevenue)}</b></span>
+                      <span><i className="dot-paid" /> Đã thanh toán: <b className="rev-num">{money(paidRevenue)}</b></span>
                       <span><i className="dot-pending" /> Chưa thu: <b className="rev-num">{money(pendingRevenue)}</b></span>
                     </div>
                   </div>

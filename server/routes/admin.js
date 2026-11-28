@@ -14,7 +14,7 @@ import {
   getScheduleData,
 } from "../lib/management-ops.js";
 import { vietnamNowParts } from "../lib/slots.js";
-import { listBookingGroups } from "../lib/booking-groups.js";
+import { listBookingGroups, restrictToBookingGroup } from "../lib/booking-groups.js";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
@@ -112,7 +112,8 @@ adminRouter.get("/bookings", async (req, res) => {
   const filter = {
     source: { $ne: "owner_lock" },
   };
-  res.json(await listBookingGroups(filter, page, limit));
+  const scopedFilter = await restrictToBookingGroup(filter, typeof req.query.booking === "string" ? req.query.booking : "");
+  res.json(await listBookingGroups(scopedFilter, page, limit));
 });
 
 adminRouter.get("/schedule", async (req, res) => {
@@ -152,6 +153,7 @@ adminRouter.patch("/bookings/:id/cancel", async (req, res) => {
     await cancelManagedBooking({
       bookingId: req.params.id,
       allowedCourtIds: null,
+      approvedBy: req.user._id,
       applyToGroup: req.body?.applyToGroup !== false,
     }),
   );

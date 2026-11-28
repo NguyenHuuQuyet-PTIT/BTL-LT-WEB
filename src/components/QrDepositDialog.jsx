@@ -3,6 +3,7 @@ import { Check, CheckCircle2, Clock3, Copy, Loader2, QrCode, X } from "lucide-re
 import { api } from "../lib/api";
 import { money } from "../lib/format";
 import { ErrorNotice } from "./Common";
+import "../court-detail-redesign.css";
 
 function formatCountdown(expiresAt, nowMs) {
   if (!expiresAt) return "";
@@ -161,6 +162,7 @@ export function QrDepositDialog({
             <div>
               <span className="section-kicker">THANH TOÁN VIETQR</span>
               <h2>Chuyển khoản đặt sân</h2>
+              <p className="qr-heading-note">Quét mã hoặc chuyển khoản theo thông tin bên dưới.</p>
             </div>
             <div className="qr-head-right">
               {countdownText && (
@@ -289,7 +291,7 @@ export function QrDepositDialog({
                   disabled={cancellingHold}
                   onClick={onCancelHold}
                 >
-                  {cancellingHold ? "Đang hủy..." : "Hủy giữ chỗ"}
+                  {cancellingHold ? "Đang gửi..." : "Yêu cầu hủy giữ chỗ"}
                 </button>
               )}
             </div>

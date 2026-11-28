@@ -12,6 +12,7 @@ import { migrateUserIndexes, User } from "../models/User.js";
 import { Court } from "../models/Court.js";
 import { Review } from "../models/Review.js";
 import { seedCourts } from "../lib/seed-data.js";
+import { listBookingGroups } from "../lib/booking-groups.js";
 
 test(
   "owner permissions, atomic booking, cancellation and statistics",
@@ -132,6 +133,9 @@ test(
       const created = await owner.post("/api/courts").send(input);
       assert.equal(created.status, 201);
       const courtId = created.body.court._id;
+      const cityOptions = await request(app).get("/api/courts/cities");
+      assert.equal(cityOptions.status, 200);
+      assert.ok(cityOptions.body.cities.includes(input.city));
       assert.equal((await addedOwnerSession.put(`/api/courts/${courtId}`).set("X-SanNha-Portal", "management").send(input)).status, 404);
       assert.equal((await addedOwnerSession.get("/api/owner/courts").set("X-SanNha-Portal", "management")).body.courts.length, 0);
       const unverified = await first.post("/api/bookings").send({ courtId, date: "2035-06-02", starts: [360] });
@@ -293,6 +297,7 @@ test(
       const availAfter = await request(app).get("/api/courts").query({ availableOnly: "1", date: "2035-06-05" });
       assert.equal(availAfter.body.courts.some((c) => c._id === expensiveCourt._id), false);
       assert.equal((await first.patch(`/api/bookings/${availBooked.body.bookings[0]._id}/cancel`)).status, 200);
+      assert.equal((await owner.patch(`/api/owner/bookings/${availBooked.body.bookings[0]._id}/cancel`)).status, 200);
       await owner.delete(`/api/courts/${expensiveCourt._id}`);
 
       const date = "2035-06-02";
@@ -346,6 +351,8 @@ test(
         (await winner.patch(`/api/bookings/${winnerId}/cancel`)).status,
         200,
       );
+      assert.equal((await loser.post("/api/bookings").send({ courtId, date, starts: [420] })).status, 409);
+      assert.equal((await owner.patch(`/api/owner/bookings/${winnerId}/cancel`)).status, 200);
       assert.equal(
         (
           await loser
@@ -415,12 +422,38 @@ test(
       assert.equal(sameTimeTwoSub.status, 201);
       assert.equal(sameTimeTwoSub.body.bookings.length, 2);
       assert.equal(sameTimeTwoSub.body.bookings[0].price, 90000);
+      const ownerNotifications = await otherOwner.get("/api/management/notifications");
+      assert.equal(ownerNotifications.status, 200);
+      const createdNotice = ownerNotifications.body.notifications.find((item) =>
+        item.bookingCode === sameTimeTwoSub.body.bookingCode && item.type === "booking_created");
+      assert.ok(createdNotice);
+      assert.equal(createdNotice.slotCount, 2);
+      assert.equal(createdNotice.court._id, multiCourtId);
+      assert.equal(createdNotice.isRead, false);
+      assert.equal((await owner.get("/api/management/notifications")).body.notifications.some((item) => item._id === createdNotice._id), false);
+      assert.equal((await owner.patch(`/api/management/notifications/${createdNotice._id}/read`)).status, 404);
+      assert.equal((await first.get("/api/management/notifications")).status, 401);
+      assert.equal((await first.patch(`/api/management/notifications/${createdNotice._id}/read`)).status, 401);
+      const adminNotifications = await admin.get("/api/management/notifications");
+      assert.ok(adminNotifications.body.notifications.some((item) => item._id === createdNotice._id && !item.isRead));
+      assert.equal((await otherOwner.patch(`/api/management/notifications/${createdNotice._id}/read`)).status, 200);
+      assert.equal((await otherOwner.get("/api/management/notifications")).body.notifications.find((item) => item._id === createdNotice._id).isRead, true);
+      assert.equal((await admin.get("/api/management/notifications")).body.notifications.find((item) => item._id === createdNotice._id).isRead, false);
+      assert.equal((await otherOwner.patch("/api/management/notifications/read-all")).status, 200);
+      assert.equal((await otherOwner.get("/api/management/notifications")).body.unreadCount, 0);
+      assert.ok((await admin.get("/api/management/notifications")).body.unreadCount > 0);
+      const targetGroup = await otherOwner.get(`/api/owner/bookings?booking=${createdNotice.booking}`);
+      assert.equal(targetGroup.body.bookings.length, 2);
+      assert.equal((await owner.get(`/api/owner/bookings?booking=${createdNotice.booking}`)).body.bookings.length, 0);
       assert.equal(
         (await second.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân A", startMinute: 1020 }] })).status,
         409,
       );
       const bookedA = sameTimeTwoSub.body.bookings.find((b) => b.subCourt === "Sân A");
       assert.equal((await first.patch(`/api/bookings/${sameTimeTwoSub.body.bookings[1]._id}/cancel`)).status, 200);
+      assert.ok((await otherOwner.get("/api/management/notifications")).body.notifications.some((item) =>
+        item.type === "cancellation_requested" && item.booking === sameTimeTwoSub.body.bookings[1]._id));
+      assert.equal((await otherOwner.patch(`/api/owner/bookings/${sameTimeTwoSub.body.bookings[1]._id}/cancel`).send({ applyToGroup: true })).status, 200);
       const moved = await first.put(`/api/bookings/${bookedA._id}`).send({ date: multiDate, startMinute: 360, subCourt: "Sân B" });
       assert.equal(moved.status, 200);
       assert.equal(moved.body.booking.subCourt, "Sân B");
@@ -429,6 +462,9 @@ test(
       // Grouped bookingCode + deposit-claim + owner approve/cancel + lock/unlock + restore + stats charts
       assert.match(sameTimeTwoSub.body.bookingCode, /^MD-[A-F0-9]{6}$/);
       assert.equal((await first.patch(`/api/bookings/group/${sameTimeTwoSub.body.bookingCode}/deposit-claim`)).status, 200);
+      assert.equal((await first.patch(`/api/bookings/group/${sameTimeTwoSub.body.bookingCode}/deposit-claim`)).status, 200);
+      assert.equal((await otherOwner.get("/api/management/notifications")).body.notifications.filter((item) =>
+        item.type === "payment_claimed" && item.bookingCode === sameTimeTwoSub.body.bookingCode).length, 1);
       const afterClaim = await Booking.findById(bookedA._id).lean();
       assert.equal(afterClaim.paymentStatus, "pending_review");
       assert.equal((await otherOwner.patch(`/api/owner/bookings/${bookedA._id}/approve`).send({ applyToGroup: true })).status, 200);
@@ -467,7 +503,83 @@ test(
       assert.equal(delReview.body.ratingCount, 0);
 
       // Owner archive & restore + cancel booking
+      assert.equal((await otherOwner.patch(`/api/owner/bookings/${bookedA._id}/cancel`)).status, 409);
+      assert.equal((await first.patch(`/api/bookings/${bookedA._id}/cancel`)).status, 200);
       assert.equal((await otherOwner.patch(`/api/owner/bookings/${bookedA._id}/cancel`).send({ applyToGroup: true })).status, 200);
+
+      // Revenue must follow cancellations by customers and administrators, including grouped orders.
+      const revenueCustomer = await User.findOne({ email: "first@example.test" }).lean();
+      const revenueDate = "2035-07-06";
+      const revenueFixtures = await Booking.create([
+        { user: revenueCustomer._id, court: multiCourtId, date: revenueDate, startMinute: 360, price: 70000, paymentStatus: "paid", bookingCode: "MD-A00001" },
+        { user: revenueCustomer._id, court: multiCourtId, date: revenueDate, startMinute: 390, price: 40000, paymentStatus: "unpaid", bookingCode: "MD-A00002" },
+        { user: revenueCustomer._id, court: multiCourtId, date: revenueDate, startMinute: 420, price: 30000, paymentStatus: "paid", bookingCode: "MD-A00003" },
+        { user: revenueCustomer._id, court: multiCourtId, date: revenueDate, startMinute: 450, price: 50000, paymentStatus: "paid", bookingCode: "MD-A00003" },
+        { user: revenueCustomer._id, court: multiCourtId, date: revenueDate, startMinute: 480, price: 20000, paymentStatus: "unpaid", bookingCode: "MD-A00004" },
+        { user: revenueCustomer._id, court: multiCourtId, date: revenueDate, startMinute: 510, price: 90000, status: "pending_payment", holdExpiresAt: new Date(Date.now() + 600000), bookingCode: "MD-A00005" },
+      ].map((item) => ({ subCourt: "Sân A", ...item })));
+      const checkRevenue = async (estimated, paid, count) => {
+        const [ownerReport, adminReport] = await Promise.all([
+          otherOwner.get(`/api/owner/stats?courtId=${multiCourtId}&range=all`),
+          admin.get(`/api/admin/overview?courtId=${multiCourtId}&range=all`).set("X-SanNha-Portal", "management"),
+        ]);
+        for (const report of [ownerReport, adminReport]) {
+          assert.equal(report.status, 200);
+          assert.equal(report.body.estimatedRevenue, estimated);
+          assert.equal(report.body.paidRevenue, paid);
+          assert.equal(report.body.totalBookings, count);
+          assert.equal(report.body.dailySeries.reduce((sum, item) => sum + item.revenue, 0), estimated);
+          assert.equal(report.body.courtBreakdown.reduce((sum, item) => sum + item.revenue, 0), estimated);
+          assert.equal(report.body.sportBreakdown.reduce((sum, item) => sum + item.revenue, 0), estimated);
+          assert.equal(report.body.shiftBreakdown.reduce((sum, item) => sum + item.revenue, 0), estimated);
+          assert.equal(report.body.recent.length, count);
+        }
+      };
+      await checkRevenue(210000, 150000, 5);
+      assert.equal((await admin.patch(`/api/admin/bookings/${revenueFixtures[0]._id}/cancel`).set("X-SanNha-Portal", "management")).status, 409);
+      assert.equal((await first.patch(`/api/bookings/${revenueFixtures[0]._id}/cancel`)).status, 200);
+      const awaitingCancellation = await Booking.findById(revenueFixtures[0]._id).lean();
+      assert.equal(awaitingCancellation.status, "confirmed");
+      assert.ok(awaitingCancellation.createdAt && awaitingCancellation.cancellationRequestedAt);
+      assert.equal(awaitingCancellation.cancelledAt, null);
+      const prioritizedRequests = await otherOwner.get("/api/owner/bookings?page=1");
+      assert.equal(prioritizedRequests.body.bookings[0]._id, String(revenueFixtures[0]._id));
+      const requestedSchedule = await otherOwner.get(`/api/owner/schedule?courtId=${multiCourtId}&date=${revenueDate}`);
+      const requestedCell = requestedSchedule.body.matrix.flatMap((row) => row.slots).find((slot) => String(slot.bookingId) === String(revenueFixtures[0]._id));
+      assert.ok(requestedCell.cancellationRequestedAt && requestedCell.createdAt);
+      assert.equal((await first.patch(`/api/bookings/${revenueFixtures[0]._id}/cancel`)).status, 409);
+      assert.equal((await first.put(`/api/bookings/${revenueFixtures[0]._id}`).send({ date: revenueDate, startMinute: 540, subCourt: "Sân A" })).status, 409);
+      assert.equal((await owner.patch(`/api/owner/bookings/${revenueFixtures[0]._id}/cancel`)).status, 404);
+      await checkRevenue(210000, 150000, 5);
+      assert.equal((await otherOwner.patch(`/api/owner/bookings/${revenueFixtures[0]._id}/cancel`)).status, 200);
+      const cancelledPaid = await Booking.findById(revenueFixtures[0]._id).lean();
+      assert.equal(cancelledPaid.paymentStatus, "paid");
+      assert.ok(cancelledPaid.cancelledAt && cancelledPaid.cancellationApprovedBy);
+      await checkRevenue(140000, 80000, 4);
+      assert.equal((await first.patch(`/api/bookings/${revenueFixtures[1]._id}/cancel`)).status, 200);
+      await checkRevenue(140000, 80000, 4);
+      assert.equal((await admin.patch(`/api/admin/bookings/${revenueFixtures[1]._id}/cancel`).set("X-SanNha-Portal", "management")).status, 200);
+      await checkRevenue(100000, 80000, 3);
+      assert.equal((await first.patch(`/api/bookings/${revenueFixtures[2]._id}/cancel`)).status, 200);
+      assert.equal((await admin.patch(`/api/admin/bookings/${revenueFixtures[2]._id}/cancel`).set("X-SanNha-Portal", "management").send({ applyToGroup: true })).status, 200);
+      await checkRevenue(70000, 50000, 2);
+      assert.equal((await Booking.findById(revenueFixtures[3]._id).lean()).status, "confirmed");
+      assert.equal((await first.patch(`/api/bookings/${revenueFixtures[3]._id}/cancel`)).status, 200);
+      assert.equal((await admin.patch(`/api/admin/bookings/${revenueFixtures[3]._id}/cancel`).set("X-SanNha-Portal", "management").send({ applyToGroup: true })).status, 200);
+      await checkRevenue(20000, 0, 1);
+      assert.equal((await first.patch(`/api/bookings/${revenueFixtures[4]._id}/cancel`)).status, 200);
+      assert.equal((await admin.patch(`/api/admin/bookings/${revenueFixtures[4]._id}/cancel`).set("X-SanNha-Portal", "management")).status, 200);
+      await checkRevenue(0, 0, 0);
+      assert.equal((await first.patch("/api/bookings/group/MD-A00005/cancel")).status, 200);
+      const requestedHold = await Booking.findById(revenueFixtures[5]._id).lean();
+      assert.equal(requestedHold.status, "pending_payment");
+      assert.equal(requestedHold.holdExpiresAt, null);
+      assert.ok((await first.get("/api/bookings/mine")).body.bookings.some((item) => item._id === String(requestedHold._id)));
+      assert.equal((await first.get("/api/bookings/group/MD-A00005/payment")).status, 409);
+      assert.equal((await otherOwner.patch(`/api/owner/bookings/${revenueFixtures[5]._id}/cancel`)).status, 200);
+      assert.ok((await Booking.findById(revenueFixtures[5]._id).lean()).cancelledAt);
+      await checkRevenue(0, 0, 0);
+
       assert.equal((await otherOwner.delete(`/api/courts/${multiCourtId}`)).status, 204);
       const ownerListArchived = await otherOwner.get("/api/owner/courts");
       assert.equal(ownerListArchived.body.archivedCourts.some((c) => c._id === multiCourtId), true);
@@ -658,8 +770,12 @@ test(
         const approvedHold = await Booking.findById(manualHoldId).lean();
         assert.equal(approvedHold.status, "confirmed");
         assert.equal(approvedHold.paymentStatus, "paid");
+        assert.ok(approvedHold.paidAt);
+        await Booking.updateOne({ _id: manualHoldId }, { $unset: { paidAt: 1 } });
+        assert.equal((await otherOwner.patch(`/api/owner/bookings/${manualHoldId}/approve`).send({ applyToGroup: false })).status, 200);
+        assert.equal((await Booking.findById(manualHoldId).lean()).paidAt, undefined);
 
-        // Admin can also approve or cancel a pending_payment 30m hold directly:
+        // Admin can confirm payment for a pending hold.
         const adminHoldRes = await first.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân B", startMinute: 630 }] });
         assert.equal(adminHoldRes.status, 201);
         const adminHoldId = adminHoldRes.body.bookings[0]._id;
@@ -671,24 +787,66 @@ test(
           items: [{ subCourt: "Sân B", startMinute: 720 }, { subCourt: "Sân B", startMinute: 750 }],
         });
         assert.equal(partialHold.status, 201);
+        const secondCustomer = await User.findOne({ email: "second@example.test" });
+        const collision = await Booking.create({
+          user: secondCustomer._id, court: multiCourtId, date: multiDate, subCourt: "Sân B",
+          startMinute: 780, price: 50000, bookingCode: partialHold.body.bookingCode,
+          status: "confirmed", paymentStatus: "unpaid",
+        });
+        const groupFilter = { _id: { $in: [
+          ...partialHold.body.bookings.map((item) => new mongoose.Types.ObjectId(item._id)),
+          collision._id,
+        ] } };
+        const groupPage1 = await listBookingGroups(groupFilter, 1, 1);
+        const groupPage2 = await listBookingGroups(groupFilter, 2, 1);
+        assert.equal(groupPage1.total, 2);
+        assert.equal(groupPage2.total, 2);
+        const lengths = [groupPage1.bookings.length, groupPage2.bookings.length].sort();
+        assert.deepEqual(lengths, [1, 2]);
+        const twoSlotOrder = [groupPage1, groupPage2].find((result) => result.bookings.length === 2);
+        assert.equal(twoSlotOrder.bookings[0].orderGroupId, twoSlotOrder.bookings[1].orderGroupId);
+        const ownerOrders = await otherOwner.get("/api/owner/bookings?page=1");
+        const sameCode = ownerOrders.body.bookings.filter((item) => item.bookingCode === partialHold.body.bookingCode);
+        assert.equal(sameCode.length, 3);
+        assert.equal(new Set(sameCode.map((item) => item.orderGroupId)).size, 2);
         assert.equal((await otherOwner.patch(`/api/owner/bookings/${partialHold.body.bookings[0]._id}/approve`)
           .send({ applyToGroup: false })).status, 200);
         const partialPayment = await first.get(`/api/bookings/group/${partialHold.body.bookingCode}/payment`);
         assert.equal(partialPayment.status, 200);
         assert.notEqual(partialPayment.body.paymentStatus, "paid");
+        const originalPaidAt = new Date("2025-01-01T00:00:00.000Z");
+        await Booking.updateOne({ _id: partialHold.body.bookings[0]._id }, { $set: { paidAt: originalPaidAt } });
         assert.equal((await otherOwner.patch(`/api/owner/bookings/${partialHold.body.bookings[0]._id}/approve`)
           .send({ applyToGroup: true })).status, 200);
         assert.equal((await first.get(`/api/bookings/group/${partialHold.body.bookingCode}/payment`)).body.paymentStatus, "paid");
+        assert.equal((await Booking.findById(partialHold.body.bookings[0]._id).lean()).paidAt.toISOString(), originalPaidAt.toISOString());
+        assert.equal((await otherOwner.patch(`/api/owner/bookings/${partialHold.body.bookings[0]._id}/approve`).send({ applyToGroup: false })).status, 200);
+        assert.equal((await Booking.findById(partialHold.body.bookings[0]._id).lean()).paidAt.toISOString(), originalPaidAt.toISOString());
+        assert.equal((await Booking.findById(collision._id).lean()).paymentStatus, "unpaid");
+        assert.equal((await first.patch(`/api/bookings/group/${partialHold.body.bookingCode}/cancel`)).status, 200);
+        assert.equal((await otherOwner.patch(`/api/owner/bookings/${partialHold.body.bookings[0]._id}/cancel`)
+          .send({ applyToGroup: true })).status, 200);
+        assert.equal((await Booking.findById(collision._id).lean()).status, "confirmed");
+        await Booking.deleteOne({ _id: collision._id });
 
         const adminCancelHoldRes = await first.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân B", startMinute: 660 }] });
         assert.equal(adminCancelHoldRes.status, 201);
+        assert.equal((await otherOwner.patch(`/api/owner/bookings/${adminCancelHoldRes.body.bookings[0]._id}/cancel`).send({ applyToGroup: true })).status, 409);
+        assert.equal((await first.patch(`/api/bookings/group/${adminCancelHoldRes.body.bookingCode}/cancel`)).status, 200);
         assert.equal((await otherOwner.patch(`/api/owner/bookings/${adminCancelHoldRes.body.bookings[0]._id}/cancel`).send({ applyToGroup: true })).status, 200);
-        assert.equal(await Booking.findById(adminCancelHoldRes.body.bookings[0]._id).lean(), null);
+        assert.equal((await Booking.findById(adminCancelHoldRes.body.bookings[0]._id).lean()).status, "cancelled");
 
         const holdCancelRes = await first.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân A", startMinute: 540 }] });
         assert.equal(holdCancelRes.status, 201);
         assert.equal((await first.patch(`/api/bookings/group/${holdCancelRes.body.bookingCode}/cancel`)).status, 200);
-        assert.equal(await Booking.findById(holdCancelRes.body.bookings[0]._id).lean(), null);
+        assert.equal((await Booking.findById(holdCancelRes.body.bookings[0]._id).lean()).status, "pending_payment");
+        const replacementHold = await first.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân A", startMinute: 570 }] });
+        assert.equal(replacementHold.status, 201);
+        assert.equal((await Booking.findById(holdCancelRes.body.bookings[0]._id).lean()).status, "pending_payment");
+        assert.equal((await first.patch(`/api/bookings/group/${replacementHold.body.bookingCode}/cancel`)).status, 200);
+        assert.equal((await otherOwner.patch(`/api/owner/bookings/${replacementHold.body.bookings[0]._id}/cancel`)).status, 200);
+        assert.equal((await otherOwner.patch(`/api/owner/bookings/${holdCancelRes.body.bookings[0]._id}/cancel`)).status, 200);
+        assert.equal((await Booking.findById(holdCancelRes.body.bookings[0]._id).lean()).status, "cancelled");
 
         const expiredHoldRes = await first.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân A", startMinute: 540 }] });
         assert.equal(expiredHoldRes.status, 201);

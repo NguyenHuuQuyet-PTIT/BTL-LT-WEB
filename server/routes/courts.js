@@ -239,6 +239,13 @@ function courtInput(body = {}) {
   };
 }
 
+courtsRouter.get("/cities", async (_req, res) => {
+  const values = await Court.distinct("city", { active: true });
+  const cities = [...new Set(values.filter((value) => typeof value === "string").map((value) => value.trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "vi"));
+  res.json({ cities });
+});
+
 courtsRouter.get("/", async (req, res) => {
   const page = Math.min(
     10000,

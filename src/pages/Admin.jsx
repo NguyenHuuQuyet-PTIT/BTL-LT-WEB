@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, CalendarDays, Eye, EyeOff, Plus, Store, TrendingUp, Users } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveData, useLiveRevenue } from "../lib/useLiveRevenue";
 import { formatDate, isFutureSlot, money, time } from "../lib/format";
 import { ConfirmDialog, ErrorNotice } from "../components/Common";
 import ManagementWelcome from "../components/ManagementWelcome";
@@ -37,7 +38,7 @@ function Pagination({ data, page, setPage }) {
 }
 
 export function AdminOverview() {
-  const { data, error } = useAdminData("/admin/overview");
+  const { data, error } = useLiveRevenue("/admin/overview");
   return <div className="container page-space page-enter">
     <PageHeading title="Tổng quan">Theo dõi hoạt động trên toàn hệ thống Mân Đàn.FC.</PageHeading>
     <ManagementWelcome admin />
@@ -70,7 +71,7 @@ export function AdminRevenue() {
   const { data: courtsRes } = useAdminData("/admin/courts?all=1");
   const query = new URLSearchParams({ range });
   if (courtId) query.set("courtId", courtId);
-  const { data, error } = useAdminData(`/admin/overview?${query}`);
+  const { data, error } = useLiveRevenue(`/admin/overview?${query}`);
   const courts = courtsRes?.courts || [];
 
   return (
@@ -190,12 +191,20 @@ export function AdminUsers() {
 }
 
 export function AdminBookings() {
+  const [params] = useSearchParams();
+  const bookingId = params.get("booking") || "";
   const [page, setPage] = useState(1);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [cancelTarget, setCancelTarget] = useState(null);
-  const { data, error } = useAdminData("/admin/bookings", page, refresh);
+  const query = new URLSearchParams({ page: String(page) });
+  if (bookingId) query.set("booking", bookingId);
+  const { data, error } = useLiveData(`/admin/bookings?${query}`, refresh);
+  useEffect(() => { setPage(1); }, [bookingId]);
+  useEffect(() => {
+    if (data && page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
+  }, [data, page]);
 
   async function approve(bookingId) {
     setBusy(true);
@@ -223,15 +232,18 @@ export function AdminBookings() {
   }
 
   return <div className="container page-space page-enter">
-    <PageHeading title="Lịch đặt">Theo dõi các lịch đặt trên toàn hệ thống.</PageHeading>
+    <PageHeading title="Lịch đặt">Theo dõi lịch đặt và xác nhận yêu cầu hủy từ khách.</PageHeading>
+    {bookingId && <p className="management-notification-filter">Đang xem lịch từ thông báo. <Link to="/admin/bookings">Xem tất cả lịch đặt</Link></p>}
     {(error || actionError) && <ErrorNotice message={error || actionError} />}
     {!data && !error && <div className="skeleton skeleton-detail" />}
     {data && <div className="panel management-table-panel"><div className="management-table-heading"><h2>Tất cả lịch đặt</h2><span>{data.total} đơn</span></div>
-      <ManagementBookingsTable bookings={data.bookings} busy={busy} onApprove={approve} onCancel={setCancelTarget} />
+      {bookingId && !data.bookings.length
+        ? <p className="muted">Lịch trong thông báo không còn tồn tại hoặc đã hết hạn.</p>
+        : <ManagementBookingsTable bookings={data.bookings} busy={busy} onApprove={approve} onCancel={setCancelTarget} />}
       <Pagination data={data} page={page} setPage={setPage} />
     </div>}
-    <ConfirmDialog open={Boolean(cancelTarget)} title="Hủy đơn đặt sân?" confirmLabel="Hủy đơn" danger busy={busy} onCancel={() => setCancelTarget(null)} onConfirm={confirmCancel}>
-      Các khung giờ thuộc đơn {cancelTarget?.bookingCode || "này"} sẽ được hủy và mở lại cho người chơi khác.
+    <ConfirmDialog open={Boolean(cancelTarget)} title="Xác nhận yêu cầu hủy?" confirmLabel="Xác nhận hủy" danger busy={busy} onCancel={() => setCancelTarget(null)} onConfirm={confirmCancel}>
+      Chỉ những khung giờ khách đã yêu cầu hủy trong đơn {cancelTarget?.bookingCode || "này"} được hủy và mở lại. Việc hủy không tự động hoàn tiền.
     </ConfirmDialog>
   </div>;
 }

@@ -1,4 +1,5 @@
 import { portalForPath } from "./portal";
+import { notifyBookingChange } from "./bookingChanges";
 
 export async function api(path, { body, portal = portalForPath(window.location.pathname), ...options } = {}) {
   let response;
@@ -16,7 +17,12 @@ export async function api(path, { body, portal = portalForPath(window.location.p
   } catch {
     throw new Error("Không thể kết nối máy chủ. Vui lòng thử lại.");
   }
-  if (response.status === 204) return null;
+  const bookingChanged = /^(?:\/bookings|\/(?:admin|owner)\/bookings)(?:\/|\?|$)/.test(path)
+    && !["GET", "HEAD", "OPTIONS"].includes(String(options.method || "GET").toUpperCase());
+  if (response.status === 204) {
+    if (bookingChanged) notifyBookingChange();
+    return null;
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(
@@ -26,5 +32,6 @@ export async function api(path, { body, portal = portalForPath(window.location.p
     error.code = data.code;
     throw error;
   }
+  if (bookingChanged) notifyBookingChange();
   return data;
 }

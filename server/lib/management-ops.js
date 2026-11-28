@@ -59,6 +59,10 @@ export async function getScheduleData({ court, date }) {
         customerName: booking?.user?.name || "",
         customerPhone: booking?.user?.phone || "",
         paymentStatus: booking?.paymentStatus || "",
+        createdAt: booking?.createdAt || null,
+        paidAt: booking?.paidAt || null,
+        cancellationRequestedAt: booking?.cancellationRequestedAt || null,
+        cancelledAt: booking?.cancelledAt || null,
         note: booking?.note || "",
         price: booking?.price ?? getSlotPrice(court, date, startMinute),
       };
@@ -167,6 +171,7 @@ export async function approveBookingDeposit({
   });
   if (!booking) throw httpError(404, "Không tìm thấy lịch đặt hợp lệ.");
   if (applyToGroup && booking.bookingCode) {
+    const now = new Date();
     await Booking.updateMany(
       {
         court: booking.court,
@@ -175,12 +180,18 @@ export async function approveBookingDeposit({
         status: { $in: ["confirmed", "pending_payment"] },
         source: { $ne: "owner_lock" },
       },
-      { $set: { status: "confirmed", paymentStatus: "paid", paidAt: new Date(), holdExpiresAt: null } },
+      [{ $set: {
+        status: "confirmed",
+        paymentStatus: "paid",
+        paidAt: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$paidAt", now] },
+        holdExpiresAt: null,
+      } }],
     );
   } else {
+    const now = new Date();
     await Booking.updateOne(
       { _id: booking._id },
-      { $set: { status: "confirmed", paymentStatus: "paid", paidAt: new Date(), holdExpiresAt: null } },
+      [{ $set: { status: "confirmed", paymentStatus: "paid", paidAt: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$paidAt", now] }, holdExpiresAt: null } }],
     );
   }
   return { approved: true, bookingCode: booking.bookingCode || "" };
@@ -189,6 +200,7 @@ export async function approveBookingDeposit({
 export async function cancelManagedBooking({
   bookingId,
   allowedCourtIds,
+  approvedBy,
   applyToGroup = true,
 }) {
   if (!validateObjectId(bookingId))
@@ -200,41 +212,22 @@ export async function cancelManagedBooking({
     ...(allowedCourtIds ? { court: { $in: allowedCourtIds } } : {}),
   }).lean();
   if (!booking) throw httpError(404, "Không tìm thấy lịch đặt hợp lệ.");
+  if (!booking.cancellationRequestedAt)
+    throw httpError(409, "Khách chưa gửi yêu cầu hủy lịch này.");
 
-  const targets =
-    applyToGroup && booking.bookingCode
-      ? await Booking.find({
-          court: booking.court,
-          user: booking.user,
-          bookingCode: booking.bookingCode,
-          status: { $in: ["confirmed", "pending_payment"] },
-          source: { $ne: "owner_lock" },
-        }).lean()
-      : [booking];
-
-  if (targets.every((item) => item.status === "pending_payment")) {
-    await Booking.deleteMany({
-      _id: { $in: targets.map((item) => item._id) },
-      status: "pending_payment",
-    });
-    return {
-      cancelled: targets.length,
-      released: targets.length,
-      bookingCode: booking.bookingCode || "",
-    };
-  }
-
-  if (targets.some((item) => !isFutureSlot(item.date, item.startMinute))) {
-    throw httpError(400, "Không thể hủy lịch đã bắt đầu.");
-  }
-  await Booking.updateMany(
-    {
-      _id: { $in: targets.map((item) => item._id) },
-      status: { $in: ["confirmed", "pending_payment"] },
-    },
-    { $set: { status: "cancelled", holdExpiresAt: null } },
-  );
-  return { cancelled: targets.length, bookingCode: booking.bookingCode || "" };
+  const filter = {
+    ...(applyToGroup && booking.bookingCode
+      ? { court: booking.court, user: booking.user, bookingCode: booking.bookingCode }
+      : { _id: booking._id }),
+    status: { $in: ["confirmed", "pending_payment"] },
+    source: { $ne: "owner_lock" },
+    cancellationRequestedAt: { $ne: null },
+  };
+  const result = await Booking.updateMany(filter, {
+    $set: { status: "cancelled", holdExpiresAt: null, cancelledAt: new Date(), cancellationApprovedBy: approvedBy },
+  });
+  if (!result.modifiedCount) throw httpError(409, "Yêu cầu hủy đã được xử lý.");
+  return { cancelled: result.modifiedCount, bookingCode: booking.bookingCode || "" };
 }
 
 export async function buildRevenueStats({
