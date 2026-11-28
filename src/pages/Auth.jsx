@@ -6,6 +6,8 @@ import { ErrorNotice } from "../components/Common";
 import { api } from "../lib/api";
 import BrandIcon from "../components/BrandIcon";
 import { portalUrl } from "../lib/portal";
+import { markGoogleLogin } from "../lib/authSignals";
+import { store } from "../store";
 
 export default function Auth({ register = false, management = false }) {
   const { login, register: createAccount } = useAuth();
@@ -144,7 +146,7 @@ export default function Auth({ register = false, management = false }) {
           )}
         </form>
         {!management && <><div className="google-divider"><span>hoặc</span></div>
-        {googleEnabled ? <a className="google-signin" href={`/api/auth/google/start?portal=customer${safeNext ? `&next=${encodeURIComponent(safeNext)}` : ""}`}><span aria-hidden="true">G</span> Tiếp tục với Google</a> : <><button className="google-signin" type="button" disabled><span aria-hidden="true">G</span> Tiếp tục với Google</button><p className="google-note">Đăng nhập Google sẽ hoạt động sau khi quản trị viên cấu hình.</p></>}
+        {googleEnabled ? <a className="google-signin" onClick={() => markGoogleLogin(store.getState().cart.scope === "guest")} href={`/api/auth/google/start?portal=customer${safeNext ? `&next=${encodeURIComponent(safeNext)}` : ""}`}><span aria-hidden="true">G</span> Tiếp tục với Google</a> : <><button className="google-signin" type="button" disabled><span aria-hidden="true">G</span> Tiếp tục với Google</button><p className="google-note">Đăng nhập Google sẽ hoạt động sau khi quản trị viên cấu hình.</p></>}
         <p className="auth-switch">
           {register ? "Đã có tài khoản?" : "Bạn chưa có tài khoản?"}{" "}
           <Link to={otherLink}>{register ? "Đăng nhập" : "Đăng ký ngay"}</Link>

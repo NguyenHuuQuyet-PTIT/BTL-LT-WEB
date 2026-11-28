@@ -7,6 +7,7 @@ Mân Đàn.FC giúp người chơi tìm sân, xem lịch trống theo khung 30 p
 - Đăng ký và đăng nhập bằng email hoặc số điện thoại kèm mật khẩu, hoặc đăng nhập Google sau khi cấu hình. Người chơi xác thực email hoặc số điện thoại một lần trước khi đặt sân.
 - Tìm kiếm, lọc theo môn thể thao và khu vực, phân trang, xem chi tiết sân và lịch trống.
 - Chọn một hoặc nhiều khung 30 phút, lưu lựa chọn trong giỏ, xác nhận đặt, đổi giờ và gửi yêu cầu hủy lịch chưa bắt đầu. Lịch chỉ được hủy sau khi admin hoặc chủ sân xác nhận yêu cầu của khách.
+- Giỏ của người đã đăng nhập được lưu trong MongoDB theo tài khoản; mã giữ chỗ được đối chiếu với đơn của chính tài khoản đó. Khách chưa đăng nhập có giỏ tạm trong tab hiện tại và có thể chuyển lựa chọn khi đăng nhập. Giỏ dùng chung của phiên bản cũ không được tự chuyển vì không xác định được chủ sở hữu; đơn giữ chỗ còn hạn vẫn được khôi phục từ cơ sở dữ liệu.
 - Chủ sân thêm, sửa và ẩn sân của mình; xem lịch đặt và thống kê. Ẩn sân không xóa lịch sử đặt sân.
 - Admin có cổng quản trị riêng để xem tài khoản, sân, lịch đặt và thay đổi trạng thái hiển thị sân. Phiên đăng nhập của người chơi và khu quản lý được lưu riêng.
 - Admin có thể giao từng sân cho một tài khoản quản lý hoặc nhận sân về admin. Sau khi chuyển, quản lý mới xem lịch đặt, thông báo và doanh thu của sân; lịch sử được giữ lại và quản lý cũ không còn quyền với sân đó.
@@ -26,7 +27,7 @@ Mân Đàn.FC giúp người chơi tìm sân, xem lịch trống theo khung 30 p
 users 1 ─── n courts 1 ─── n bookings n ─── 1 users
 ```
 
-- `users`: tên, email, số điện thoại, mật khẩu đã băm và vai trò.
+- `users`: tên, email, số điện thoại, mật khẩu đã băm, vai trò và giỏ tạm gắn với tài khoản.
 - `courts`: chủ sân, tên, môn thể thao, địa chỉ, giá và giờ hoạt động.
 - `bookings`: người đặt, sân, ngày, thời điểm bắt đầu, giá của 30 phút, trạng thái và các mốc tạo lịch, xác nhận thanh toán, yêu cầu hủy và xác nhận hủy.
 - `bookingnotifications`: sự kiện đặt sân, báo thanh toán và yêu cầu hủy, cùng danh sách tài khoản quản lý đã đọc.
@@ -139,6 +140,7 @@ Tạo tài khoản [Twilio Verify](https://www.twilio.com/docs/verify/quickstart
 ```bash
 npm test
 npm run test:e2e
+npm run test:cart
 npm run build
 npm start
 ```
@@ -150,6 +152,7 @@ Lệnh kiểm thử tạo MongoDB tạm thời độc lập, không sử dụng 
 | Nhóm | Endpoint |
 | --- | --- |
 | Tài khoản | `POST /api/auth/register`, `POST /api/auth/login`, `GET/PATCH /api/auth/me`, `POST /api/auth/logout`, `POST /api/auth/verification/send`, `POST /api/auth/verification/check` |
+| Giỏ hàng | `GET/PUT/DELETE /api/cart` (chỉ thao tác giỏ của tài khoản khách đang đăng nhập) |
 | Sân | `GET/POST /api/courts`, `GET/PUT/DELETE /api/courts/:id`, `GET /api/courts/:id/availability?date=YYYY-MM-DD` |
 | Đặt sân | `POST /api/bookings`, `GET /api/bookings/mine`, `PUT /api/bookings/:id`, `PATCH /api/bookings/:id/cancel` |
 | Thông báo quản lý | `GET /api/management/notifications`, `GET /api/management/notifications/stream`, `PATCH /api/management/notifications/:id/read`, `PATCH /api/management/notifications/read-all` |

@@ -1,5 +1,18 @@
 import mongoose from "mongoose";
 
+const cartItemSchema = new mongoose.Schema({
+  subCourt: { type: String, required: true, trim: true, maxlength: 40 },
+  startMinute: { type: Number, required: true, min: 0, max: 1410 },
+}, { _id: false });
+
+const cartDraftSchema = new mongoose.Schema({
+  court: { type: mongoose.Schema.Types.ObjectId, ref: "Court", required: true },
+  date: { type: String, required: true },
+  items: { type: [cartItemSchema], required: true },
+  fingerprint: { type: String, required: true },
+  bookingCode: { type: String, default: "" },
+}, { _id: false });
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -23,6 +36,7 @@ const userSchema = new mongoose.Schema(
     phoneVerified: { type: Boolean, default: false },
     verification: { type: { channel: String, hash: String, expiresAt: Date, sentAt: Date, attempts: Number }, select: false },
     passwordReset: { type: { hash: String, expiresAt: Date, sentAt: Date, attempts: Number, verifiedAt: Date }, select: false },
+    cartDraft: { type: cartDraftSchema, select: false },
     role: { type: String, enum: ["customer", "owner", "admin"], default: "customer" },
     deletedAt: { type: Date, default: null },
     deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },

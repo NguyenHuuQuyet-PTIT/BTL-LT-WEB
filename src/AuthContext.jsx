@@ -1,7 +1,9 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { api } from "./lib/api";
 import { portalForPath } from "./lib/portal";
+import { AUTH_SIGNAL_KEY, consumeGoogleLogin, publishAuthChange } from "./lib/authSignals";
+import { activateCartScope, currentGuestCart, flushCart, removeGuestCart, store, suspendCartScope } from "./store";
 
 const AuthContext = createContext(null);
 
@@ -10,39 +12,107 @@ export function AuthProvider({ children }) {
     customer: { user: null, loading: true, loaded: false },
     management: { user: null, loading: true, loaded: false },
   });
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const sessionVersion = useRef(0);
+  const lastFocusCheck = useRef(0);
   const portal = portalForPath(useLocation().pathname);
   const { user, loading } = sessions[portal];
+
   useEffect(() => {
-    if (sessions[portal].loaded) return;
+    if (sessions[portal].loaded) return undefined;
     let active = true;
-    api("/auth/session", { portal })
-      .then((data) => {
-        if (active) setSessions((current) => current[portal].loaded ? current : ({ ...current, [portal]: { user: data.user, loading: false, loaded: true } }));
-      })
-      .catch(() => {
-        if (active) setSessions((current) => current[portal].loaded ? current : ({ ...current, [portal]: { user: null, loading: false, loaded: true } }));
-      });
+    const version = ++sessionVersion.current;
+    async function loadSession() {
+      let account = null;
+      try { account = (await api("/auth/session", { portal })).user; } catch { /* A failed session check acts as signed out. */ }
+      if (!active || version !== sessionVersion.current) return;
+      const googleLogin = portal === "customer" ? consumeGoogleLogin() : null;
+      if (portal === "customer") {
+        try {
+          await activateCartScope(account?.id, { transferGuest: Boolean(account && googleLogin === "guest") });
+        } catch (error) {
+          if (error.status !== 409) throw error;
+          account = (await api("/auth/session", { portal })).user;
+          await activateCartScope(account?.id);
+        }
+      }
+      if (!active || version !== sessionVersion.current) return;
+      if (googleLogin && account) publishAuthChange();
+      setSessions((current) => ({ ...current, [portal]: { user: account, loading: false, loaded: true } }));
+    }
+    loadSession().catch(() => {
+      if (active && version === sessionVersion.current) {
+        if (portal === "customer") activateCartScope(null);
+        setSessions((current) => ({ ...current, [portal]: { user: null, loading: false, loaded: true } }));
+      }
+    });
+    return () => { active = false; };
+  }, [portal, sessions[portal].loaded, refreshVersion]);
+
+  useEffect(() => {
+    if (portal !== "customer") return undefined;
+    function refreshSession() {
+      sessionVersion.current += 1;
+      suspendCartScope();
+      setSessions((current) => ({ ...current, customer: { user: null, loading: true, loaded: false } }));
+      setRefreshVersion((current) => current + 1);
+    }
+    function onStorage(event) {
+      if (event.key === AUTH_SIGNAL_KEY) {
+        removeGuestCart();
+        refreshSession();
+      }
+    }
+    function onVisible() {
+      if (document.visibilityState !== "visible" || !store.getState().cart.ready || Date.now() - lastFocusCheck.current < 500) return;
+      lastFocusCheck.current = Date.now();
+      refreshSession();
+    }
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      active = false;
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [portal, sessions[portal].loaded]);
-  const value = useMemo(
-    () => ({
+  }, [portal]);
+
+  const value = useMemo(() => {
+    async function acceptAccount(account) {
+      const version = ++sessionVersion.current;
+      if (portal === "customer") {
+        const fromGuest = store.getState().cart.scope === "guest";
+        const guest = fromGuest ? currentGuestCart() : null;
+        suspendCartScope();
+        setSessions((current) => ({ ...current, customer: { user: null, loading: true, loaded: true } }));
+        publishAuthChange();
+        try { await activateCartScope(account.id, { transferGuest: fromGuest, guest }); }
+        catch (error) {
+          if (version === sessionVersion.current) {
+            setSessions((current) => ({ ...current, customer: { user: null, loading: true, loaded: false } }));
+            setRefreshVersion((current) => current + 1);
+          }
+          throw error;
+        }
+        if (version !== sessionVersion.current) throw new Error("Tài khoản đã thay đổi. Vui lòng thử lại.");
+      }
+      setSessions((current) => ({ ...current, [portal]: { user: account, loading: false, loaded: true } }));
+      return account;
+    }
+
+    return {
       user,
       loading,
       async login(values) {
+        if (portal === "customer" && user?.id) await flushCart(user.id).catch(() => {});
         const data = await api("/auth/login", { method: "POST", portal, body: { ...values, portal } });
-        setSessions((current) => ({ ...current, [portal]: { user: data.user, loading: false, loaded: true } }));
-        return data.user;
+        return acceptAccount(data.user);
       },
       async register(values) {
-        const data = await api("/auth/register", {
-          method: "POST",
-          portal,
-          body: values,
-        });
-        setSessions((current) => ({ ...current, [portal]: { user: data.user, loading: false, loaded: true } }));
-        return data.user;
+        if (portal === "customer" && user?.id) await flushCart(user.id).catch(() => {});
+        const data = await api("/auth/register", { method: "POST", portal, body: values });
+        return acceptAccount(data.user);
       },
       async updateProfile(values) {
         const data = await api("/auth/me", { method: "PATCH", portal, body: values });
@@ -54,12 +124,21 @@ export function AuthProvider({ children }) {
         return data.user;
       },
       async logout() {
-        await api("/auth/logout", { method: "POST", portal });
-        setSessions((current) => ({ ...current, [portal]: { user: null, loading: false, loaded: true } }));
+        if (portal === "customer" && user?.id) await flushCart(user.id).catch(() => {});
+        await api("/auth/logout", { method: "POST", portal, headers: user?.id ? { "X-Auth-User": user.id } : {} });
+        const version = ++sessionVersion.current;
+        if (portal === "customer") {
+          suspendCartScope();
+          setSessions((current) => ({ ...current, customer: { user: null, loading: true, loaded: true } }));
+          publishAuthChange();
+          await activateCartScope(null);
+        }
+        if (version === sessionVersion.current)
+          setSessions((current) => ({ ...current, [portal]: { user: null, loading: false, loaded: true } }));
       },
-    }),
-    [user, loading, portal],
-  );
+    };
+  }, [user, loading, portal]);
+
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

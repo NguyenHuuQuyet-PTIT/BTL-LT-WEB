@@ -818,7 +818,7 @@ export default function CourtDetail() {
             </div>
             <button
               className="button button-primary button-wide"
-              disabled={!selected.length}
+              disabled={!selected.length || !cart.ready}
               onClick={add}
             >
               Tiếp tục đặt sân

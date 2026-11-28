@@ -166,7 +166,7 @@ adminRouter.delete("/users/:id", async (req, res) => {
         { _id: req.params.id, role: "owner", deletedAt: null },
         {
           $set: { name: "Tài khoản đã xóa", phone: "", emailVerified: false, phoneVerified: false, deletedAt: new Date(), deletedBy: req.user._id },
-          $unset: { email: 1, phoneLogin: 1, googleId: 1, passwordHash: 1, verification: 1, passwordReset: 1 },
+          $unset: { email: 1, phoneLogin: 1, googleId: 1, passwordHash: 1, verification: 1, passwordReset: 1, cartDraft: 1 },
         },
         { new: true, session },
       );

@@ -78,6 +78,11 @@ function ManagementHome() {
   return <Navigate to={user.role === "admin" ? "/admin" : "/owner/stats"} replace />;
 }
 
+function CartRoute() {
+  const { user, loading } = useAuth();
+  return <Cart key={loading ? "loading" : user?.id || "guest"} />;
+}
+
 function NotFound({ management = false }) {
   return <div className="container page-space"><div className="empty-state"><h1>Không tìm thấy trang</h1>
     <p>Trang bạn tìm có thể đã được thay đổi.</p>
@@ -132,7 +137,7 @@ export default function App() {
           <Route path="login" element={<Auth />} />
           <Route path="register" element={<Auth register />} />
           <Route path="forgot-password" element={<ForgotPassword />} />
-          <Route path="cart" element={<Cart />} />
+          <Route path="cart" element={<CartRoute />} />
           <Route element={<Protected />}>
             <Route path="bookings" element={<Bookings />} />
             <Route path="account" element={<Account />} />
