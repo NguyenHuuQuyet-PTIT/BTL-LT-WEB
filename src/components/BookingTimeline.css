@@ -1,0 +1,12 @@
+.booking-timeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 8px;
+  color: #536f73;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.booking-timeline > span { overflow-wrap: anywhere; }
+.booking-timeline > span > span { color: #78908e; }
+.booking-timeline time { font-weight: 600; }

@@ -10,6 +10,7 @@ import { ownerRouter } from "./routes/owner.js";
 import { adminRouter } from "./routes/admin.js";
 import { googleRouter } from "./routes/google.js";
 import { paymentsRouter } from "./routes/payments.js";
+import { notificationsRouter } from "./routes/notifications.js";
 
 export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendVerificationSms, checkVerificationSms, googleAuthClient } = {}) {
   const app = express();
@@ -69,6 +70,7 @@ export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendV
   app.use("/api/courts", courtsRouter);
   app.use("/api/bookings", bookingsRouter);
   app.use("/api/payments", paymentsRouter);
+  app.use("/api/management/notifications", notificationsRouter);
   app.use("/api/owner", ownerRouter);
   app.use("/api/admin", adminRouter);
   app.use("/api", (_req, res) =>

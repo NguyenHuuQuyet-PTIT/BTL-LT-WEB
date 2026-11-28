@@ -38,6 +38,7 @@ import {
 } from "../lib/format";
 import { setCart } from "../store";
 import { ConfirmDialog, CourtVisual, ErrorNotice } from "../components/Common";
+import "../court-detail-redesign.css";
 
 const TABS = [
   { id: "schedule", label: "Đặt lịch", Icon: CalendarDays },
@@ -86,6 +87,8 @@ export default function CourtDetail() {
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewError, setReviewError] = useState("");
   const lightboxRef = useRef(null);
+  const dateStripRef = useRef(null);
+  const matrixRef = useRef(null);
   const cart = useSelector((state) => state.cart);
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -340,7 +343,7 @@ export default function CourtDetail() {
   const tomorrowDate = daysStrip[1]?.date;
 
   return (
-    <div className="container page-space page-enter">
+    <div className="container page-space page-enter court-detail-page">
       <Link to="/" state={{ restoreHome: true }} className="back-link">
         <ArrowLeft size={16} /> Tất cả sân
       </Link>
@@ -447,7 +450,11 @@ export default function CourtDetail() {
                 </label>
               </div>
 
-              <div className="date-strip" role="group" aria-label="Chọn nhanh ngày">
+              <div className="date-strip-wrap">
+                <button type="button" className="schedule-scroll-button" aria-label="Xem các ngày trước" onClick={() => dateStripRef.current?.scrollBy({ left: -280, behavior: "smooth" })}>
+                  <ChevronLeft size={17} />
+                </button>
+              <div className="date-strip" ref={dateStripRef} role="group" aria-label="Chọn nhanh ngày">
                 {daysStrip.map((day) => (
                   <button
                     key={day.date}
@@ -459,6 +466,10 @@ export default function CourtDetail() {
                     <strong>{day.dayNum}</strong>
                   </button>
                 ))}
+              </div>
+                <button type="button" className="schedule-scroll-button" aria-label="Xem các ngày tiếp theo" onClick={() => dateStripRef.current?.scrollBy({ left: 280, behavior: "smooth" })}>
+                  <ChevronRight size={17} />
+                </button>
               </div>
 
               {slotError ? (
@@ -497,7 +508,14 @@ export default function CourtDetail() {
                       <Clock3 size={13} /> Hiện tại: {currentTimeLabel(now)}
                     </span>
                   </div>
-                  <div className="matrix-scroll">
+                  <div className="matrix-scroll-hint">
+                    <span>Kéo ngang để xem thêm khung giờ</span>
+                    <div>
+                      <button type="button" className="schedule-scroll-button" aria-label="Xem giờ trước" onClick={() => matrixRef.current?.scrollBy({ left: -280, behavior: "smooth" })}><ChevronLeft size={16} /></button>
+                      <button type="button" className="schedule-scroll-button" aria-label="Xem giờ tiếp theo" onClick={() => matrixRef.current?.scrollBy({ left: 280, behavior: "smooth" })}><ChevronRight size={16} /></button>
+                    </div>
+                  </div>
+                  <div className="matrix-scroll" ref={matrixRef} role="region" aria-label="Bảng giờ đặt sân, cuộn ngang để xem thêm" tabIndex={0}>
                     <table className="matrix-table">
                       <thead>
                         <tr>

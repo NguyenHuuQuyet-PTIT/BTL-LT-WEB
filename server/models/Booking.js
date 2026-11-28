@@ -59,6 +59,19 @@ const bookingSchema = new mongoose.Schema(
     paidAt: {
       type: Date,
     },
+    cancellationRequestedAt: {
+      type: Date,
+      default: null,
+    },
+    cancelledAt: {
+      type: Date,
+      default: null,
+    },
+    cancellationApprovedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
     paymentRef: {
       type: String,
       trim: true,

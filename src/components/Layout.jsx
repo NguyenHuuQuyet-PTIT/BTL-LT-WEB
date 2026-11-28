@@ -16,7 +16,6 @@ import {
   LogOut,
   Mail,
   Menu,
-  MessageCircle,
   Phone,
   Search,
   ShoppingBag,
@@ -244,6 +243,7 @@ export function Layout() {
                 <BrandIcon /><span className="rainbow-brand">Mân Đàn.FC</span>
               </Link>
               <p>Tìm địa điểm, chọn khung giờ và sắp xếp những cuộc hẹn thể thao theo cách của bạn.</p>
+              <span className="footer-credit">© Quyết DEV PTIT</span>
             </div>
             <nav className="footer-links" aria-label="Khám phá">
               <h3>Khám phá</h3>
@@ -259,17 +259,13 @@ export function Layout() {
             </nav>
             <div className="footer-links footer-contact">
               <h3>Liên hệ</h3>
-              <a href="tel:0989287807"><Phone size={15} aria-hidden="true" /> 0989 287 807</a>
-              <a href="mailto:quyetnguyen15112007@gmail.com"><Mail size={15} aria-hidden="true" /> quyetnguyen15112007@gmail.com</a>
               <div className="footer-social">
-                <a href="https://www.facebook.com/nguyen.huu.quyet.2007" target="_blank" rel="noopener noreferrer"><Facebook size={15} aria-hidden="true" /> Facebook</a>
-                <a href="https://zalo.me/0989287807" target="_blank" rel="noopener noreferrer"><MessageCircle size={15} aria-hidden="true" /> Zalo</a>
+                <a href="tel:0989287807" aria-label="Gọi 0989 287 807" title="Gọi 0989 287 807"><Phone size={20} aria-hidden="true" /></a>
+                <a href="mailto:quyetnguyen15112007@gmail.com" aria-label="Gửi email" title="Gửi email"><Mail size={20} aria-hidden="true" /></a>
+                <a href="https://www.facebook.com/nguyen.huu.quyet.2007" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><Facebook size={20} aria-hidden="true" /></a>
+                <a href="https://zalo.me/0989287807" target="_blank" rel="noopener noreferrer" aria-label="Zalo" title="Zalo"><img src="/images/zalo-icon.svg" alt="" /></a>
               </div>
             </div>
-          </div>
-          <div className="footer-bottom">
-            <span>© {new Date().getFullYear()} Mân Đàn.FC</span>
-            <span>Mỗi cuộc chơi bắt đầu từ một sân phù hợp.</span>
           </div>
         </div>
       </footer>

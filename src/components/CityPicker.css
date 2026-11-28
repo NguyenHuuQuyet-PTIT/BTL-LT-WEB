@@ -1,0 +1,21 @@
+.city-picker { position: relative; padding: 0; }
+.city-picker-trigger { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 7px 19px; border: 0; border-radius: 10px; background: transparent; color: #188b88; text-align: left; }
+.city-picker-trigger:hover, .city-picker-trigger[aria-expanded="true"] { background: #eef8f4; }
+.city-picker-trigger > svg { flex: none; }
+.city-picker .city-picker-field { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.city-picker-field strong { overflow: hidden; color: #153c52; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.city-picker-chevron { color: #59827e; }
+.city-picker-popover { position: absolute; z-index: 15; top: calc(100% + 14px); left: 0; width: max(260px, 100%); padding: 14px; border: 1px solid #d9eae5; border-radius: 16px; background: white; box-shadow: 0 18px 45px #173e3a2e; color: #244b4d; }
+.city-picker-popover p { margin: 2px 8px 9px; color: #71908a; font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+.city-picker-popover [role="listbox"] { max-height: 240px; overflow-y: auto; }
+.city-picker-popover [role="option"] { display: flex; width: 100%; align-items: center; gap: 9px; padding: 10px 9px; border: 0; border-radius: 9px; background: transparent; color: #244b4d; text-align: left; font-size: 13px; font-weight: 600; }
+.city-picker-popover [role="option"] svg { color: #1b9a8c; flex: none; }
+.city-picker-popover [role="option"]:hover, .city-picker-popover [role="option"].is-highlighted { background: #eaf8f2; }
+.city-picker-empty { padding: 10px 8px; color: #718b89; font-size: 12px; line-height: 1.5; }
+.city-picker-empty button { border: 0; background: none; color: #087b77; font: inherit; font-weight: 700; }
+@media (max-width: 700px) {
+  .home-page .search-bar { position: relative; }
+  .city-picker { position: static; }
+  .city-picker-trigger { min-height: 54px; padding: 7px 11px; }
+  .city-picker-popover { top: calc(100% + 8px); left: auto; right: 0; width: min(300px, calc(100vw - 48px)); }
+}

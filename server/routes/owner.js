@@ -12,7 +12,7 @@ import {
   getScheduleData,
 } from "../lib/management-ops.js";
 import { vietnamNowParts } from "../lib/slots.js";
-import { listBookingGroups } from "../lib/booking-groups.js";
+import { listBookingGroups, restrictToBookingGroup } from "../lib/booking-groups.js";
 
 export const ownerRouter = Router();
 ownerRouter.use(requireAuth, requireOwner);
@@ -49,10 +49,11 @@ ownerRouter.get("/bookings", async (req, res) => {
     await releaseExpiredPendingBookings({ court: { $in: courtIds } });
   }
   const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1));
-  res.json(await listBookingGroups({
+  const filter = await restrictToBookingGroup({
     court: { $in: courtIds },
     source: { $ne: "owner_lock" },
-  }, page));
+  }, typeof req.query.booking === "string" ? req.query.booking : "");
+  res.json(await listBookingGroups(filter, page));
 });
 
 ownerRouter.get("/schedule", async (req, res) => {
@@ -108,6 +109,7 @@ ownerRouter.patch("/bookings/:id/cancel", async (req, res) => {
     await cancelManagedBooking({
       bookingId: req.params.id,
       allowedCourtIds: courts.map((c) => c._id),
+      approvedBy: req.user._id,
       applyToGroup: req.body?.applyToGroup !== false,
     }),
   );

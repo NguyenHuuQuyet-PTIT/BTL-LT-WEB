@@ -8,6 +8,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { getSlotPrice, isFutureSlot, validateBooking } from "../lib/slots.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 import { generateDynamicVietQrDataUrl, getPaymentConfig } from "../lib/vietqr.js";
+import { createNotificationsForBookings, publishBookingNotifications } from "../lib/booking-notifications.js";
 
 const PAYMENT_HOLD_MS = 30 * 60 * 1000;
 
@@ -31,7 +32,10 @@ bookingsRouter.use(requireAuth);
 bookingsRouter.get("/mine", async (req, res) => {
   const bookings = await Booking.find({
     user: req.user._id,
-    status: { $ne: "pending_payment" },
+    $or: [
+      { status: { $ne: "pending_payment" } },
+      { status: "pending_payment", cancellationRequestedAt: { $ne: null } },
+    ],
     source: { $ne: "owner_lock" },
   })
     .sort({ date: -1, startMinute: -1 })
@@ -171,6 +175,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
   const holdExpiresAt = requiresPayment ? new Date(Date.now() + PAYMENT_HOLD_MS) : null;
   const session = await mongoose.startSession();
   let bookings;
+  let notifications = [];
   try {
     await session.withTransaction(async () => {
       await Booking.deleteMany(
@@ -180,6 +185,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
           date,
           status: "pending_payment",
           source: "online",
+          cancellationRequestedAt: null,
         },
         { session },
       );
@@ -200,10 +206,12 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
         })),
         { session, ordered: true },
       );
+      notifications = await createNotificationsForBookings(bookings, "booking_created", session);
     });
   } finally {
     await session.endSession();
   }
+  publishBookingNotifications(notifications);
 
   if (requiresPayment) {
     const totalAmount = bookings.reduce((sum, item) => sum + Number(item.price || 0), 0);
@@ -240,6 +248,8 @@ bookingsRouter.get("/group/:code/payment", async (req, res) => {
     source: { $ne: "owner_lock" },
   }).lean();
   if (!items.length) throw httpError(404, "Không tìm thấy đơn đặt sân.");
+  if (items.some((item) => item.cancellationRequestedAt))
+    throw httpError(409, "Đơn đang chờ xác nhận hủy, không thể mở thanh toán.");
 
   const hasPending = items.some((item) => item.status === "pending_payment");
   const holdExpiresAt = items.find((item) => item.holdExpiresAt)?.holdExpiresAt || null;
@@ -278,23 +288,29 @@ bookingsRouter.patch("/group/:code/deposit-claim", claimLimit, async (req, res) 
   const code = String(req.params.code || "").trim().toUpperCase();
   if (!/^MD-[A-F0-9]{6}$/.test(code))
     throw httpError(400, "Mã đơn đặt sân không hợp lệ.");
-  const existing = await Booking.find({
-    user: req.user._id,
-    bookingCode: code,
-    status: { $in: ["confirmed", "pending_payment"] },
-    source: { $ne: "owner_lock" },
-  });
-  if (!existing.length) throw httpError(404, "Không tìm thấy đơn đặt sân.");
-  await Booking.updateMany(
-    {
-      user: req.user._id,
-      bookingCode: code,
-      status: { $in: ["confirmed", "pending_payment"] },
-      source: { $ne: "owner_lock" },
-      paymentStatus: "unpaid",
-    },
-    { $set: { paymentStatus: "pending_review" } },
-  );
+  const session = await mongoose.startSession();
+  let notifications = [];
+  try {
+    await session.withTransaction(async () => {
+      const existing = await Booking.find({
+        user: req.user._id, bookingCode: code,
+        status: { $in: ["confirmed", "pending_payment"] }, source: { $ne: "owner_lock" },
+      }).session(session).lean();
+      if (!existing.length) throw httpError(404, "Không tìm thấy đơn đặt sân.");
+      if (existing.some((item) => item.cancellationRequestedAt))
+        throw httpError(409, "Đơn đang chờ xác nhận hủy.");
+      const targets = existing.filter((item) => item.paymentStatus === "unpaid");
+      notifications = [];
+      if (targets.length) {
+        await Booking.updateMany({ _id: { $in: targets.map((item) => item._id) }, paymentStatus: "unpaid", cancellationRequestedAt: null },
+          { $set: { paymentStatus: "pending_review" } }, { session });
+        notifications = await createNotificationsForBookings(targets, "payment_claimed", session);
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
+  publishBookingNotifications(notifications);
   const bookings = await Booking.find({
     user: req.user._id,
     bookingCode: code,
@@ -309,38 +325,32 @@ bookingsRouter.patch("/group/:code/cancel", async (req, res) => {
   const code = String(req.params.code || "").trim().toUpperCase();
   if (!/^MD-[A-F0-9]{6}$/.test(code))
     throw httpError(400, "Mã đơn đặt sân không hợp lệ.");
-  const existing = await Booking.find({
-    user: req.user._id,
-    bookingCode: code,
-    status: { $in: ["confirmed", "pending_payment"] },
-    source: { $ne: "owner_lock" },
-  }).lean();
-  if (!existing.length) throw httpError(404, "Không tìm thấy đơn đặt sân.");
-  if (existing.every((b) => b.status === "pending_payment")) {
-    await Booking.deleteMany({
-      user: req.user._id,
-      bookingCode: code,
-      status: "pending_payment",
-      source: { $ne: "owner_lock" },
+  await releaseExpiredPendingBookings({ user: req.user._id, bookingCode: code });
+  const session = await mongoose.startSession();
+  let notifications = [];
+  let requested = 0;
+  try {
+    await session.withTransaction(async () => {
+      const existing = await Booking.find({
+        user: req.user._id, bookingCode: code, status: { $in: ["confirmed", "pending_payment"] }, source: { $ne: "owner_lock" },
+      }).session(session).lean();
+      if (!existing.length) throw httpError(404, "Không tìm thấy đơn đặt sân.");
+      if (existing.some((b) => !isFutureSlot(b.date, b.startMinute)))
+        throw httpError(400, "Không thể yêu cầu hủy đơn có khung giờ đã bắt đầu.");
+      const now = new Date();
+      const targets = existing.filter((item) => !item.cancellationRequestedAt &&
+        (item.status === "confirmed" || (item.holdExpiresAt && item.holdExpiresAt > now)));
+      if (!targets.length) throw httpError(409, "Yêu cầu hủy đã được gửi hoặc giữ chỗ đã hết hạn.");
+      const result = await Booking.updateMany({ _id: { $in: targets.map((item) => item._id) }, cancellationRequestedAt: null },
+        { $set: { cancellationRequestedAt: now, holdExpiresAt: null } }, { session });
+      requested = result.modifiedCount;
+      notifications = await createNotificationsForBookings(targets, "cancellation_requested", session);
     });
-    return res.json({
-      bookingCode: code,
-      released: existing.length,
-      cancelled: existing.length,
-    });
+  } finally {
+    await session.endSession();
   }
-  if (existing.some((b) => !isFutureSlot(b.date, b.startMinute)))
-    throw httpError(400, "Không thể hủy đơn có khung giờ đã bắt đầu.");
-  await Booking.updateMany(
-    {
-      user: req.user._id,
-      bookingCode: code,
-      status: "confirmed",
-      source: { $ne: "owner_lock" },
-    },
-    { $set: { status: "cancelled" } },
-  );
-  res.json({ bookingCode: code, cancelled: existing.length });
+  publishBookingNotifications(notifications);
+  res.json({ bookingCode: code, requested });
 });
 
 bookingsRouter.patch("/:id/cancel", async (req, res) => {
@@ -352,16 +362,36 @@ bookingsRouter.patch("/:id/cancel", async (req, res) => {
     source: { $ne: "owner_lock" },
   });
   if (!booking) throw httpError(404, "Không tìm thấy lịch đặt.");
-  if (booking.status !== "confirmed")
+  if (!["confirmed", "pending_payment"].includes(booking.status))
     throw httpError(409, "Lịch này đã được hủy.");
+  if (booking.cancellationRequestedAt)
+    throw httpError(409, "Yêu cầu hủy đã được gửi.");
   if (!isFutureSlot(booking.date, booking.startMinute))
-    throw httpError(400, "Không thể hủy lịch đã bắt đầu.");
-  const updated = await Booking.findOneAndUpdate(
-    { _id: booking._id, user: req.user._id, status: "confirmed" },
-    { status: "cancelled" },
-    { new: true },
-  );
-  if (!updated) throw httpError(409, "Lịch đặt đã thay đổi. Vui lòng tải lại.");
+    throw httpError(400, "Không thể yêu cầu hủy lịch đã bắt đầu.");
+  const now = new Date();
+  const session = await mongoose.startSession();
+  let updated;
+  let notifications = [];
+  try {
+    await session.withTransaction(async () => {
+      updated = await Booking.findOneAndUpdate(
+        {
+          _id: booking._id, user: req.user._id, cancellationRequestedAt: null,
+          $or: [
+            { status: "confirmed" },
+            { status: "pending_payment", holdExpiresAt: { $gt: now } },
+          ],
+        },
+        { $set: { cancellationRequestedAt: now, holdExpiresAt: null } },
+        { new: true, session },
+      );
+      if (!updated) throw httpError(409, "Lịch đặt đã thay đổi. Vui lòng tải lại.");
+      notifications = await createNotificationsForBookings([updated], "cancellation_requested", session);
+    });
+  } finally {
+    await session.endSession();
+  }
+  publishBookingNotifications(notifications);
   res.json({ booking: updated });
 });
 
@@ -375,6 +405,8 @@ bookingsRouter.put("/:id", async (req, res) => {
     source: { $ne: "owner_lock" },
   });
   if (!booking) throw httpError(404, "Không tìm thấy lịch đặt.");
+  if (booking.cancellationRequestedAt)
+    throw httpError(409, "Không thể đổi giờ khi lịch đang chờ xác nhận hủy.");
   if (!isFutureSlot(booking.date, booking.startMinute))
     throw httpError(400, "Không thể sửa lịch đã bắt đầu.");
   const court = await Court.findOne({ _id: booking.court, active: true });
@@ -405,7 +437,7 @@ bookingsRouter.put("/:id", async (req, res) => {
     throw httpError(409, "Không thể đổi sang khung giờ có giá cao hơn sau khi đã thanh toán.");
   }
   const updated = await Booking.findOneAndUpdate(
-    { _id: booking._id, user: req.user._id, status: "confirmed" },
+    { _id: booking._id, user: req.user._id, status: "confirmed", cancellationRequestedAt: null },
     {
       date,
       startMinute,
