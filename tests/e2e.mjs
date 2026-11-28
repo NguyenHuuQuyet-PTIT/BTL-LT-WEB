@@ -212,17 +212,7 @@ try {
   const originalBooking = await Booking.findOne().lean();
   assert.equal(originalBooking.date, future);
   await page.getByText("Đặt lúc:", { exact: false }).first().waitFor();
-  await page.getByRole("button", { name: "Đổi giờ" }).click();
-  await page
-    .locator("dialog select option")
-    .nth(2)
-    .waitFor({ state: "attached" });
-  await page.locator("dialog select").selectOption({ index: 2 });
-  await page
-    .locator("dialog")
-    .getByRole("button", { name: "Lưu thay đổi" })
-    .click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.equal(await page.getByRole("button", { name: /Đổi giờ/ }).count(), 0);
   await page.getByRole("button", { name: "Hủy lịch", exact: true }).click();
   await page
     .locator("dialog")
@@ -260,6 +250,7 @@ try {
   await initialCancellation.click();
   await page.waitForURL(new RegExp(`/owner/bookings\\?booking=${originalBooking._id}`));
   const originalOrder = page.locator(".managed-order").filter({ hasText: originalBooking.bookingCode });
+  assert.equal(await originalOrder.getByRole("button", { name: /Đổi giờ/ }).count(), 0);
   await originalOrder.getByRole("button", { name: "Xác nhận hủy" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xác nhận hủy" }).click();
   await originalOrder.getByText("Đã hủy", { exact: true }).first().waitFor();
@@ -549,6 +540,35 @@ try {
   const adminOrder = adminActions.locator(".managed-order").filter({ hasText: adminReportBooking.bookingCode });
   await adminOrder.waitFor();
   assert.equal(await adminOrder.getByRole("button", { name: "Xác nhận hủy" }).count(), 0);
+  await adminActions.bringToFront();
+  await adminOrder.getByRole("button", { name: /Đổi giờ/ }).click();
+  const editDialog = adminActions.getByRole("dialog");
+  await editDialog.getByRole("heading", { name: "Đổi khung giờ" }).waitFor();
+  await adminActions.setViewportSize({ width: 390, height: 844 });
+  const mobileDialog = await editDialog.boundingBox();
+  assert.ok(mobileDialog.x >= 0 && mobileDialog.x + mobileDialog.width <= 390, "Hộp đổi giờ phải nằm gọn trên điện thoại");
+  await screenshot(adminActions, "admin-change-time-mobile", { fullPage: false });
+  await editDialog.locator('select option[value="390"]').waitFor({ state: "attached" });
+  await editDialog.locator("select").selectOption("390");
+  await editDialog.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await editDialog.waitFor({ state: "hidden" });
+  await adminOrder.getByText("06:30 – 07:00", { exact: false }).waitFor();
+  const editedByAdmin = await Booking.findById(adminReportBooking._id).lean();
+  assert.equal(editedByAdmin.startMinute, 390);
+  assert.equal(editedByAdmin.price, 80000);
+  assert.equal(editedByAdmin.paymentStatus, "paid");
+  await adminActions.setViewportSize({ width: 1440, height: 1000 });
+
+  const customerAfterEdit = await browser.newContext({ locale: "vi-VN" });
+  const customerPage = await customerAfterEdit.newPage();
+  await customerPage.goto(`${base}/login?next=%2Fbookings`);
+  await customerPage.getByLabel("Email hoặc số điện thoại").fill("customer@example.test");
+  await customerPage.getByLabel("Mật khẩu", { exact: true }).fill("password123");
+  await Promise.all([customerPage.waitForURL(`${base}/bookings`), customerPage.getByRole("button", { name: "Đăng nhập", exact: true }).click()]);
+  const customerEditedOrder = customerPage.locator(".order-card").filter({ hasText: adminReportBooking.bookingCode });
+  await customerEditedOrder.getByText("06:30 – 07:00", { exact: false }).waitFor();
+  assert.equal(await customerEditedOrder.getByRole("button", { name: /Đổi giờ/ }).count(), 0);
+  await customerAfterEdit.close();
   await adminActions.bringToFront();
   await Booking.updateOne({ _id: adminReportBooking._id }, { $set: { cancellationRequestedAt: new Date() } });
   await adminOrder.getByRole("button", { name: "Xác nhận hủy" }).click({ timeout: 12000 });

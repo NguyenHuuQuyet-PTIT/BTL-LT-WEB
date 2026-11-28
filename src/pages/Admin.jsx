@@ -8,6 +8,7 @@ import { ConfirmDialog, ErrorNotice } from "../components/Common";
 import ManagementWelcome from "../components/ManagementWelcome";
 import { RevenueDashboard } from "../components/RevenueDashboard";
 import { ManagementBookingsTable } from "../components/ManagementBookingsTable";
+import { AdminBookingEditDialog } from "../components/AdminBookingEditDialog";
 import { DeleteOwnerDialog } from "../components/DeleteOwnerDialog";
 import { AssignCourtDialog } from "../components/AssignCourtDialog";
 import { useAuth } from "../AuthContext";
@@ -290,6 +291,7 @@ export function AdminBookings() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [cancelTarget, setCancelTarget] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);
   const query = new URLSearchParams({ page: String(page) });
   if (bookingId) query.set("booking", bookingId);
   const { data, error } = useLiveData(`/admin/bookings?${query}`, refresh);
@@ -324,18 +326,20 @@ export function AdminBookings() {
   }
 
   return <div className="container page-space page-enter">
-    <PageHeading title="Lịch đặt">Theo dõi lịch đặt và xác nhận yêu cầu hủy từ khách.</PageHeading>
+    <PageHeading title="Lịch đặt">Theo dõi lịch đặt, đổi giờ lịch đã xác nhận và xử lý yêu cầu hủy từ khách.</PageHeading>
     {bookingId && <p className="management-notification-filter">Đang xem lịch từ thông báo. <Link to="/admin/bookings">Xem tất cả lịch đặt</Link></p>}
     {(error || actionError) && <ErrorNotice message={error || actionError} />}
     {!data && !error && <div className="skeleton skeleton-detail" />}
     {data && <div className="panel management-table-panel"><div className="management-table-heading"><h2>Tất cả lịch đặt</h2><span>{data.total} đơn</span></div>
       {bookingId && !data.bookings.length
         ? <p className="muted">Lịch trong thông báo không còn tồn tại hoặc đã hết hạn.</p>
-        : <ManagementBookingsTable bookings={data.bookings} busy={busy} onApprove={approve} onCancel={setCancelTarget} />}
+        : <ManagementBookingsTable bookings={data.bookings} busy={busy} onApprove={approve} onCancel={setCancelTarget} onEdit={setEditTarget} />}
       <Pagination data={data} page={page} setPage={setPage} />
     </div>}
     <ConfirmDialog open={Boolean(cancelTarget)} title="Xác nhận yêu cầu hủy?" confirmLabel="Xác nhận hủy" danger busy={busy} onCancel={() => setCancelTarget(null)} onConfirm={confirmCancel}>
       Chỉ những khung giờ khách đã yêu cầu hủy trong đơn {cancelTarget?.bookingCode || "này"} được hủy và mở lại. Việc hủy không tự động hoàn tiền.
     </ConfirmDialog>
+    {editTarget && <AdminBookingEditDialog booking={editTarget} onClose={() => setEditTarget(null)}
+      onSaved={() => { setEditTarget(null); setRefresh((value) => value + 1); }} />}
   </div>;
 }

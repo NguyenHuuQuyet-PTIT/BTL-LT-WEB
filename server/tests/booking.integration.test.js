@@ -379,7 +379,7 @@ test(
       assert.equal(loginByAddedEmail.status, 200);
       assert.equal(loginByAddedEmail.body.user.phoneLogin, "+84912345678");
 
-      // Multi-subcourt matrix booking, priceRules calculation, and subCourt rescheduling
+      // Multi-subcourt matrix booking, price rules, and admin-only rescheduling
       const multiCourtRes = await otherOwner.post("/api/courts").send({
         ...input,
         name: "Tổ hợp nhiều sân & bảng giá",
@@ -448,10 +448,11 @@ test(
       assert.ok((await otherOwner.get("/api/management/notifications")).body.notifications.some((item) =>
         item.type === "cancellation_requested" && item.booking === sameTimeTwoSub.body.bookings[1]._id));
       assert.equal((await otherOwner.patch(`/api/owner/bookings/${sameTimeTwoSub.body.bookings[1]._id}/cancel`).send({ applyToGroup: true })).status, 200);
-      const moved = await first.put(`/api/bookings/${bookedA._id}`).send({ date: multiDate, startMinute: 360, subCourt: "Sân B" });
+      assert.equal((await first.put(`/api/bookings/${bookedA._id}`).send({ date: multiDate, startMinute: 360, subCourt: "Sân B" })).status, 403);
+      const moved = await admin.put(`/api/admin/bookings/${bookedA._id}`).set("X-SanNha-Portal", "management").send({ date: multiDate, startMinute: 360, subCourt: "Sân B" });
       assert.equal(moved.status, 200);
       assert.equal(moved.body.booking.subCourt, "Sân B");
-      assert.equal(moved.body.booking.price, 50000);
+      assert.equal(moved.body.booking.price, 90000);
 
       // Grouped bookingCode + deposit-claim + owner approve/cancel + lock/unlock + restore + stats charts
       assert.match(sameTimeTwoSub.body.bookingCode, /^MD-[A-F0-9]{6}$/);
@@ -483,7 +484,7 @@ test(
       const multiStats = await otherOwner.get(`/api/owner/stats?courtId=${multiCourtId}&range=all`);
       assert.equal(multiStats.status, 200);
       assert.ok(multiStats.body.dailySeries.length >= 1);
-      assert.equal(multiStats.body.courtBreakdown[0].revenue, 50000);
+      assert.equal(multiStats.body.courtBreakdown[0].revenue, 90000);
 
       // Reviews (403 if never booked, 201 if booked, updates Court rating, DELETE /mine resets)
       assert.equal((await second.post(`/api/courts/${multiCourtId}/reviews`).send({ rating: 5, comment: "Chưa đặt" })).status, 403);
@@ -542,7 +543,8 @@ test(
       const requestedCell = requestedSchedule.body.matrix.flatMap((row) => row.slots).find((slot) => String(slot.bookingId) === String(revenueFixtures[0]._id));
       assert.ok(requestedCell.cancellationRequestedAt && requestedCell.createdAt);
       assert.equal((await first.patch(`/api/bookings/${revenueFixtures[0]._id}/cancel`)).status, 409);
-      assert.equal((await first.put(`/api/bookings/${revenueFixtures[0]._id}`).send({ date: revenueDate, startMinute: 540, subCourt: "Sân A" })).status, 409);
+      assert.equal((await first.put(`/api/bookings/${revenueFixtures[0]._id}`).send({ date: revenueDate, startMinute: 540, subCourt: "Sân A" })).status, 403);
+      assert.equal((await admin.put(`/api/admin/bookings/${revenueFixtures[0]._id}`).set("X-SanNha-Portal", "management").send({ date: revenueDate, startMinute: 540, subCourt: "Sân A" })).status, 409);
       assert.equal((await owner.patch(`/api/owner/bookings/${revenueFixtures[0]._id}/cancel`)).status, 404);
       await checkRevenue(210000, 150000, 5);
       assert.equal((await otherOwner.patch(`/api/owner/bookings/${revenueFixtures[0]._id}/cancel`)).status, 200);
@@ -865,9 +867,9 @@ test(
         const availAfterExpiry = await request(app).get(`/api/courts/${multiCourtId}/availability`).query({ date: multiDate });
         assert.equal(availAfterExpiry.body.matrix[0].slots.find((s) => s.startMinute === 540).available, true);
 
-        // Cannot upgrade paid booking to higher-priced peak slot (409)
+        // A customer cannot reschedule a paid booking.
         const upgradeAttempt = await first.put(`/api/bookings/${payBooking._id}`).send({ date: multiDate, startMinute: 1020, subCourt: "Sân A" });
-        assert.equal(upgradeAttempt.status, 409);
+        assert.equal(upgradeAttempt.status, 403);
 
         // Stats include sportBreakdown and shiftBreakdown
         const statsWithSport = await otherOwner.get(`/api/owner/stats?courtId=${multiCourtId}&range=all`);

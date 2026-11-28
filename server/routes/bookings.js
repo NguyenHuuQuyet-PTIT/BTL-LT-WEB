@@ -411,57 +411,6 @@ bookingsRouter.patch("/:id/cancel", async (req, res) => {
   res.json({ booking: updated });
 });
 
-bookingsRouter.put("/:id", async (req, res) => {
-  if (!validateObjectId(req.params.id))
-    throw httpError(404, "Không tìm thấy lịch đặt.");
-  const booking = await Booking.findOne({
-    _id: req.params.id,
-    user: req.user._id,
-    status: "confirmed",
-    source: { $ne: "owner_lock" },
-  });
-  if (!booking) throw httpError(404, "Không tìm thấy lịch đặt.");
-  if (booking.cancellationRequestedAt)
-    throw httpError(409, "Không thể đổi giờ khi lịch đang chờ xác nhận hủy.");
-  if (!isFutureSlot(booking.date, booking.startMinute))
-    throw httpError(400, "Không thể sửa lịch đã bắt đầu.");
-  const court = await Court.findOne({ _id: booking.court, active: true });
-  if (!court) throw httpError(404, "Sân không còn hoạt động.");
-  const { date, startMinute, subCourt } = req.body ?? {};
-  const courtSubCourts =
-    Array.isArray(court.subCourts) && court.subCourts.length
-      ? court.subCourts
-      : ["Sân 1"];
-  const nextSubCourt =
-    subCourt !== undefined
-      ? String(subCourt).trim()
-      : booking.subCourt || courtSubCourts[0];
-  if (!courtSubCourts.includes(nextSubCourt))
-    throw httpError(400, "Sân con không hợp lệ.");
-  try {
-    validateBooking({
-      date,
-      starts: [startMinute],
-      openMinute: court.openMinute,
-      closeMinute: court.closeMinute,
-    });
-  } catch (error) {
-    throw httpError(400, error.message);
-  }
-  const nextPrice = getSlotPrice(court, date, startMinute);
-  if (booking.paymentStatus === "paid" && nextPrice > booking.price) {
-    throw httpError(409, "Không thể đổi sang khung giờ có giá cao hơn sau khi đã thanh toán.");
-  }
-  const updated = await Booking.findOneAndUpdate(
-    { _id: booking._id, user: req.user._id, status: "confirmed", cancellationRequestedAt: null },
-    {
-      date,
-      startMinute,
-      subCourt: nextSubCourt,
-      price: nextPrice,
-    },
-    { new: true, runValidators: true },
-  );
-  if (!updated) throw httpError(409, "Lịch đặt đã thay đổi. Vui lòng tải lại.");
-  res.json({ booking: updated });
+bookingsRouter.put("/:id", (_req, _res, next) => {
+  next(httpError(403, "Chỉ quản trị viên được đổi giờ sau khi đặt sân."));
 });

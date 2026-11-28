@@ -14,7 +14,7 @@ import {
   deleteOwnerLock,
   getScheduleData,
 } from "../lib/management-ops.js";
-import { vietnamNowParts } from "../lib/slots.js";
+import { isFutureSlot, validateBooking, vietnamNowParts } from "../lib/slots.js";
 import { listBookingGroups, restrictToBookingGroup } from "../lib/booking-groups.js";
 
 export const adminRouter = Router();
@@ -188,6 +188,35 @@ adminRouter.get("/bookings", async (req, res) => {
   };
   const scopedFilter = await restrictToBookingGroup(filter, typeof req.query.booking === "string" ? req.query.booking : "");
   res.json(await listBookingGroups(scopedFilter, page, limit));
+});
+
+adminRouter.put("/bookings/:id", async (req, res) => {
+  if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy lịch đặt.");
+  const booking = await Booking.findOne({ _id: req.params.id, source: { $ne: "owner_lock" } }).lean();
+  if (!booking) throw httpError(404, "Không tìm thấy lịch đặt.");
+  if (booking.status !== "confirmed") throw httpError(409, "Chỉ có thể đổi giờ lịch đã xác nhận.");
+  if (booking.cancellationRequestedAt) throw httpError(409, "Lịch đang chờ xác nhận hủy.");
+  if (!isFutureSlot(booking.date, booking.startMinute)) throw httpError(400, "Không thể sửa lịch đã bắt đầu.");
+  const court = await Court.findOne({ _id: booking.court, active: true }).lean();
+  if (!court) throw httpError(404, "Sân không còn hoạt động.");
+  const { date, startMinute, subCourt } = req.body ?? {};
+  const subCourts = court.subCourts?.length ? court.subCourts : ["Sân 1"];
+  const nextSubCourt = subCourt === undefined ? (booking.subCourt || subCourts[0]) : typeof subCourt === "string" ? subCourt.trim() : "";
+  if (!subCourts.includes(nextSubCourt)) throw httpError(400, "Sân con không hợp lệ.");
+  try {
+    validateBooking({ date, starts: [startMinute], openMinute: court.openMinute, closeMinute: court.closeMinute });
+  } catch (error) {
+    throw httpError(400, error.message);
+  }
+  await releaseExpiredPendingBookings({ court: court._id, date });
+  const updated = await Booking.findOneAndUpdate(
+    { _id: booking._id, status: "confirmed", cancellationRequestedAt: null, updatedAt: booking.updatedAt,
+      date: booking.date, startMinute: booking.startMinute, subCourt: booking.subCourt || { $in: [null, ""] } },
+    { $set: { date, startMinute, subCourt: nextSubCourt } },
+    { new: true, runValidators: true },
+  );
+  if (!updated) throw httpError(409, "Lịch đặt đã thay đổi. Vui lòng tải lại.");
+  res.json({ booking: updated });
 });
 
 adminRouter.get("/schedule", async (req, res) => {

@@ -1,4 +1,4 @@
-import { formatDate, money, time } from "../lib/format";
+import { formatDate, isFutureSlot, money, time } from "../lib/format";
 import { BookingTimeline } from "./BookingTimeline";
 import "./ManagementBookingsTable.css";
 
@@ -41,7 +41,7 @@ function BadgeList({ items, field, labels, className, fallback }) {
   })}</div>;
 }
 
-export function ManagementBookingsTable({ bookings, busy, onApprove, onCancel }) {
+export function ManagementBookingsTable({ bookings, busy, onApprove, onCancel, onEdit }) {
   const groups = groupedBookings(bookings);
   const pendingCount = bookings.filter((item) => item.cancellationRequestedAt && item.status !== "cancelled").length;
   if (!groups.length) return <p className="muted">Chưa có lịch đặt nào.</p>;
@@ -66,6 +66,12 @@ export function ManagementBookingsTable({ bookings, busy, onApprove, onCancel })
               {item.status === "cancelled" && <small> · Đã hủy</small>}
               {item.status !== "cancelled" && item.cancellationRequestedAt && <small> · Chờ xác nhận hủy</small>}
               <BookingTimeline booking={item} />
+              {onEdit && item.court?._id && item.status === "confirmed" && !item.cancellationRequestedAt && isFutureSlot(item.date, item.startMinute) && (
+                <button type="button" className="text-link managed-edit-slot" disabled={busy} onClick={() => onEdit(item)}
+                  aria-label={`Đổi giờ ${item.subCourt || "Sân 1"}, ${formatDate(item.date)}, ${time(item.startMinute)}`}>
+                  Đổi giờ
+                </button>
+              )}
             </div>)}
           </div>
         </div>
