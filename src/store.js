@@ -1,21 +1,59 @@
 import { configureStore, createSlice } from "@reduxjs/toolkit";
 
-const emptyCart = { court: null, date: "", starts: [] };
+const emptyCart = { court: null, date: "", items: [] };
 let initialState = emptyCart;
+
+function sortItems(items) {
+  return [...items].sort(
+    (a, b) =>
+      a.subCourt.localeCompare(b.subCourt, "vi") ||
+      a.startMinute - b.startMinute,
+  );
+}
+
 try {
   const saved = JSON.parse(localStorage.getItem("san-nha-cart-v1") || "null");
   if (
     saved &&
     typeof saved.date === "string" &&
-    Array.isArray(saved.starts) &&
     saved.court &&
     typeof saved.court._id === "string"
-  )
-    initialState = {
-      court: saved.court,
-      date: saved.date,
-      starts: saved.starts.filter(Number.isInteger),
-    };
+  ) {
+    if (Array.isArray(saved.items)) {
+      const cleanItems = saved.items.filter(
+        (item) =>
+          item &&
+          typeof item.subCourt === "string" &&
+          item.subCourt.trim() &&
+          Number.isInteger(item.startMinute) &&
+          Number.isFinite(Number(item.price)),
+      );
+      if (cleanItems.length) {
+        initialState = {
+          court: saved.court,
+          date: saved.date,
+          items: sortItems(cleanItems),
+        };
+      }
+    } else if (Array.isArray(saved.starts)) {
+      const defaultSub = saved.court.subCourts?.[0] || "Sân 1";
+      const fallbackPrice = Math.round((saved.court.pricePerHour || 0) / 2);
+      const cleanItems = saved.starts
+        .filter(Number.isInteger)
+        .map((startMinute) => ({
+          subCourt: defaultSub,
+          startMinute,
+          price: fallbackPrice,
+        }));
+      if (cleanItems.length) {
+        initialState = {
+          court: saved.court,
+          date: saved.date,
+          items: sortItems(cleanItems),
+        };
+      }
+    }
+  }
 } catch {
   /* A damaged or unavailable local storage starts with an empty cart. */
 }
@@ -24,10 +62,28 @@ const cart = createSlice({
   name: "cart",
   initialState,
   reducers: {
-    setCart: (_state, action) => action.payload,
+    setCart: (_state, action) => {
+      const payload = action.payload || {};
+      return {
+        court: payload.court || null,
+        date: payload.date || "",
+        items: Array.isArray(payload.items) ? sortItems(payload.items) : [],
+      };
+    },
     removeSlot: (state, action) => {
-      state.starts = state.starts.filter((start) => start !== action.payload);
-      if (!state.starts.length) return emptyCart;
+      const target = action.payload;
+      if (typeof target === "number") {
+        state.items = state.items.filter((item) => item.startMinute !== target);
+      } else if (target && typeof target === "object") {
+        state.items = state.items.filter(
+          (item) =>
+            !(
+              item.subCourt === target.subCourt &&
+              item.startMinute === target.startMinute
+            ),
+        );
+      }
+      if (!state.items.length) return emptyCart;
     },
     clearCart: () => emptyCart,
   },

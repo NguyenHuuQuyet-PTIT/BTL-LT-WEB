@@ -6,7 +6,7 @@ import request from "supertest";
 import bcrypt from "bcryptjs";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import { createApp } from "../app.js";
-import { Booking } from "../models/Booking.js";
+import { Booking, migrateBookingIndexes } from "../models/Booking.js";
 import { migrateUserIndexes, User } from "../models/User.js";
 import { Court } from "../models/Court.js";
 import { seedCourts } from "../lib/seed-data.js";
@@ -21,7 +21,7 @@ test(
     const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
     try {
       await mongoose.connect(mongo.getUri());
-      await Promise.all([User.init(), Booking.init()]);
+      await Promise.all([User.init(), migrateBookingIndexes()]);
       await User.collection.createIndex({ email: 1 }, { unique: true, name: "email_1" });
       await migrateUserIndexes();
       assert.equal((await User.collection.indexes()).some((index) => index.name === "email_1"), false);
@@ -376,6 +376,54 @@ test(
       assert.equal(loginByAddedEmail.status, 200);
       assert.equal(loginByAddedEmail.body.user.phoneLogin, "+84912345678");
 
+      // Multi-subcourt matrix booking, priceRules calculation, and subCourt rescheduling
+      const multiCourtRes = await otherOwner.post("/api/courts").send({
+        ...input,
+        name: "Tổ hợp nhiều sân & bảng giá",
+        pricePerHour: 100000,
+        openMinute: 360,
+        closeMinute: 1320,
+        subCourts: ["Sân A", "Sân B"],
+        amenities: ["Bãi đỗ xe", "Đèn LED"],
+        priceRules: [
+          { label: "Giờ vàng", dayType: "all", startMinute: 1020, endMinute: 1320, pricePerHour: 180000 },
+        ],
+      });
+      assert.equal(multiCourtRes.status, 201);
+      const multiCourtId = multiCourtRes.body.court._id;
+      assert.deepEqual(multiCourtRes.body.court.subCourts, ["Sân A", "Sân B"]);
+      assert.equal(multiCourtRes.body.court.minPricePerHour, 100000);
+      assert.equal(multiCourtRes.body.court.maxPricePerHour, 180000);
+
+      const multiDate = "2035-06-06";
+      const multiAvail = await request(app).get(`/api/courts/${multiCourtId}/availability`).query({ date: multiDate });
+      assert.equal(multiAvail.status, 200);
+      assert.equal(multiAvail.body.matrix.length, 2);
+      assert.equal(multiAvail.body.matrix[0].slots.find((s) => s.startMinute === 1020).price, 90000);
+      assert.equal(multiAvail.body.matrix[0].slots.find((s) => s.startMinute === 360).price, 50000);
+
+      const sameTimeTwoSub = await first.post("/api/bookings").send({
+        courtId: multiCourtId,
+        date: multiDate,
+        items: [
+          { subCourt: "Sân A", startMinute: 1020 },
+          { subCourt: "Sân B", startMinute: 1020 },
+        ],
+      });
+      assert.equal(sameTimeTwoSub.status, 201);
+      assert.equal(sameTimeTwoSub.body.bookings.length, 2);
+      assert.equal(sameTimeTwoSub.body.bookings[0].price, 90000);
+      assert.equal(
+        (await second.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân A", startMinute: 1020 }] })).status,
+        409,
+      );
+      const bookedA = sameTimeTwoSub.body.bookings.find((b) => b.subCourt === "Sân A");
+      assert.equal((await first.patch(`/api/bookings/${sameTimeTwoSub.body.bookings[1]._id}/cancel`)).status, 200);
+      const moved = await first.put(`/api/bookings/${bookedA._id}`).send({ date: multiDate, startMinute: 360, subCourt: "Sân B" });
+      assert.equal(moved.status, 200);
+      assert.equal(moved.body.booking.subCourt, "Sân B");
+      assert.equal(moved.body.booking.price, 50000);
+
       // Seed migration & idempotency test (removes legacy demo owners, assigns to existing admin/owner)
       await User.create({ name: "Demo HN", email: "owner-hn@mandan.fc", role: "owner" });
       const legacyId = new mongoose.Types.ObjectId();
@@ -399,6 +447,10 @@ test(
       assert.equal(migrated.source, undefined);
       assert.equal(migrated.seedKey, "venue-01");
       assert.ok(migrated.pricePerHour > 0);
+      assert.ok(Array.isArray(migrated.subCourts) && migrated.subCourts.length >= 2);
+      assert.ok(Array.isArray(migrated.priceRules) && migrated.priceRules.length >= 2);
+      assert.ok(Array.isArray(migrated.amenities) && migrated.amenities.length >= 4);
+      assert.ok(Array.isArray(migrated.gallery) && migrated.gallery.length >= 2);
       assert.equal(await Court.countDocuments({ _id: courtId }), 1);
       const secondSeed = await seedCourts();
       assert.deepEqual({ added: secondSeed.added, updated: secondSeed.updated }, { added: 0, updated: 60 });

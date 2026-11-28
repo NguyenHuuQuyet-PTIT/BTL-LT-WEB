@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLocation, useNavigationType } from "react-router-dom";
 import { ArrowDown, CalendarDays, MapPin, Search, SlidersHorizontal } from "lucide-react";
 import { api } from "../lib/api";
 import { today } from "../lib/format";
 import { CourtCard, ErrorNotice, LoadingCards } from "../components/Common";
 import HeroScene from "../components/HeroScene";
+
+let savedHomeState = null;
 
 const sports = [
   "Tất cả",
@@ -31,14 +34,50 @@ const PRICE_RANGES = [
 ];
 
 export default function Home() {
-  const [draft, setDraft] = useState(initial);
-  const [filters, setFilters] = useState(initial);
-  const [page, setPage] = useState(1);
-  const [result, setResult] = useState({ courts: [], total: 0, pages: 0 });
-  const [loading, setLoading] = useState(true);
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const [restoreSnapshot] = useState(() =>
+    !location.state?.resetTop &&
+    (navigationType === "POP" || Boolean(location.state?.restoreHome)) &&
+    savedHomeState
+      ? savedHomeState
+      : null,
+  );
+  const [draft, setDraft] = useState(() => restoreSnapshot?.draft ?? initial);
+  const [filters, setFilters] = useState(() => restoreSnapshot?.filters ?? initial);
+  const [page, setPage] = useState(() => restoreSnapshot?.page ?? 1);
+  const [result, setResult] = useState(
+    () => restoreSnapshot?.result ?? { courts: [], total: 0, pages: 0 },
+  );
+  const [loading, setLoading] = useState(() => !restoreSnapshot);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const introRef = useRef(null);
+  const scrollYRef = useRef(restoreSnapshot?.scrollY ?? 0);
+  const queryKey = JSON.stringify({ filters, page, reload });
+  const restoredKeyRef = useRef(
+    restoreSnapshot
+      ? JSON.stringify({
+          filters: restoreSnapshot.filters,
+          page: restoreSnapshot.page,
+          reload: 0,
+        })
+      : "",
+  );
+  const latestRef = useRef({ draft, filters, page, result });
+  latestRef.current = { draft, filters, page, result };
+
+  useLayoutEffect(() => {
+    if (location.state?.resetTop) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
+    if (restoreSnapshot) {
+      window.scrollTo({ top: restoreSnapshot.scrollY, behavior: "instant" });
+    } else if (location.state?.restoreHome) {
+      document.getElementById("tim-san")?.scrollIntoView({ behavior: "instant" });
+    }
+  }, []);
 
   useEffect(() => {
     const intro = introRef.current;
@@ -46,17 +85,26 @@ export default function Home() {
     let frame = 0;
     function update() {
       frame = 0;
-      if (!intro) return;
+      if (!intro?.isConnected) return;
+      scrollYRef.current = window.scrollY;
       const travel = intro.offsetHeight - intro.firstElementChild.offsetHeight;
       const progress = !motion.matches && travel > 0 ? Math.max(0, Math.min(1, -intro.getBoundingClientRect().top / travel)) : 0;
       intro.style.setProperty("--intro-progress", progress.toFixed(3));
     }
-    function onScroll() { if (!frame) frame = requestAnimationFrame(update); }
+    function onScroll() {
+      if (!intro?.isConnected) return;
+      scrollYRef.current = window.scrollY;
+      if (!frame) frame = requestAnimationFrame(update);
+    }
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
     motion.addEventListener("change", onScroll);
     update();
     return () => {
+      savedHomeState = {
+        ...latestRef.current,
+        scrollY: scrollYRef.current,
+      };
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
@@ -66,7 +114,11 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    const silent = restoredKeyRef.current === queryKey;
+    if (!silent) {
+      restoredKeyRef.current = "";
+      setLoading(true);
+    }
     setError("");
     const query = new URLSearchParams({ page: String(page), limit: "9" });
     for (const key of ["q", "sport", "city"])
@@ -86,7 +138,7 @@ export default function Home() {
         if (active) setResult(data);
       })
       .catch((err) => {
-        if (active) setError(err.message);
+        if (active && !silent) setError(err.message);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -302,7 +354,10 @@ export default function Home() {
               <div className="pagination">
                 <button
                   className="button button-secondary"
-                  onClick={() => setPage((value) => value - 1)}
+                  onClick={() => {
+                    setPage((value) => value - 1);
+                    document.getElementById("danh-sach-san")?.scrollIntoView({ behavior: "smooth" });
+                  }}
                   disabled={page <= 1}
                 >
                   Trang trước
@@ -312,7 +367,10 @@ export default function Home() {
                 </span>
                 <button
                   className="button button-secondary"
-                  onClick={() => setPage((value) => value + 1)}
+                  onClick={() => {
+                    setPage((value) => value + 1);
+                    document.getElementById("danh-sach-san")?.scrollIntoView({ behavior: "smooth" });
+                  }}
                   disabled={page >= result.pages}
                 >
                   Trang sau

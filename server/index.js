@@ -2,7 +2,7 @@ import "dotenv/config";
 import mongoose from "mongoose";
 import { createApp } from "./app.js";
 import { migrateUserIndexes } from "./models/User.js";
-import { Booking } from "./models/Booking.js";
+import { migrateBookingIndexes } from "./models/Booking.js";
 
 if (!process.env.MONGODB_URI) {
   console.error(
@@ -19,7 +19,7 @@ try {
   await mongoose.connect(process.env.MONGODB_URI, {
     serverSelectionTimeoutMS: 10000,
   });
-  await Promise.all([migrateUserIndexes(), Booking.init()]);
+  await Promise.all([migrateUserIndexes(), migrateBookingIndexes()]);
   const port = Number(process.env.PORT) || 4000;
   createApp().listen(port, () =>
     console.log(`Mân Đàn.FC đang chạy tại http://localhost:${port}`),
