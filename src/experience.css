@@ -1,0 +1,65 @@
+/* The page stays scrollable by wheel, touch and keyboard without a visible rail. */
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
+
+.home-page .home-discovery {
+  padding-top: clamp(36px, 5vw, 68px);
+  background: #f5faf8;
+}
+.home-page .catalog-section { padding-top: clamp(42px, 4vw, 62px); padding-bottom: 78px; }
+.home-page .section-heading { align-items: end; margin-bottom: 24px; }
+.home-page .section-heading h2 { font-size: clamp(27px, 2.5vw, 36px); line-height: 1.2; }
+.home-page .section-heading p { margin-top: 9px; color: #647f80; font-size: 14px; }
+.home-page .sport-filters { gap: 9px; margin-bottom: 22px; }
+.home-page .sport-filter { min-height: 42px; padding-inline: 19px; font-size: 13px; }
+.home-page .sport-filter.selected { background: #ccece2; color: #076b63; }
+.home-page .catalog-toolbar { gap: 12px 20px; padding: 15px 18px; border-radius: 15px; box-shadow: 0 8px 24px #123e3010; }
+.home-page .toolbar-select select { min-height: 38px; background: #f5faf8; }
+.home-page .court-grid { gap: 22px; align-items: stretch; }
+.home-page .court-card { overflow: hidden; border-color: #dfece7; border-radius: 18px; background: white; box-shadow: 0 12px 30px #153f3510; }
+.home-page .court-card:hover { box-shadow: 0 18px 38px #153f351f; }
+.home-page .court-image { aspect-ratio: 1.8; }
+.home-page .court-card-content { padding: 22px; }
+.home-page .court-card h3 { min-height: auto; margin-bottom: 11px; font-size: 17px; line-height: 1.4; }
+.home-page .court-address { margin-bottom: 14px; color: #526c76; line-height: 1.6; }
+.home-page .court-hours { color: #627b80; }
+.home-page .court-card-bottom { margin-top: auto; padding-top: 16px; }
+.home-page .court-link { padding: 10px 13px; }
+
+.site-footer { border: 0; background: #0c333b; color: #eaf8f3; }
+.site-footer .footer-content { padding-top: clamp(44px, 5vw, 66px); }
+.footer-invitation { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-bottom: 36px; border-bottom: 1px solid #ffffff26; }
+.footer-invitation p { margin: 0 0 10px; color: #8ed9c8; font-size: 10px; font-weight: 700; letter-spacing: .14em; }
+.footer-invitation h2 { margin: 0; color: #fff; font-size: clamp(24px, 2.5vw, 34px); line-height: 1.3; }
+.footer-find { display: inline-flex; justify-content: center; align-items: center; gap: 14px; flex: none; padding: 14px 18px; border-radius: 11px; background: #c8eddf; color: #103f3c; font-size: 13px; font-weight: 700; transition: background .2s, transform .2s; }
+.footer-find:hover { background: #e2f8ef; transform: translateY(-2px); }
+.footer-columns { display: grid; grid-template-columns: 1.65fr 1fr 1fr 1.25fr; gap: 38px; padding: 42px 0 46px; }
+.footer-brand { display: inline-flex; align-items: center; gap: 11px; font-size: 23px; line-height: 1.2; }
+.footer-brand .brand-icon { width: 39px; height: 39px; }
+.footer-about > p, .footer-contact > p { max-width: 290px; margin: 15px 0 0; color: #b7d0ca; font-size: 13px; line-height: 1.8; }
+.footer-links { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.footer-links h3 { margin: 0 0 5px; color: #fff; font-size: 14px; font-weight: 700; }
+.footer-links a { color: #bfd7d1; font-size: 13px; line-height: 1.5; transition: color .2s; }
+.footer-links a:hover { color: #fff; }
+.footer-contact > p { margin: 0; }
+.footer-contact a { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; overflow-wrap: anywhere; }
+.footer-contact a svg { flex: none; }
+.footer-social { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 5px; }
+.footer-social a { padding: 8px 10px; border: 1px solid #ffffff35; border-radius: 9px; color: #d9eee7; font-weight: 600; }
+.footer-social a:hover { border-color: #a8e4d1; background: #ffffff0d; }
+.footer-bottom { display: flex; justify-content: space-between; gap: 18px; padding: 20px 0 24px; border-top: 1px solid #ffffff26; color: #9fbcb5; font-size: 11px; }
+
+@media (max-width: 700px) {
+  .home-page .catalog-section { padding-bottom: 52px; }
+  .home-page .catalog-toolbar { padding: 13px; gap: 10px; }
+  .home-page .court-grid { gap: 16px; }
+  .home-page .court-card-content { padding: 19px; }
+  .footer-invitation { align-items: flex-start; flex-direction: column; }
+  .footer-columns { grid-template-columns: 1fr 1fr; gap: 32px 20px; padding: 34px 0; }
+  .footer-about { grid-column: 1 / -1; }
+  .footer-bottom { flex-direction: column; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .footer-find { transition: none; }
+  .footer-find:hover { transform: none; }
+}

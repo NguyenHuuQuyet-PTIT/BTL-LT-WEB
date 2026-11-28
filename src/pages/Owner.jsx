@@ -1,18 +1,34 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   BarChart3,
+  CalendarClock,
   CalendarDays,
+  Clock3,
+  Lock,
   MapPin,
   Plus,
+  RotateCcw,
   Store,
+  TrendingUp,
+  Unlock,
   Wallet,
 } from "lucide-react";
 import { api } from "../lib/api";
-import { formatDate, money, time } from "../lib/format";
+import {
+  currentTimeLabel,
+  formatDate,
+  isFutureSlot,
+  money,
+  nextDays,
+  time,
+  today,
+} from "../lib/format";
 import { ConfirmDialog, CourtVisual, ErrorNotice } from "../components/Common";
 import ManagementWelcome from "../components/ManagementWelcome";
+import { RevenueDashboard } from "../components/RevenueDashboard";
+import { ManagementBookingsTable } from "../components/ManagementBookingsTable";
 
 const sports = ["Cầu lông", "Bóng đá", "Tennis", "Pickleball", "Bóng rổ"];
 const options = Array.from({ length: 49 }, (_, index) => index * 30);
@@ -43,6 +59,8 @@ const initial = {
 
 export function OwnerCourts() {
   const [courts, setCourts] = useState([]);
+  const [archivedCourts, setArchivedCourts] = useState([]);
+  const [tab, setTab] = useState("active");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -54,7 +72,10 @@ export function OwnerCourts() {
     setError("");
     api("/owner/courts")
       .then((data) => {
-        if (active) setCourts(data.courts);
+        if (active) {
+          setCourts(data.courts || []);
+          setArchivedCourts(data.archivedCourts || []);
+        }
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -79,6 +100,20 @@ export function OwnerCourts() {
       setBusy(false);
     }
   }
+  async function restore(courtId) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/owner/courts/${courtId}/restore`, { method: "PATCH" });
+      setRefresh((value) => value + 1);
+      setTab("active");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const visibleCourts = tab === "archived" ? archivedCourts : courts;
   return (
     <div className="container page-space page-enter">
       <div className="owner-header">
@@ -88,6 +123,9 @@ export function OwnerCourts() {
           <p>Theo dõi và cập nhật các sân của bạn.</p>
         </div>
         <div className="owner-header-actions">
+          <Link className="button button-secondary" to="/owner/schedule">
+            <CalendarClock size={17} /> Lịch &amp; khóa giờ
+          </Link>
           <Link className="button button-secondary" to="/owner/stats">
             <BarChart3 size={17} /> Thống kê
           </Link>
@@ -95,6 +133,26 @@ export function OwnerCourts() {
             <Plus size={17} /> Thêm sân
           </Link>
         </div>
+      </div>
+      <div className="owner-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "active"}
+          className={`owner-tab ${tab === "active" ? "active" : ""}`}
+          onClick={() => setTab("active")}
+        >
+          Đang hoạt động ({courts.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "archived"}
+          className={`owner-tab ${tab === "archived" ? "active" : ""}`}
+          onClick={() => setTab("archived")}
+        >
+          Sân đã ẩn ({archivedCourts.length})
+        </button>
       </div>
       {error && (
         <ErrorNotice
@@ -104,9 +162,9 @@ export function OwnerCourts() {
       )}
       {loading ? (
         <div className="skeleton skeleton-detail" />
-      ) : courts.length ? (
+      ) : visibleCourts.length ? (
         <div className="owner-court-list">
-          {courts.map((court) => (
+          {visibleCourts.map((court) => (
             <article className="owner-court" key={court._id}>
               <CourtVisual court={court} className="owner-court-visual" />
               <div className="owner-court-info">
@@ -121,18 +179,31 @@ export function OwnerCourts() {
                 </strong>
               </div>
               <div className="owner-court-actions">
-                <Link
-                  className="button button-secondary"
-                  to={`/owner/courts/${court._id}/edit`}
-                >
-                  Chỉnh sửa
-                </Link>
-                <button
-                  className="text-link danger-text"
-                  onClick={() => setRemove(court)}
-                >
-                  Ẩn sân
-                </button>
+                {tab === "active" ? (
+                  <>
+                    <Link
+                      className="button button-secondary"
+                      to={`/owner/courts/${court._id}/edit`}
+                    >
+                      Chỉnh sửa
+                    </Link>
+                    <button
+                      className="text-link danger-text"
+                      onClick={() => setRemove(court)}
+                    >
+                      Ẩn sân
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    disabled={busy}
+                    onClick={() => restore(court._id)}
+                  >
+                    <RotateCcw size={15} /> Mở lại sân
+                  </button>
+                )}
               </div>
             </article>
           ))}
@@ -143,11 +214,17 @@ export function OwnerCourts() {
             <span className="empty-icon">
               <Store size={25} />
             </span>
-            <h2>Bạn chưa có sân nào</h2>
-            <p>Thêm sân đầu tiên để khách có thể tìm và đặt lịch.</p>
-            <Link className="button button-primary" to="/owner/courts/new">
-              <Plus size={17} /> Thêm sân
-            </Link>
+            <h2>{tab === "archived" ? "Không có sân nào đang ẩn" : "Bạn chưa có sân nào"}</h2>
+            <p>
+              {tab === "archived"
+                ? "Các sân bạn ẩn đi sẽ hiển thị tại đây để mở lại khi cần."
+                : "Thêm sân đầu tiên để khách có thể tìm và đặt lịch."}
+            </p>
+            {tab === "active" && (
+              <Link className="button button-primary" to="/owner/courts/new">
+                <Plus size={17} /> Thêm sân
+              </Link>
+            )}
           </div>
         )
       )}
@@ -698,18 +775,36 @@ export function CourtForm({ admin = false }) {
   );
 }
 
+const PAYMENT_BADGES = {
+  unpaid: { text: "Chưa thanh toán", cls: "unpaid" },
+  pending_review: { text: "Chờ xác nhận", cls: "pending" },
+  paid: { text: "Đã thanh toán", cls: "paid" },
+};
+
 export function OwnerStats() {
+  const [courts, setCourts] = useState([]);
+  const [filterCourtId, setFilterCourtId] = useState("");
+  const [range, setRange] = useState("all");
   const [data, setData] = useState(null);
-  const [bookings, setBookings] = useState([]);
   const [error, setError] = useState("");
+
   useEffect(() => {
     let active = true;
-    Promise.all([api("/owner/stats"), api("/owner/bookings")])
-      .then(([stats, list]) => {
-        if (active) {
-          setData(stats);
-          setBookings(list.bookings);
-        }
+    api("/owner/courts")
+      .then((res) => {
+        if (active) setCourts([...(res.courts || []), ...(res.archivedCourts || [])]);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const query = new URLSearchParams({ range });
+    if (filterCourtId) query.set("courtId", filterCourtId);
+    api(`/owner/stats?${query}`)
+      .then((stats) => {
+        if (active) setData(stats);
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -717,16 +812,25 @@ export function OwnerStats() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [filterCourtId, range]);
+
+  const bookings = data?.recent || [];
   return (
     <div className="container page-space page-enter">
       <Link className="back-link" to="/owner/courts">
         <ArrowLeft size={16} /> Quản lý sân
       </Link>
-      <div className="page-heading">
-        <p className="section-kicker">TỔNG QUAN</p>
-        <h1>Thống kê sân</h1>
-        <p>Thông tin được tổng hợp từ các lịch đặt đã xác nhận.</p>
+      <div className="owner-header">
+        <div className="page-heading">
+          <p className="section-kicker">TỔNG QUAN</p>
+          <h1>Thống kê sân</h1>
+          <p>Thông tin được tổng hợp từ các lịch đặt đã xác nhận.</p>
+        </div>
+        <div className="owner-header-actions">
+          <Link className="button button-secondary" to="/owner/revenue">
+            <TrendingUp size={17} /> Xem biểu đồ doanh thu
+          </Link>
+        </div>
       </div>
       <ManagementWelcome />
       {error ? (
@@ -750,19 +854,19 @@ export function OwnerStats() {
               <p>Khung giờ đã đặt</p>
               <strong>{data.totalBookings}</strong>
             </div>
-            <div className="stat-card">
-              <span className="stat-icon">
+            <Link className="stat-card management-stat-link" to="/owner/revenue">
+              <span className="stat-icon kpi-indigo">
                 <Wallet size={20} />
               </span>
               <p>Doanh thu dự kiến</p>
               <strong>{money(data.estimatedRevenue)}</strong>
-            </div>
+            </Link>
           </div>
           <div className="panel stats-list">
             <div className="section-heading compact">
               <div>
                 <h2>Lịch đặt gần đây</h2>
-                <p>Doanh thu dự kiến chưa phản ánh trạng thái thanh toán.</p>
+                <p>Tổng hợp các khung giờ khách đã đặt theo bộ lọc hiện tại.</p>
               </div>
             </div>
             {bookings.length ? (
@@ -818,26 +922,510 @@ export function OwnerStats() {
   );
 }
 
-export function OwnerBookings() {
-  const [bookings, setBookings] = useState(null);
+export function OwnerRevenue() {
+  const [courts, setCourts] = useState([]);
+  const [filterCourtId, setFilterCourtId] = useState("");
+  const [range, setRange] = useState("all");
+  const [data, setData] = useState(null);
   const [error, setError] = useState("");
+
   useEffect(() => {
     let active = true;
-    api("/owner/bookings")
-      .then((data) => { if (active) setBookings(data.bookings); })
-      .catch((err) => { if (active) setError(err.message); });
+    api("/owner/courts")
+      .then((res) => {
+        if (active) setCourts([...(res.courts || []), ...(res.archivedCourts || [])]);
+      })
+      .catch(() => {});
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    setError("");
+    const query = new URLSearchParams({ range });
+    if (filterCourtId) query.set("courtId", filterCourtId);
+    api(`/owner/stats?${query}`)
+      .then((stats) => {
+        if (active) setData(stats);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      });
+    return () => { active = false; };
+  }, [filterCourtId, range]);
+
+  return (
+    <RevenueDashboard
+      courts={courts}
+      courtId={filterCourtId}
+      onCourtChange={setFilterCourtId}
+      range={range}
+      onRangeChange={setRange}
+      data={data}
+      error={error}
+    />
+  );
+}
+
+export function OwnerSchedule({ admin = false }) {
+  const base = admin ? "/admin" : "/owner";
+  const [courts, setCourts] = useState([]);
+  const [courtId, setCourtId] = useState("");
+  const [now, setNow] = useState(() => new Date());
+  const currentToday = today(now);
+  const tomorrowDate = useMemo(
+    () => nextDays(2, currentToday)[1]?.date || "",
+    [currentToday],
+  );
+  const [date, setDate] = useState(() => today());
+  const [schedule, setSchedule] = useState(null);
+  const [lockSelected, setLockSelected] = useState([]);
+  const [lockNote, setLockNote] = useState("");
+  const [activeCell, setActiveCell] = useState(null);
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (date < currentToday) setDate(currentToday);
+  }, [date, currentToday]);
+
+  useEffect(() => {
+    setLockSelected((current) =>
+      current.filter((item) => isFutureSlot(date, item.startMinute, now)),
+    );
+  }, [date, now]);
+
+  const visibleTimes = useMemo(
+    () =>
+      (schedule?.times || []).filter((startMinute) =>
+        isFutureSlot(date, startMinute, now),
+      ),
+    [schedule?.times, date, now],
+  );
+  const visibleTimeSet = useMemo(() => new Set(visibleTimes), [visibleTimes]);
+  const visibleMatrix = useMemo(
+    () =>
+      (schedule?.matrix || []).map((row) => ({
+        ...row,
+        slots: row.slots.filter((slot) => visibleTimeSet.has(slot.startMinute)),
+      })),
+    [schedule?.matrix, visibleTimeSet],
+  );
+
+  useEffect(() => {
+    let active = true;
+    api(admin ? "/admin/courts?all=1" : "/owner/courts")
+      .then((res) => {
+        if (!active) return;
+        const list = res.courts || [];
+        setCourts(list);
+        if (list.length && !courtId) setCourtId(list[0]._id);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      });
+    return () => { active = false; };
+  }, [admin]);
+
+  useEffect(() => {
+    if (!courtId) return;
+    let active = true;
+    setError("");
+    setLockSelected([]);
+    setActiveCell(null);
+    api(`${base}/schedule?courtId=${encodeURIComponent(courtId)}&date=${encodeURIComponent(date)}`)
+      .then((data) => {
+        if (active) setSchedule(data);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      });
+    return () => { active = false; };
+  }, [base, courtId, date, refresh]);
+
+  function toggleLockCell(subCourt, startMinute) {
+    setLockSelected((current) => {
+      const exists = current.some(
+        (item) => item.subCourt === subCourt && item.startMinute === startMinute,
+      );
+      if (exists) {
+        return current.filter(
+          (item) => !(item.subCourt === subCourt && item.startMinute === startMinute),
+        );
+      }
+      return [...current, { subCourt, startMinute }];
+    });
+  }
+
+  async function lockSlots() {
+    if (!lockSelected.length || !courtId) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`${base}/locks`, {
+        method: "POST",
+        body: { courtId, date, items: lockSelected, note: lockNote.trim() },
+      });
+      setLockSelected([]);
+      setLockNote("");
+      setRefresh((v) => v + 1);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unlockSlot(lockId) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`${base}/locks/${lockId}`, { method: "DELETE" });
+      setActiveCell(null);
+      setRefresh((v) => v + 1);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function approveCell(bookingId) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`${base}/bookings/${bookingId}/approve`, {
+        method: "PATCH",
+        body: { applyToGroup: true },
+      });
+      setActiveCell(null);
+      setRefresh((v) => v + 1);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelBookingCell() {
+    if (!cancelTarget) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`${base}/bookings/${cancelTarget.bookingId}/cancel`, {
+        method: "PATCH",
+        body: { applyToGroup: true },
+      });
+      setCancelTarget(null);
+      setActiveCell(null);
+      setRefresh((v) => v + 1);
+    } catch (err) {
+      setCancelTarget(null);
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="container page-space page-enter">
+      <div className="owner-header">
+        <div className="page-heading">
+          <p className="section-kicker">{admin ? "QUẢN TRỊ HỆ THỐNG" : "KHÔNG GIAN CHỦ SÂN"}</p>
+          <h1>Lịch &amp; khóa giờ</h1>
+          <p>Theo dõi lịch đặt theo ngày, khóa giờ bảo trì hoặc đặt tại quầy.</p>
+        </div>
+        <div className="schedule-toolbar">
+          <select
+            aria-label="Chọn sân"
+            value={courtId}
+            onChange={(event) => setCourtId(event.target.value)}
+          >
+            {courts.map((court) => (
+              <option key={court._id} value={court._id}>
+                {court.name}
+              </option>
+            ))}
+          </select>
+          <input
+            type="date"
+            aria-label="Ngày xem lịch"
+            min={currentToday}
+            value={date}
+            onChange={(event) => {
+              const nextDate = event.target.value || currentToday;
+              setDate(nextDate < currentToday ? currentToday : nextDate);
+            }}
+          />
+        </div>
+      </div>
+
+      {error && <ErrorNotice message={error} />}
+
+      {!schedule ? (
+        <div className="skeleton skeleton-detail" />
+      ) : (
+        <div className="panel tab-panel">
+          <div className="slot-legend">
+            <span><i /> Trống (bấm để chọn khóa)</span>
+            <span><i className="selected" /> Đang chọn khóa</span>
+            <span><i className="locked" /> Đã khóa (bấm để mở)</span>
+            <span><i className="booked" /> Khách đã đặt (bấm để xử lý)</span>
+            <span className="slot-live-clock">
+              <Clock3 size={13} /> Hiện tại: {currentTimeLabel(now)}
+            </span>
+          </div>
+
+          {visibleTimes.length === 0 ? (
+            <div className="matrix-empty">
+              <p>Hôm nay đã hết khung giờ còn lại để khóa hoặc xử lý.</p>
+              {tomorrowDate && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setDate(tomorrowDate)}
+                >
+                  Xem lịch ngày mai
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="matrix-scroll">
+              <table className="matrix-table">
+                <thead>
+                  <tr>
+                    <th className="matrix-sticky">Sân / giờ</th>
+                    {visibleTimes.map((startMinute) => (
+                      <th key={startMinute}>{time(startMinute)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleMatrix.map((row) => (
+                    <tr key={row.subCourt}>
+                      <th className="matrix-sticky" scope="row">{row.subCourt}</th>
+                      {row.slots.map((slot) => {
+                        const isPickingLock = lockSelected.some(
+                          (item) => item.subCourt === row.subCourt && item.startMinute === slot.startMinute,
+                        );
+                        const cls =
+                          slot.status === "locked"
+                            ? "locked"
+                            : slot.status === "booked"
+                              ? "booked"
+                              : isPickingLock
+                                ? "selected"
+                                : "";
+                        return (
+                          <td key={`${row.subCourt}-${slot.startMinute}`}>
+                            <button
+                              type="button"
+                              className={`slot matrix-cell owner-cell ${cls}`}
+                              onClick={() => {
+                                if (slot.status === "free") {
+                                  setActiveCell(null);
+                                  toggleLockCell(row.subCourt, slot.startMinute);
+                                } else {
+                                  setActiveCell({ ...slot, subCourt: row.subCourt });
+                                }
+                              }}
+                            >
+                              {slot.status === "locked"
+                                ? "Khóa"
+                                : slot.status === "booked"
+                                  ? slot.bookingCode || "Đặt"
+                                  : "Trống"}
+                            </button>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {lockSelected.length > 0 && (
+            <div className="owner-lock-bar">
+              <Lock size={17} />
+              <span>Đã chọn <strong>{lockSelected.length}</strong> khung giờ để khóa</span>
+              <input
+                maxLength={200}
+                value={lockNote}
+                onChange={(event) => setLockNote(event.target.value)}
+                placeholder="Lý do khóa (vd: bảo trì, khách vãng lai)"
+              />
+              <button
+                type="button"
+                className="button button-primary"
+                disabled={busy}
+                onClick={lockSlots}
+              >
+                {busy ? "Đang khóa..." : "Khóa khung giờ"}
+              </button>
+            </div>
+          )}
+
+          {activeCell && (
+            <div className="owner-cell-inspector">
+              <div>
+                <strong>
+                  {activeCell.subCourt} · {time(activeCell.startMinute)}–{time(activeCell.startMinute + 30)}
+                </strong>
+                {activeCell.status === "locked" ? (
+                  <p>Trạng thái: Đã khóa ({activeCell.note || "Khóa tại quầy"})</p>
+                ) : (
+                  <p>
+                    Khách: <strong>{activeCell.customerName || "—"}</strong>
+                    {activeCell.customerPhone ? ` · ${activeCell.customerPhone}` : ""}
+                    {activeCell.bookingCode ? ` · Mã ${activeCell.bookingCode}` : ""}
+                    {activeCell.bookingStatus === "pending_payment" ? " · Giữ chỗ 30p" : ""}
+                    {" · "}
+                    <span className={`pay-badge ${(PAYMENT_BADGES[activeCell.paymentStatus] || PAYMENT_BADGES.unpaid).cls}`}>
+                      {(PAYMENT_BADGES[activeCell.paymentStatus] || PAYMENT_BADGES.unpaid).text}
+                    </span>
+                  </p>
+                )}
+              </div>
+              <div className="owner-cell-actions">
+                {activeCell.status === "locked" ? (
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    disabled={busy}
+                    onClick={() => unlockSlot(activeCell.bookingId)}
+                  >
+                    <Unlock size={15} /> Mở khóa giờ
+                  </button>
+                ) : (
+                  <>
+                    {activeCell.paymentStatus !== "paid" && (
+                      <button
+                        type="button"
+                        className="button button-primary"
+                        disabled={busy}
+                        onClick={() => approveCell(activeCell.bookingId)}
+                      >
+                        Xác nhận đã TT
+                      </button>
+                    )}
+                    {isFutureSlot(date, activeCell.startMinute) && (
+                      <button
+                        type="button"
+                        className="button button-secondary danger-text"
+                        disabled={busy}
+                        onClick={() => setCancelTarget(activeCell)}
+                      >
+                        {activeCell.bookingStatus === "pending_payment" ? "Hủy giữ chỗ" : "Hủy đơn"}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        title="Hủy đơn đặt sân này?"
+        confirmLabel="Hủy đơn"
+        danger
+        busy={busy}
+        onCancel={() => setCancelTarget(null)}
+        onConfirm={cancelBookingCell}
+      >
+        Toàn bộ các khung giờ thuộc đơn {cancelTarget?.bookingCode || "này"} sẽ được hủy và mở lại cho khách khác.
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+export function OwnerBookings() {
+  const [bookings, setBookings] = useState(null);
+  const [page, setPage] = useState(1);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    api(`/owner/bookings?page=${page}`)
+      .then((data) => { if (active) setBookings(data); })
+      .catch((err) => { if (active) setError(err.message); });
+    return () => { active = false; };
+  }, [refresh, page]);
+
+  async function approve(bookingId) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/owner/bookings/${bookingId}/approve`, {
+        method: "PATCH",
+        body: { applyToGroup: true },
+      });
+      setRefresh((v) => v + 1);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmCancel() {
+    if (!cancelTarget) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/owner/bookings/${cancelTarget._id}/cancel`, {
+        method: "PATCH",
+        body: { applyToGroup: true },
+      });
+      setCancelTarget(null);
+      setRefresh((v) => v + 1);
+    } catch (err) {
+      setCancelTarget(null);
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="container page-space page-enter">
       <div className="page-heading"><p className="section-kicker">KHÔNG GIAN CHỦ SÂN</p><h1>Lịch đặt sân</h1><p>Các lịch đặt gần đây tại sân của bạn.</p></div>
       {error ? <ErrorNotice message={error} /> : !bookings ? <div className="skeleton skeleton-detail" /> : (
         <div className="panel management-table-panel">
-          {bookings.length ? <div className="table-scroll"><table><thead><tr><th>Sân</th><th>Người đặt</th><th>Ngày</th><th>Giờ</th><th>Giá</th><th>Trạng thái</th></tr></thead><tbody>
-            {bookings.map((booking) => <tr key={booking._id}><td>{booking.court?.name || "—"}{booking.subCourt && <small className="subcourt-inline"> ({booking.subCourt})</small>}</td><td>{booking.user?.name || "—"}</td><td>{formatDate(booking.date)}</td><td>{time(booking.startMinute)}</td><td>{money(booking.price)}</td><td><span className={`status ${booking.status === "confirmed" ? "confirmed" : "cancelled"}`}>{booking.status === "confirmed" ? "Đã đặt" : "Đã hủy"}</span></td></tr>)}
-          </tbody></table></div> : <p className="muted">Chưa có lịch đặt nào.</p>}
+          <div className="management-table-heading"><h2>Lịch đặt gần đây</h2><span>{bookings.total} đơn</span></div>
+          <ManagementBookingsTable bookings={bookings.bookings} busy={busy} onApprove={approve} onCancel={setCancelTarget} />
+          {bookings.pages > 1 && <div className="pagination">
+            <button className="button button-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trước</button>
+            <span>Trang {page} / {bookings.pages}</span>
+            <button className="button button-secondary" disabled={page >= bookings.pages} onClick={() => setPage(page + 1)}>Sau</button>
+          </div>}
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        title="Hủy đơn đặt sân?"
+        confirmLabel="Hủy đơn"
+        danger
+        busy={busy}
+        onCancel={() => setCancelTarget(null)}
+        onConfirm={confirmCancel}
+      >
+        Các khung giờ thuộc đơn {cancelTarget?.bookingCode || "này"} sẽ được hủy và mở lại cho khách khác.
+      </ConfirmDialog>
     </div>
   );
 }

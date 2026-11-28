@@ -1,0 +1,66 @@
+.order-card {
+  border: 1px solid #dbe9e6;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 12px 35px rgba(15, 66, 59, .06);
+  overflow: hidden;
+}
+.order-card-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 25px 28px;
+  background: linear-gradient(120deg, #f2faf7, #f7fbfb);
+  border-bottom: 1px solid #e2efeb;
+}
+.order-card-main { min-width: 0; }
+.order-card-labels { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.order-card-main h2 { margin: 13px 0 7px; color: #173b46; font-size: 20px; line-height: 1.35; }
+.order-card-main p, .order-slot-information p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: #647f81;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.order-card-main p svg, .order-slot-information p svg, .order-slot-time svg { color: #1a9690; flex: none; }
+.order-card-total { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; flex-shrink: 0; }
+.order-card-total > span { color: #688480; font-size: 12px; }
+.order-card-total > strong { color: #0d686b; font-size: 20px; }
+.order-slots-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 28px 6px;
+  color: #244e53;
+  font-size: 13px;
+  font-weight: 700;
+}
+.order-slots-heading span:last-child { color: #78918f; font-weight: 500; }
+.order-slots { padding: 0 28px 13px; }
+.order-slot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid #edf3f1;
+}
+.order-slot:last-child { border-bottom: 0; }
+.order-slot-time { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-bottom: 6px; }
+.order-slot-time strong { color: #163b49; font-size: 15px; }
+.order-slot-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 16px; }
+.order-slot-actions > strong { color: #163b49; font-size: 14px; white-space: nowrap; }
+.order-slot-buttons { display: flex; flex-wrap: wrap; gap: 16px; }
+@media (max-width: 700px) {
+  .order-card { border-radius: 16px; }
+  .order-card-header { flex-direction: column; gap: 15px; padding: 21px 20px; }
+  .order-card-main h2 { font-size: 18px; }
+  .order-card-total { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+  .order-slots-heading { padding: 17px 20px 4px; }
+  .order-slots { padding: 0 20px 12px; }
+  .order-slot { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .order-slot-actions { justify-content: space-between; width: 100%; }
+}

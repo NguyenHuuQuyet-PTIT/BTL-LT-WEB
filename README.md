@@ -110,7 +110,17 @@ Khi chưa cấu hình, nút Google được hiển thị ở trạng thái chưa
 
 Tạo tài khoản [Twilio Verify](https://www.twilio.com/docs/verify/quickstarts), tạo Verify Service, rồi điền `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` và `TWILIO_VERIFY_SERVICE_SID` trong `.env`. Khởi động lại ứng dụng. Bản dùng thử chỉ gửi được đến số đã xác minh trong Twilio và có giới hạn thời gian, số lượng; muốn phục vụ số điện thoại bất kỳ thường cần nâng cấp và có chi phí. Khi chưa cấu hình, tài khoản đăng ký bằng số điện thoại không thể nhận mã hoặc đặt sân.
 
-### 7. Kiểm thử và bản dựng
+### 7. Cấu hình VietQR động & Tự động xác nhận thanh toán (Casso / SePay)
+
+1. Mở `.env` trên máy và điền thông tin tài khoản nhận thanh toán (không lưu trực tiếp vào mã nguồn frontend):
+   - `PAYMENT_BANK_CODE`: mã ngân hàng (ví dụ `MB`, `VCB`, `TCB`, `BIDV`, `ACB` hoặc mã BIN 6 số).
+   - `PAYMENT_BANK_NAME`: tên hiển thị ngân hàng (tùy chọn, tự suy ra từ mã ngân hàng).
+   - `PAYMENT_ACCOUNT_NO`: số tài khoản ngân hàng nhận tiền.
+   - `PAYMENT_ACCOUNT_NAME`: tên chủ tài khoản hiển thị trên hộp thanh toán.
+   - `PAYMENT_WEBHOOK_SECRET`: mã bí mật xác thực webhook — dùng **Secret/Checksum Key** của Casso Webhook V2 (`X-Casso-Signature`), **Secure Token** của Casso V1 (`secure-token`), hoặc **API Key** của SePay (`Authorization: Apikey`).
+2. Trỏ URL webhook về `https://<domain>/api/payments/webhook`. Hệ thống giữ chỗ trong giỏ **30 phút** và hỗ trợ 2 hướng xác nhận song song: webhook tự đối chiếu mã đơn `MD-XXXXXX` + đủ 100% số tiền, hoặc khách bấm *"Tôi đã chuyển khoản đủ"* để **Admin / Chủ sân** xác nhận thủ công sang **Đã thanh toán** rồi chuyển sang **Lịch đặt**.
+
+### 8. Kiểm thử và bản dựng
 
 ```bash
 npm test

@@ -6,6 +6,7 @@ import { store } from "./store";
 import { AuthProvider } from "./AuthContext";
 import App from "./App";
 import "./index.css";
+import "./experience.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

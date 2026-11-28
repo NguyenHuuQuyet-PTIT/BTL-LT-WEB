@@ -72,6 +72,11 @@ export function CourtCard({ court, date }) {
         {Number.isInteger(court.openMinute) && Number.isInteger(court.closeMinute) && (
           <p className="court-hours">
             <Clock3 size={14} /> {time(court.openMinute)} – {time(court.closeMinute)} · {subCount} sân
+            {court.ratingCount > 0 && (
+              <span className="court-rating-chip">
+                {" "}· ★ {Number(court.ratingAverage || 0).toFixed(1)} ({court.ratingCount})
+              </span>
+            )}
           </p>
         )}
         <div className="court-card-bottom">
@@ -128,7 +133,10 @@ export function ConfirmDialog({
       className="dialog"
       onCancel={(event) => {
         event.preventDefault();
-        onCancel();
+        if (!busy) onCancel();
+      }}
+      onClick={(event) => {
+        if (event.target === ref.current && !busy) onCancel();
       }}
     >
       <div className="dialog-body">
@@ -136,6 +144,7 @@ export function ConfirmDialog({
         <p>{children}</p>
         <div className="dialog-actions">
           <button
+            type="button"
             className="button button-secondary"
             onClick={onCancel}
             disabled={busy}
@@ -143,6 +152,7 @@ export function ConfirmDialog({
             Quay lại
           </button>
           <button
+            type="button"
             className="button button-danger"
             onClick={onConfirm}
             disabled={busy}

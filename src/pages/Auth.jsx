@@ -136,6 +136,13 @@ export default function Auth({ register = false, management = false }) {
           <button className="button button-primary button-wide" disabled={busy}>
             {busy ? "Đang xử lý..." : register ? "Tạo tài khoản" : "Đăng nhập"}
           </button>
+          {!register && (
+            <div className="auth-forgot-row">
+              <Link className="text-link" to="/forgot-password">
+                Quên mật khẩu?
+              </Link>
+            </div>
+          )}
         </form>
         <div className="google-divider"><span>hoặc</span></div>
         {googleEnabled ? <a className="google-signin" href={`/api/auth/google/start?portal=${management ? "management" : "customer"}${safeNext ? `&next=${encodeURIComponent(safeNext)}` : ""}`}><span aria-hidden="true">G</span> Tiếp tục với Google</a> : <><button className="google-signin" type="button" disabled><span aria-hidden="true">G</span> Tiếp tục với Google</button><p className="google-note">Đăng nhập Google sẽ hoạt động sau khi quản trị viên cấu hình.</p></>}
