@@ -1,12 +1,11 @@
-import bcrypt from "bcryptjs";
 import { Court } from "../models/Court.js";
 import { User } from "../models/User.js";
 
-const DEMO_OWNERS = [
-  { key: "hn", name: "Cụm sân Mân Đàn Hà Nội", email: "owner-hn@mandan.fc", phone: "0901234001" },
-  { key: "hcm", name: "Cụm sân Mân Đàn TP.HCM", email: "owner-hcm@mandan.fc", phone: "0901234002" },
-  { key: "dn", name: "Cụm sân Mân Đàn Đà Nẵng", email: "owner-dn@mandan.fc", phone: "0901234003" },
-  { key: "kg", name: "Cụm sân Mân Đàn Kiên Giang", email: "owner-kg@mandan.fc", phone: "0901234004" },
+const LEGACY_DEMO_EMAILS = [
+  "owner-hn@mandan.fc",
+  "owner-hcm@mandan.fc",
+  "owner-dn@mandan.fc",
+  "owner-kg@mandan.fc",
 ];
 
 const IMAGES_BY_SPORT = {
@@ -93,30 +92,29 @@ const DESCRIPTIONS = {
   "Bóng rổ": "Mặt sân phẳng độ nảy chuẩn, bảng rổ kính cường lực chắc chắn, đèn chiếu sáng ban đêm đầy đủ và bãi đỗ xe thuận tiện.",
 };
 
-function ownerKeyForCity(city) {
-  if (city === "Hà Nội") return "hn";
-  if (city === "TP. Hồ Chí Minh") return "hcm";
-  if (city === "Kiên Giang") return "kg";
-  return "dn";
+async function resolveOwner({ ownerId, ownerEmail } = {}) {
+  if (ownerId) {
+    const byId = await User.findById(ownerId);
+    if (byId) return byId;
+  }
+  const preferredEmail = (ownerEmail || process.env.SEED_OWNER_EMAIL || "").trim().toLowerCase();
+  if (preferredEmail) {
+    const byEmail = await User.findOne({ email: preferredEmail });
+    if (byEmail) return byEmail;
+  }
+  const existing =
+    (await User.findOne({ role: "admin" }).sort({ createdAt: 1 })) ||
+    (await User.findOne({ role: "owner" }).sort({ createdAt: 1 }));
+  if (existing) return existing;
+  throw new Error(
+    "Không tìm thấy tài khoản quản trị viên hoặc chủ sân trong MongoDB. Hãy đăng ký/đăng nhập trước hoặc đặt SEED_OWNER_EMAIL trong .env.",
+  );
 }
 
-export async function seedCourts() {
-  const passwordHash = await bcrypt.hash("ManDanOwner2026!", 10);
-  const owners = {};
-  for (const spec of DEMO_OWNERS) {
-    let user = await User.findOne({ email: spec.email });
-    if (!user) {
-      user = await User.create({
-        name: spec.name,
-        email: spec.email,
-        phone: spec.phone,
-        passwordHash,
-        emailVerified: true,
-        role: "owner",
-      });
-    }
-    owners[spec.key] = user._id;
-  }
+export async function seedCourts(options = {}) {
+  const removedDemoOwners =
+    (await User.deleteMany({ email: { $in: LEGACY_DEMO_EMAILS } })).deletedCount || 0;
+  const targetOwner = await resolveOwner(options);
 
   let added = 0;
   let updated = 0;
@@ -131,7 +129,7 @@ export async function seedCourts() {
     const seedKey = `venue-${String(index + 1).padStart(2, "0")}`;
 
     const payload = {
-      owner: owners[ownerKeyForCity(item.city)],
+      owner: targetOwner._id,
       name: item.name,
       sport: item.sport,
       city: item.city,
@@ -175,6 +173,8 @@ export async function seedCourts() {
   const cleaned = await Court.collection.deleteMany({ "source.provider": { $exists: true } });
 
   return {
+    ownerEmail: targetOwner.email || targetOwner.phoneLogin,
+    removedDemoOwners,
     removedExternal: cleaned.deletedCount || 0,
     added,
     updated,

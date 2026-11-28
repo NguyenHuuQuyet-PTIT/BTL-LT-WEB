@@ -236,9 +236,14 @@ test(
         404,
       );
 
-      // Upload image validation + owner upload flow
+      // Upload image validation, verification gate, orphan cleanup, and admin edit
       const validPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
       assert.equal((await first.post("/api/courts/upload").send({ dataUrl: validPng })).status, 403);
+      const unverifiedUpload = await owner.post("/api/courts/upload").send({ dataUrl: validPng });
+      assert.equal(unverifiedUpload.status, 403);
+      assert.equal(unverifiedUpload.body.code, "VERIFICATION_REQUIRED");
+      assert.equal((await owner.post("/api/auth/verification/send").send({ channel: "email" })).status, 200);
+      assert.equal((await owner.post("/api/auth/verification/check").send({ channel: "email", code: sentCodes.get("owner@example.test") })).status, 200);
       assert.equal((await owner.post("/api/courts/upload").send({ dataUrl: "data:image/png;base64,ZmFrZWRhdGE=" })).status, 400);
       const uploadRes = await owner.post("/api/courts/upload").send({ dataUrl: validPng });
       assert.equal(uploadRes.status, 201);
@@ -254,6 +259,16 @@ test(
         ).status,
         200,
       );
+      assert.equal(
+        (
+          await admin
+            .put(`/api/courts/${courtId}`)
+            .set("X-SanNha-Portal", "management")
+            .send({ ...input, imageUrl: "/images/courts/badminton-1.jpg" })
+        ).status,
+        200,
+      );
+      assert.equal((await request(app).get(uploadRes.body.imageUrl)).status, 404);
 
       // Court search filtering by price range, sort and availableOnly
       const expensiveCourt = (await owner.post("/api/courts").send({
@@ -350,7 +365,19 @@ test(
       assert.equal((await phoneAccount.post("/api/auth/verification/check").send({ channel: "sms", code: "123456" })).status, 200);
       assert.equal((await phoneAccount.post("/api/bookings").send({ courtId, date, starts: [480] })).status, 201);
 
-      // Seed migration & idempotency test
+      // Adding phone/email in account settings enables logging in with either credential
+      assert.equal((await first.patch("/api/auth/me").send({ name: "Khách thêm SĐT", phone: "0911223344" })).status, 200);
+      assert.equal((await second.patch("/api/auth/me").send({ name: "Trùng SĐT", phone: "0911223344" })).status, 409);
+      const loginByAddedPhone = await request(app).post("/api/auth/login").send({ identifier: "0911223344", password: "password123", portal: "customer" });
+      assert.equal(loginByAddedPhone.status, 200);
+      assert.equal(loginByAddedPhone.body.user.email, "first@example.test");
+      assert.equal((await phoneAccount.patch("/api/auth/me").send({ name: "SĐT thêm email", phone: "0912345678", email: "phone-user@example.test" })).status, 200);
+      const loginByAddedEmail = await request(app).post("/api/auth/login").send({ identifier: "phone-user@example.test", password: "password123", portal: "customer" });
+      assert.equal(loginByAddedEmail.status, 200);
+      assert.equal(loginByAddedEmail.body.user.phoneLogin, "+84912345678");
+
+      // Seed migration & idempotency test (removes legacy demo owners, assigns to existing admin/owner)
+      await User.create({ name: "Demo HN", email: "owner-hn@mandan.fc", role: "owner" });
       const legacyId = new mongoose.Types.ObjectId();
       await Court.collection.insertOne({
         _id: legacyId,
@@ -362,9 +389,12 @@ test(
         active: true,
       });
       const firstSeed = await seedCourts();
+      assert.equal(firstSeed.removedDemoOwners, 1);
+      assert.equal(firstSeed.ownerEmail, "admin@example.test");
       assert.equal(firstSeed.totalSeeded, 60);
       assert.equal(firstSeed.updated, 1);
       assert.equal(firstSeed.added, 59);
+      assert.equal(await User.countDocuments({ email: "owner-hn@mandan.fc" }), 0);
       const migrated = await Court.collection.findOne({ _id: legacyId });
       assert.equal(migrated.source, undefined);
       assert.equal(migrated.seedKey, "venue-01");

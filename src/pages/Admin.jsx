@@ -70,13 +70,16 @@ export function AdminCourts() {
     } finally { setBusy(false); }
   }
   return <div className="container page-space page-enter">
-    <PageHeading title="Danh sách sân">Xem và thay đổi trạng thái hiển thị của các sân.</PageHeading>
+    <div className="owner-header">
+      <PageHeading title="Danh sách sân">Xem, chỉnh sửa và thay đổi trạng thái hiển thị của các sân.</PageHeading>
+      <Link className="button button-primary" to="/admin/courts/new"><Plus size={17} /> Thêm sân</Link>
+    </div>
     {(error || actionError) && <ErrorNotice message={error || actionError} />}
     {!data && !error && <div className="skeleton skeleton-detail" />}
     {data && <div className="panel management-table-panel">
       <div className="management-table-heading"><h2>Tất cả sân</h2><span>{data.total} sân</span></div>
       {data.courts.length ? <div className="table-scroll"><table><thead><tr><th>Tên sân</th><th>Chủ sân</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-        {data.courts.map((court) => <tr key={court._id}><td><strong>{court.name}</strong><small className="management-cell-sub">{court.address || court.city}</small></td><td>{court.owner?.name || "Chưa có chủ sân"}</td><td><span className={`status ${court.active ? "confirmed" : "cancelled"}`}>{court.active ? "Đang hiển thị" : "Đã ẩn"}</span></td><td><button className="text-link" onClick={() => setSelected(court)}>{court.active ? "Ẩn sân" : "Hiện sân"}</button></td></tr>)}
+        {data.courts.map((court) => <tr key={court._id}><td><strong>{court.name}</strong><small className="management-cell-sub">{court.address || court.city}</small></td><td>{court.owner?.name || "Chưa có chủ sân"}</td><td><span className={`status ${court.active ? "confirmed" : "cancelled"}`}>{court.active ? "Đang hiển thị" : "Đã ẩn"}</span></td><td><span className="admin-table-actions">{court.active && <Link className="text-link" to={`/admin/courts/${court._id}/edit`}>Chỉnh sửa</Link>}<button className="text-link" onClick={() => setSelected(court)}>{court.active ? "Ẩn sân" : "Hiện sân"}</button></span></td></tr>)}
       </tbody></table></div> : <p className="muted">Chưa có sân nào.</p>}
       <Pagination data={data} page={page} setPage={setPage} />
     </div>}

@@ -1,13 +1,29 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import { Court, SPORTS } from "../models/Court.js";
 import { Booking } from "../models/Booking.js";
 import { Upload } from "../models/Upload.js";
-import { requireAuth, requireOwner } from "../middleware/auth.js";
+import { requireManager, requireOwner } from "../middleware/auth.js";
+import { requireAuth } from "../middleware/auth.js";
 import { buildSlots, isFutureSlot, validateDate, vietnamNowParts } from "../lib/slots.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 
 export const courtsRouter = Router();
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const uploadLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 15,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Bạn tải ảnh quá nhiều lần, vui lòng chờ và thử lại." },
+});
+const createCourtLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Bạn tạo sân quá nhiều lần, vui lòng chờ và thử lại." },
+});
 
 function detectImageType(buffer) {
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff)
@@ -176,7 +192,12 @@ courtsRouter.get("/", async (req, res) => {
   res.json({ courts: courts.map(publicCourt), total, page, pages: Math.ceil(total / limit) });
 });
 
-courtsRouter.post("/upload", requireAuth, requireOwner, async (req, res) => {
+courtsRouter.post("/upload", requireAuth, requireManager, uploadLimit, async (req, res) => {
+  if (!req.user.emailVerified && !req.user.phoneVerified) {
+    const error = httpError(403, "Hãy xác thực email hoặc số điện thoại trước khi tải ảnh lên.");
+    error.code = "VERIFICATION_REQUIRED";
+    throw error;
+  }
   const { dataUrl } = req.body ?? {};
   const match =
     typeof dataUrl === "string"
@@ -249,7 +270,7 @@ courtsRouter.get("/:id/availability", async (req, res) => {
   res.json({ date: req.query.date, slots });
 });
 
-courtsRouter.post("/", requireAuth, requireOwner, async (req, res) => {
+courtsRouter.post("/", requireAuth, requireManager, createCourtLimit, async (req, res) => {
   const court = await Court.create({
     ...courtInput(req.body),
     owner: req.user._id,
@@ -257,13 +278,13 @@ courtsRouter.post("/", requireAuth, requireOwner, async (req, res) => {
   res.status(201).json({ court });
 });
 
-courtsRouter.put("/:id", requireAuth, requireOwner, async (req, res) => {
+courtsRouter.put("/:id", requireAuth, requireManager, async (req, res) => {
   if (!validateObjectId(req.params.id))
     throw httpError(404, "Không tìm thấy sân.");
   const court = await Court.findOne({
     _id: req.params.id,
-    owner: req.user._id,
     active: true,
+    ...(req.user.role === "admin" ? {} : { owner: req.user._id }),
   });
   if (!court)
     throw httpError(404, "Không tìm thấy sân hoặc bạn không có quyền quản lý.");
@@ -288,8 +309,15 @@ courtsRouter.put("/:id", requireAuth, requireOwner, async (req, res) => {
     )
       throw httpError(409, "Giờ mở cửa mới không bao gồm một số lịch đã đặt.");
   }
+  const previousImage = court.imageUrl;
   Object.assign(court, updates);
   await court.save();
+  if (previousImage && previousImage !== court.imageUrl) {
+    const match = /^\/api\/courts\/uploads\/([a-f0-9]{24})$/i.exec(previousImage);
+    if (match && (await Court.countDocuments({ imageUrl: previousImage })) === 0) {
+      await Upload.deleteOne({ _id: match[1] });
+    }
+  }
   res.json({ court });
 });
 

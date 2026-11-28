@@ -47,6 +47,12 @@ export function requireOwner(req, _res, next) {
   next();
 }
 
+export function requireManager(req, _res, next) {
+  if (!["owner", "admin"].includes(req.user.role))
+    return next(httpError(403, "Chức năng này dành cho chủ sân hoặc quản trị viên."));
+  next();
+}
+
 export function requireAdmin(req, _res, next) {
   if (req.user.role !== "admin")
     return next(httpError(403, "Chức năng này dành cho quản trị viên."));
