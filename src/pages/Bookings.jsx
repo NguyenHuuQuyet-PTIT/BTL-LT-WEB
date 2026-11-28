@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CalendarDays, Clock3, MapPin, QrCode } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveData } from "../lib/useLiveRevenue";
-import { formatDate, isFutureSlot, money, time, today } from "../lib/format";
+import { formatDate, isFutureSlot, money, time } from "../lib/format";
 import { ConfirmDialog, ErrorNotice } from "../components/Common";
 import { QrDepositDialog } from "../components/QrDepositDialog";
 import { BookingTimeline } from "../components/BookingTimeline";
@@ -67,163 +67,6 @@ function groupBookingsByOrder(bookings) {
   });
 }
 
-function EditDialog({ booking, onClose, onSaved }) {
-  const dialog = useRef(null);
-  const initialSubCourt = booking.subCourt || "Sân 1";
-  const [date, setDate] = useState(booking.date);
-  const [subCourt, setSubCourt] = useState(initialSubCourt);
-  const [start, setStart] = useState(booking.startMinute);
-  const [availability, setAvailability] = useState({
-    subCourts: [],
-    matrix: [],
-    slots: [],
-  });
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-  useEffect(() => {
-    let active = true;
-    setError("");
-    setAvailability({ subCourts: [], matrix: [], slots: [] });
-    api(
-      `/courts/${booking.court._id}/availability?date=${encodeURIComponent(date)}`,
-    )
-      .then((data) => {
-        if (!active) return;
-        const subCourts = data.subCourts || ["Sân 1"];
-        setAvailability({
-          subCourts,
-          matrix: data.matrix || [],
-          slots: data.slots || [],
-        });
-        setSubCourt((current) =>
-          subCourts.includes(current) ? current : subCourts[0],
-        );
-      })
-      .catch((err) => {
-        if (active) setError(err.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [booking.court._id, date]);
-  async function save(event) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      await api(`/bookings/${booking._id}`, {
-        method: "PUT",
-        body: { date, startMinute: Number(start), subCourt },
-      });
-      onSaved();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  const activeSlots =
-    availability.matrix.find((row) => row.subCourt === subCourt)?.slots ||
-    availability.slots ||
-    [];
-  return (
-    <dialog
-      ref={dialog}
-      className="dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === dialog.current && !busy) onClose();
-      }}
-    >
-      <form className="dialog-body form-stack" onSubmit={save}>
-        <div>
-          <h2>Đổi khung giờ</h2>
-          <p>Chọn ngày, sân con và giờ mới cho {booking.court.name}.</p>
-        </div>
-        {error && <ErrorNotice message={error} />}
-        <label className="field">
-          <span>Ngày chơi</span>
-          <input
-            type="date"
-            min={today()}
-            value={date}
-            onChange={(event) => {
-              setDate(event.target.value || today());
-              setStart("");
-            }}
-            required
-          />
-        </label>
-        {availability.subCourts.length > 0 && (
-          <div className="field">
-            <span>Sân con</span>
-            <div className="subcourt-pills">
-              {availability.subCourts.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  className={`subcourt-pill ${subCourt === name ? "active" : ""}`}
-                  onClick={() => {
-                    setSubCourt(name);
-                    setStart("");
-                  }}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        <label className="field">
-          <span>Khung giờ</span>
-          <select
-            value={start}
-            onChange={(event) => setStart(event.target.value)}
-            required
-          >
-            <option value="">Chọn khung giờ</option>
-            {activeSlots
-              .filter(
-                (slot) =>
-                  slot.available ||
-                  (date === booking.date &&
-                    subCourt === initialSubCourt &&
-                    slot.startMinute === booking.startMinute),
-              )
-              .map((slot) => (
-                <option key={slot.startMinute} value={slot.startMinute}>
-                  {time(slot.startMinute)} – {time(slot.startMinute + 30)}
-                  {Number.isFinite(slot.price) ? ` (${money(slot.price)})` : ""}
-                </option>
-              ))}
-          </select>
-        </label>
-        <div className="dialog-actions">
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={onClose}
-          >
-            Quay lại
-          </button>
-          <button
-            className="button button-primary"
-            disabled={busy || start === ""}
-          >
-            {busy ? "Đang lưu..." : "Lưu thay đổi"}
-          </button>
-        </div>
-      </form>
-    </dialog>
-  );
-}
-
 export default function Bookings() {
   const [params] = useSearchParams();
   const [error, setError] = useState("");
@@ -232,7 +75,6 @@ export default function Bookings() {
   const bookings = data?.bookings || [];
   const loading = !data && !loadError;
   const [cancel, setCancel] = useState(null);
-  const [edit, setEdit] = useState(null);
   const [qrOrder, setQrOrder] = useState(null);
   const [busy, setBusy] = useState(false);
   async function cancelBooking() {
@@ -343,14 +185,6 @@ export default function Bookings() {
                         {booking.status === "confirmed" && !booking.cancellationRequestedAt &&
                           isFutureSlot(booking.date, booking.startMinute) && (
                             <div className="order-slot-buttons">
-                              {booking.court?.active && (
-                                <button
-                                  className="text-link"
-                                  onClick={() => setEdit(booking)}
-                                >
-                                  Đổi giờ
-                                </button>
-                              )}
                               <button
                                 className="text-link danger-text"
                                 onClick={() => setCancel(booking)}
@@ -398,16 +232,6 @@ export default function Bookings() {
         onClose={() => setQrOrder(null)}
         onClaimed={() => setRefresh((value) => value + 1)}
       />
-      {edit && (
-        <EditDialog
-          booking={edit}
-          onClose={() => setEdit(null)}
-          onSaved={() => {
-            setEdit(null);
-            setRefresh((value) => value + 1);
-          }}
-        />
-      )}
     </div>
   );
 }
