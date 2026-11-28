@@ -94,6 +94,8 @@ export default function App() {
             <Route element={<Protected management roles={["admin"]} />}>
               <Route path="admin" element={<AdminOverview />} />
               <Route path="admin/courts" element={<AdminCourts />} />
+              <Route path="admin/courts/new" element={<CourtForm admin />} />
+              <Route path="admin/courts/:id/edit" element={<CourtForm admin />} />
               <Route path="admin/bookings" element={<AdminBookings />} />
               <Route path="admin/users" element={<AdminUsers />} />
             </Route>

@@ -182,9 +182,10 @@ async function prepareImageDataUrl(file) {
   }
 }
 
-export function CourtForm() {
+export function CourtForm({ admin = false }) {
   const { id } = useParams();
   const navigate = useNavigate();
+  const backPath = admin ? "/admin/courts" : "/owner/courts";
   const [values, setValues] = useState(initial);
   const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
@@ -247,7 +248,7 @@ export function CourtForm() {
           closeMinute: Number(values.closeMinute),
         },
       });
-      navigate("/owner/courts");
+      navigate(backPath);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -262,8 +263,8 @@ export function CourtForm() {
     );
   return (
     <div className="container page-space narrow-page page-enter">
-      <Link className="back-link" to="/owner/courts">
-        <ArrowLeft size={16} /> Quản lý sân
+      <Link className="back-link" to={backPath}>
+        <ArrowLeft size={16} /> {admin ? "Danh sách sân" : "Quản lý sân"}
       </Link>
       <div className="page-heading">
         <h1>{id ? "Chỉnh sửa sân" : "Thêm sân mới"}</h1>
@@ -419,7 +420,7 @@ export function CourtForm() {
           </label>
         </div>
         <div className="form-actions">
-          <Link className="button button-secondary" to="/owner/courts">
+          <Link className="button button-secondary" to={backPath}>
             Hủy
           </Link>
           <button className="button button-primary" disabled={busy}>

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
 import { Booking } from "../models/Booking.js";
 import { Court } from "../models/Court.js";
@@ -7,6 +8,13 @@ import { validateBooking, isFutureSlot } from "../lib/slots.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 
 export const bookingsRouter = Router();
+const bookingLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Bạn đặt sân quá nhiều lần, vui lòng chờ và thử lại." },
+});
 bookingsRouter.use(requireAuth);
 
 bookingsRouter.get("/mine", async (req, res) => {
@@ -18,7 +26,7 @@ bookingsRouter.get("/mine", async (req, res) => {
   res.json({ bookings });
 });
 
-bookingsRouter.post("/", async (req, res) => {
+bookingsRouter.post("/", bookingLimit, async (req, res) => {
   if (!req.user.emailVerified && !req.user.phoneVerified) {
     const error = httpError(403, "Hãy xác thực email hoặc số điện thoại trước khi đặt sân.");
     error.code = "VERIFICATION_REQUIRED";

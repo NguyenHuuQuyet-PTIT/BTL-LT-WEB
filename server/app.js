@@ -19,11 +19,15 @@ export function createApp({ sendVerificationEmail, sendVerificationSms, checkVer
   app.disable("x-powered-by");
   if (process.env.VERCEL) app.set("trust proxy", 1);
   app.use((_req, res, next) => {
-    res.set({
+    const headers = {
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "strict-origin-when-cross-origin",
-    });
+    };
+    if (process.env.NODE_ENV === "production") {
+      headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+    }
+    res.set(headers);
     next();
   });
   app.use((req, res, next) => {

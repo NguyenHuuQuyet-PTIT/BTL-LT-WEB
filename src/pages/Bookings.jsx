@@ -209,12 +209,14 @@ export default function Bookings() {
                 <strong>{money(booking.price)}</strong>
                 {booking.status === "confirmed" && isFutureSlot(booking.date, booking.startMinute) && (
                   <div>
-                    <button
-                      className="text-link"
-                      onClick={() => setEdit(booking)}
-                    >
-                      Đổi giờ
-                    </button>
+                    {booking.court?.active && (
+                      <button
+                        className="text-link"
+                        onClick={() => setEdit(booking)}
+                      >
+                        Đổi giờ
+                      </button>
+                    )}
                     <button
                       className="text-link danger-text"
                       onClick={() => setCancel(booking)}

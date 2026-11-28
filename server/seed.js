@@ -11,7 +11,7 @@ try {
   await Promise.all([User.init(), Court.init()]);
   const result = await seedCourts();
   console.log(
-    `Đã seed xong: xóa ${result.removedExternal} sân nguồn ngoài cũ, thêm mới ${result.added} sân, cập nhật ${result.updated} sân (tổng ${result.totalSeeded} sân mẫu).`,
+    `Đã seed xong cho tài khoản ${result.ownerEmail}: xóa ${result.removedDemoOwners} tài khoản demo cũ, xóa ${result.removedExternal} sân nguồn ngoài, thêm mới ${result.added} sân, cập nhật ${result.updated} sân (tổng ${result.totalSeeded} sân mẫu).`,
   );
 } finally {
   await mongoose.disconnect();
