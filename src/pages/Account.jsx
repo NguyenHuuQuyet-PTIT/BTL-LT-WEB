@@ -6,7 +6,7 @@ import { api } from "../lib/api";
 import { ErrorNotice } from "../components/Common";
 import { VerificationPrompt } from "../components/VerificationPrompt";
 
-export default function Account() {
+export default function Account({ management = false }) {
   const { user, updateProfile, verify } = useAuth();
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email || "");
@@ -84,8 +84,8 @@ export default function Account() {
   }
   return (
     <div className="container page-space narrow-page page-enter">
-      <Link className="back-link" to="/">
-        <ArrowLeft size={16} /> Trang chủ
+      <Link className="back-link" to={management ? (user.role === "admin" ? "/admin" : "/owner/stats") : "/"}>
+        <ArrowLeft size={16} /> {management ? "Tổng quan quản lý" : "Trang chủ"}
       </Link>
       <div className="page-heading">
         <h1>Tài khoản của bạn</h1>

@@ -15,7 +15,7 @@ import { Review } from "../server/models/Review.js";
 process.env.JWT_SECRET = "e2e-only-secret-never-used-for-a-real-deployment";
 process.env.MONGOMS_DOWNLOAD_DIR = path.resolve(".qa/mongodb-binaries");
 const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-let server, vite, browser;
+let server, vite, managementVite, browser;
 try {
   await mongoose.connect(mongo.getUri());
   await Promise.all([User.init(), migrateBookingIndexes(), Review.init()]);
@@ -42,16 +42,25 @@ try {
   server = await new Promise((resolve) => {
     const running = createApp({ sendVerificationEmail: async (email, code) => sentCodes.set(email, code) }).listen(0, "127.0.0.1", () => resolve(running));
   });
+  const base = "http://127.0.0.1:5174";
+  const managementBase = "http://localhost:5176";
+  process.env.VITE_CUSTOMER_ORIGIN = base;
+  process.env.VITE_MANAGEMENT_ORIGIN = managementBase;
   vite = await createViteServer({
+    mode: "customer",
     server: {
       port: 5174,
       strictPort: true,
       host: "127.0.0.1",
-      proxy: { "/api": `http://127.0.0.1:${server.address().port}` },
+      proxy: { "/api": { target: `http://127.0.0.1:${server.address().port}`, changeOrigin: false } },
     },
   });
   await vite.listen();
-  const base = "http://127.0.0.1:5174";
+  managementVite = await createViteServer({
+    mode: "management",
+    server: { port: 5176, strictPort: true, host: "localhost", proxy: { "/api": { target: `http://127.0.0.1:${server.address().port}`, changeOrigin: false } } },
+  });
+  await managementVite.listen();
   const executablePath = [
     process.env.CHROME_PATH,
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
@@ -83,9 +92,24 @@ try {
   assert.equal(await page.locator(".brand").innerText(), "Mân Đàn.FC");
   await page.getByText("Đăng nhập để tiếp tục đặt sân cùng Mân Đàn.FC.").waitFor();
   await screenshot(page, "customer-login-desktop");
-  await page.goto(`${base}/owner/login`, { waitUntil: "domcontentloaded" });
+  assert.equal(await page.getByRole("navigation", { name: "Điều hướng chính" }).getByText("Khu quản lý").count(), 0);
+  assert.equal(await page.locator("footer").getByText("Khu quản lý sân").count(), 0);
+  assert.equal(await page.getByRole("link", { name: "Vào khu quản lý" }).getAttribute("href"), `${managementBase}/owner/login`);
+  await page.getByRole("link", { name: "Vào khu quản lý" }).click();
+  assert.equal(new URL(page.url()).origin, managementBase);
   await page.getByRole("heading", { name: "Đăng nhập quản lý" }).waitFor();
   assert.equal(await page.locator(".management-auth-brand").innerText(), "Mân Đàn.FC");
+  assert.equal(await page.getByText("Tiếp tục với Google").count(), 0);
+  assert.equal(await page.getByRole("link", { name: /Đăng ký/ }).count(), 0);
+  await page.getByRole("link", { name: "Quên mật khẩu?" }).click();
+  await page.waitForURL(`${managementBase}/owner/forgot-password`);
+  await page.getByRole("heading", { name: "Quên mật khẩu" }).waitFor();
+  await page.getByRole("link", { name: "Quay lại đăng nhập" }).click();
+  await page.goto(`${managementBase}/owner/register`);
+  await page.getByRole("heading", { name: "Không tìm thấy trang" }).waitFor();
+  await page.goto(`${base}/owner/login`);
+  await page.getByRole("heading", { name: "Không tìm thấy trang" }).waitFor();
+  await page.goto(`${managementBase}/owner/login`);
   await screenshot(page, "management-login-desktop");
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.locator(".court-card").first().waitFor();
@@ -174,7 +198,10 @@ try {
   await page.getByLabel("Họ và tên").fill("Khách kiểm thử");
   await page.getByLabel("Email hoặc số điện thoại").fill("customer@example.test");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
+  const registrationResponse = page.waitForResponse((response) => response.url().endsWith("/api/auth/register") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Tạo tài khoản" }).click();
+  const registrationResult = await registrationResponse;
+  assert.equal(registrationResult.status(), 201, `Đăng ký khách thất bại: ${await registrationResult.text()}`);
   await page.getByRole("button", { name: "Gửi mã xác thực" }).click();
   await page.getByLabel("Mã xác thực 6 số").waitFor();
   await page.getByLabel("Mã xác thực 6 số").fill(sentCodes.get("customer@example.test"));
@@ -202,15 +229,22 @@ try {
     .click();
   await page.getByText("Chờ xác nhận hủy", { exact: true }).first().waitFor();
   assert.equal((await Booking.findById(originalBooking._id).lean()).status, "confirmed");
-  await page.goto(`${base}/owner/login`);
+  await page.goto(`${managementBase}/owner/login`);
   await page.getByLabel("Email hoặc số điện thoại").fill("owner@example.test");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await Promise.all([
-    page.waitForURL(`${base}/owner/stats`),
+    page.waitForURL(`${managementBase}/owner/stats`),
     page.getByRole("button", { name: "Đăng nhập", exact: true }).click(),
   ]);
   await page.getByRole("navigation", { name: "Điều hướng quản lý" }).waitFor();
   await page.getByRole("heading", { name: "Thống kê sân" }).waitFor();
+  await page.getByRole("link", { name: "Tài khoản của tôi" }).click();
+  await page.waitForURL(`${managementBase}/owner/account`);
+  await page.getByLabel("Họ và tên").fill("Chủ sân thử cập nhật");
+  await page.getByLabel("Số điện thoại").fill("0912345678");
+  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await page.getByText("Đã cập nhật thông tin tài khoản.").waitFor();
+  await page.goto(`${managementBase}/owner/stats`);
   assert.match(await page.locator(".management-brand").innerText(), /Mân Đàn\.FC/);
   await page.waitForFunction(() => {
     const image = document.querySelector(".management-feature img");
@@ -229,9 +263,9 @@ try {
   await page.getByRole("dialog").getByRole("button", { name: "Xác nhận hủy" }).click();
   await originalOrder.getByText("Đã hủy", { exact: true }).first().waitFor();
   assert.ok((await Booking.findById(originalBooking._id).lean()).cancelledAt);
-  await page.goto(`${base}/owner/stats`);
+  await page.goto(`${managementBase}/owner/stats`);
   await page.getByRole("link", { name: "Quản lý sân của tôi" }).click();
-  await page.waitForURL(`${base}/owner/courts`);
+  await page.waitForURL(`${managementBase}/owner/courts`);
 
   // Customer cancellation updates the owner's report in another tab.
   const testCustomer = await User.findOne({ email: "customer@example.test" }).lean();
@@ -242,9 +276,10 @@ try {
   ]);
   await page.goto(`${base}/bookings`);
   await page.getByText("Đã hủy", { exact: true }).first().waitFor();
+  assert.equal(await page.evaluate(async () => (await fetch("/api/owner/courts", { headers: { "X-SanNha-Portal": "management" } })).status), 401);
   const ownerReport = await context.newPage();
   ownerReport.on("pageerror", (error) => errors.push(error.message));
-  await ownerReport.goto(`${base}/owner/revenue`);
+  await ownerReport.goto(`${managementBase}/owner/revenue`);
   const ownerPaid = ownerReport.locator(".rev-kpi-card").nth(0).locator(".rev-kpi-val");
   const ownerEstimated = ownerReport.locator(".rev-kpi-card").nth(1).locator(".rev-kpi-val");
   await ownerEstimated.getByText("120.000 đ", { exact: true }).waitFor();
@@ -253,7 +288,7 @@ try {
   ownerActions.on("pageerror", (error) => errors.push(error.message));
   const streamReady = ownerActions.waitForResponse((response) => response.url().includes("/api/management/notifications/stream") && response.status() === 200);
   const noticesLoaded = ownerActions.waitForResponse((response) => response.url().includes("/api/management/notifications?limit=") && response.status() === 200);
-  await ownerActions.goto(`${base}/owner/bookings`);
+  await ownerActions.goto(`${managementBase}/owner/bookings`);
   await Promise.all([streamReady, noticesLoaded]);
   await ownerActions.locator(".management-notification-count").waitFor();
   const unreadBeforeRequest = Number(await ownerActions.locator(".management-notification-count").innerText());
@@ -281,7 +316,7 @@ try {
   await ownerEstimated.getByText("60.000 đ", { exact: true }).waitFor({ timeout: 3000 });
   assert.equal(await ownerPaid.innerText(), "0 đ");
   await page.bringToFront();
-  await paidOrder.getByText("Hủy lúc:", { exact: true }).waitFor({ timeout: 3000 });
+  await paidOrder.getByText("Hủy lúc:", { exact: true }).waitFor({ timeout: 8000 });
 
   // A new booking on another client must reach the owner without waiting for the polling interval.
   const unreadBeforeBooking = Number(await ownerActions.locator(".management-notification-count").innerText());
@@ -343,7 +378,7 @@ try {
   assert.ok(pendingHeldOrder.cancellationRequestedAt);
   const holdActions = await context.newPage();
   holdActions.on("pageerror", (error) => errors.push(error.message));
-  await holdActions.goto(`${base}/owner/bookings`);
+  await holdActions.goto(`${managementBase}/owner/bookings`);
   const managedHold = holdActions.locator(".managed-order").filter({ hasText: heldOrder.bookingCode });
   await managedHold.getByRole("button", { name: "Xác nhận hủy" }).click();
   await holdActions.getByRole("dialog").getByRole("button", { name: "Xác nhận hủy" }).click();
@@ -358,13 +393,13 @@ try {
   });
   const ownerPage = await mobile.newPage();
   ownerPage.on("pageerror", (error) => errors.push(error.message));
-  await ownerPage.goto(`${base}/owner/login`, { waitUntil: "domcontentloaded" });
+  await ownerPage.goto(`${managementBase}/owner/login`, { waitUntil: "domcontentloaded" });
   await ownerPage.getByRole("heading", { name: "Đăng nhập quản lý" }).waitFor();
   await screenshot(ownerPage, "management-login-mobile");
   await ownerPage.getByLabel("Email hoặc số điện thoại").fill("owner@example.test");
   await ownerPage.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await Promise.all([
-    ownerPage.waitForURL(`${base}/owner/stats`),
+    ownerPage.waitForURL(`${managementBase}/owner/stats`),
     ownerPage.getByRole("button", { name: "Đăng nhập", exact: true }).click(),
   ]);
   await ownerPage.locator(".management-feature img").waitFor();
@@ -375,7 +410,7 @@ try {
   await screenshot(ownerPage, "notifications-mobile");
   assert.equal(await ownerPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   await ownerPage.getByRole("button", { name: /Thông báo/ }).click();
-  await ownerPage.goto(`${base}/owner/courts`, {
+  await ownerPage.goto(`${managementBase}/owner/courts`, {
     waitUntil: "domcontentloaded",
   });
   await ownerPage.getByRole("heading", { name: "Quản lý sân" }).waitFor();
@@ -478,10 +513,10 @@ try {
   const adminContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "vi-VN" });
   const adminPage = await adminContext.newPage();
   adminPage.on("pageerror", (error) => errors.push(error.message));
-  await adminPage.goto(`${base}/owner/login`);
+  await adminPage.goto(`${managementBase}/owner/login`);
   await adminPage.getByLabel("Email hoặc số điện thoại").fill("admin@example.test");
   await adminPage.getByLabel("Mật khẩu", { exact: true }).fill("password123");
-  await Promise.all([adminPage.waitForURL(`${base}/admin`), adminPage.getByRole("button", { name: "Đăng nhập", exact: true }).click()]);
+  await Promise.all([adminPage.waitForURL(`${managementBase}/admin`), adminPage.getByRole("button", { name: "Đăng nhập", exact: true }).click()]);
   await adminPage.getByRole("heading", { name: "Tổng quan" }).waitFor();
   assert.match(await adminPage.locator(".management-brand").innerText(), /Mân Đàn\.FC/);
   await adminPage.waitForFunction(() => {
@@ -503,12 +538,12 @@ try {
     user: testCustomer._id, court: testCourt._id, date: "2035-07-07", startMinute: 360,
     price: 80000, paymentStatus: "paid", bookingCode: "MD-ABC003",
   });
-  await adminPage.goto(`${base}/admin/revenue`);
+  await adminPage.goto(`${managementBase}/admin/revenue`);
   const adminPaid = adminPage.locator(".rev-kpi-card").nth(0).locator(".rev-kpi-val");
   await adminPaid.getByText("80.000 đ", { exact: true }).waitFor();
   const adminActions = await adminContext.newPage();
   adminActions.on("pageerror", (error) => errors.push(error.message));
-  await adminActions.goto(`${base}/admin/bookings`);
+  await adminActions.goto(`${managementBase}/admin/bookings`);
   const adminOrder = adminActions.locator(".managed-order").filter({ hasText: adminReportBooking.bookingCode });
   await adminOrder.waitFor();
   assert.equal(await adminOrder.getByRole("button", { name: "Xác nhận hủy" }).count(), 0);
@@ -519,7 +554,7 @@ try {
   await adminPage.bringToFront();
   await adminPaid.getByText("0 đ", { exact: true }).waitFor({ timeout: 3000 });
   await adminActions.close();
-  await adminPage.goto(`${base}/admin`);
+  await adminPage.goto(`${managementBase}/admin`);
   await adminPage.getByRole("heading", { name: "Tổng quan" }).waitFor();
   await adminPage.getByRole("link", { name: "Xem danh sách sân" }).click();
   await adminPage.getByRole("heading", { name: "Danh sách sân" }).waitFor();
@@ -583,12 +618,12 @@ try {
   const createdOwnerContext = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "vi-VN" });
   const createdOwnerPage = await createdOwnerContext.newPage();
   createdOwnerPage.on("pageerror", (error) => errors.push(error.message));
-  await createdOwnerPage.goto(`${base}/owner/login`);
+  await createdOwnerPage.goto(`${managementBase}/owner/login`);
   await createdOwnerPage.getByLabel("Email hoặc số điện thoại").fill("created-owner@example.test");
   await createdOwnerPage.getByLabel("Mật khẩu", { exact: true }).fill("password123");
-  await Promise.all([createdOwnerPage.waitForURL(`${base}/owner/stats`), createdOwnerPage.getByRole("button", { name: "Đăng nhập", exact: true }).click()]);
+  await Promise.all([createdOwnerPage.waitForURL(`${managementBase}/owner/stats`), createdOwnerPage.getByRole("button", { name: "Đăng nhập", exact: true }).click()]);
   assert.equal(await createdOwnerPage.evaluate(async () => (await fetch("/api/admin/users", { headers: { "X-SanNha-Portal": "management" } })).status), 403);
-  await createdOwnerPage.goto(`${base}/owner/courts`);
+  await createdOwnerPage.goto(`${managementBase}/owner/courts`);
   await createdOwnerPage.getByRole("heading", { name: "Bạn chưa có sân nào" }).waitFor();
   await createdOwnerContext.close();
   assert.deepEqual(errors, []);
@@ -598,6 +633,7 @@ try {
 } finally {
   if (browser) await browser.close();
   if (vite) await vite.close();
+  if (managementVite) await managementVite.close();
   if (server) await new Promise((resolve) => server.close(resolve));
   await mongoose.disconnect();
   await mongo.stop();

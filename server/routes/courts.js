@@ -255,7 +255,7 @@ courtsRouter.get("/", async (req, res) => {
   );
   const limit = Math.min(
     24,
-    Math.max(1, Number.parseInt(req.query.limit, 10) || 9),
+    Math.max(1, Number.parseInt(req.query.limit, 10) || 12),
   );
   const query = { active: true };
   if (typeof req.query.sport === "string" && SPORTS.includes(req.query.sport))

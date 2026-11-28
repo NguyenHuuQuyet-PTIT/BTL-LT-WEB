@@ -56,14 +56,13 @@ test(
             password: "password123",
             role,
           });
-      assert.equal(
-        (await register(owner, "owner@example.test", "owner")).status,
-        201,
-      );
-      assert.equal(
-        (await register(otherOwner, "other@example.test", "owner")).status,
-        201,
-      );
+      const ownerHash = await bcrypt.hash("password123", 10);
+      await User.create([
+        { name: "Chủ sân thử", email: "owner@example.test", role: "owner", passwordHash: ownerHash },
+        { name: "Chủ sân khác", email: "other@example.test", role: "owner", passwordHash: ownerHash },
+      ]);
+      assert.equal((await owner.post("/api/auth/login").set("X-SanNha-Portal", "management").send({ email: "owner@example.test", password: "password123", portal: "management" })).status, 200);
+      assert.equal((await otherOwner.post("/api/auth/login").set("X-SanNha-Portal", "management").send({ email: "other@example.test", password: "password123", portal: "management" })).status, 200);
       assert.equal(
         (await register(first, "first@example.test", "customer")).status,
         201,
@@ -88,7 +87,7 @@ test(
       assert.equal(mgmtSession.body.user.role, "owner");
       assert.equal((await both.get("/api/auth/me").set("X-SanNha-Portal", "management")).status, 200);
       assert.equal((await both.post("/api/auth/login").set("X-SanNha-Portal", "management").send({ email: "first@example.test", password: "password123", portal: "management" })).status, 403);
-      assert.equal((await register(request.agent(app), "new-admin@example.test", "admin")).status, 400);
+      assert.equal((await register(request.agent(app), "new-admin@example.test", "admin")).status, 403);
       assert.equal((await first.get("/api/admin/overview")).status, 403);
       assert.equal((await owner.get("/api/admin/overview")).status, 403);
       await User.create({ name: "Quản trị viên", email: "admin@example.test", passwordHash: await bcrypt.hash("password123", 10), role: "admin" });
@@ -162,18 +161,13 @@ test(
       assert.equal((await google.get("/api/auth/me").set("X-SanNha-Portal", "customer")).body.user.emailVerified, true);
       const googleManagement = request.agent(app);
       start = await googleManagement.get("/api/auth/google/start").query({ portal: "management" });
-      state = new URL(start.headers.location).searchParams.get("state");
-      assert.equal((await googleManagement.get("/api/auth/google/callback").query({ state, code: "test" })).headers.location, "/owner/login?google_error=management");
+      assert.equal(start.status, 403);
       await User.create({ name: "Admin Google", email: "admin-test@gmail.com", role: "admin", emailVerified: true });
       googleIdentity = { sub: "google-admin", email: "admin-test@gmail.com", email_verified: true, name: "Admin Google" };
       const adminGoogle = request.agent(app);
       start = await adminGoogle.get("/api/auth/google/start").query({ portal: "management" });
-      state = new URL(start.headers.location).searchParams.get("state");
-      const adminCallback = await adminGoogle.get("/api/auth/google/callback").query({ state, code: "test" });
-      assert.equal(adminCallback.status, 302);
-      assert.equal(adminCallback.headers.location, "/admin");
-      const adminProfile = await adminGoogle.get("/api/auth/me").set("X-SanNha-Portal", "management");
-      assert.equal(adminProfile.body.user.role, "admin");
+      assert.equal(start.status, 403);
+      assert.equal((await adminGoogle.get("/api/auth/me").set("X-SanNha-Portal", "management")).status, 401);
       assert.equal(await User.countDocuments({ email: "admin-test@gmail.com" }), 1);
 
       // A verified password account and Google sign-in must share the same user and history.
@@ -585,15 +579,25 @@ test(
       assert.equal(ownerListArchived.body.archivedCourts.some((c) => c._id === multiCourtId), true);
       assert.equal((await otherOwner.patch(`/api/owner/courts/${multiCourtId}/restore`)).status, 200);
 
-      // Change password & Forgot/Reset password OTP flow
+      // Change password & 3-step Forgot/Verify/Reset password OTP flow
       assert.equal((await first.post("/api/auth/change-password").send({ currentPassword: "wrongpass", newPassword: "newpassword123" })).status, 400);
       assert.equal((await first.post("/api/auth/change-password").send({ currentPassword: "password123", newPassword: "newpassword123" })).status, 200);
       assert.equal((await request(app).post("/api/auth/login").send({ identifier: "first@example.test", password: "newpassword123", portal: "customer" })).status, 200);
+      assert.equal((await request(app).post("/api/auth/forgot-password").send({ email: "sai-dinh-dang" })).status, 400);
+      assert.equal((await request(app).post("/api/auth/forgot-password").send({ email: "notfound@example.test" })).status, 404);
       assert.equal((await request(app).post("/api/auth/forgot-password").send({ email: "first@example.test" })).status, 200);
       const resetOtp = sentCodes.get("first@example.test");
       assert.match(resetOtp, /^\d{6}$/);
+      // Cannot reset password before verifying OTP
+      assert.equal((await request(app).post("/api/auth/reset-password").send({ email: "first@example.test", code: resetOtp, newPassword: "resetpassword123" })).status, 400);
+      // Wrong OTP fails verify step
+      const wrongOtp = resetOtp === "000000" ? "111111" : "000000";
+      assert.equal((await request(app).post("/api/auth/forgot-password/verify").send({ email: "first@example.test", code: wrongOtp })).status, 400);
+      // Correct OTP passes verify step, then reset succeeds and cannot be replayed
+      assert.equal((await request(app).post("/api/auth/forgot-password/verify").send({ email: "first@example.test", code: resetOtp })).status, 200);
       assert.equal((await request(app).post("/api/auth/reset-password").send({ email: "first@example.test", code: resetOtp, newPassword: "resetpassword123" })).status, 200);
-      assert.equal((await request(app).post("/api/auth/login").send({ identifier: "first@example.test", password: "resetpassword123", portal: "customer" })).status, 200);
+      assert.equal((await request(app).post("/api/auth/reset-password").send({ email: "first@example.test", code: resetOtp, newPassword: "anotherpassword123" })).status, 400);
+      assert.equal((await first.post("/api/auth/login").send({ identifier: "first@example.test", password: "resetpassword123", portal: "customer" })).status, 200);
 
       // Dynamic VietQR (100% full payment in cart hold), Casso V2/V1 & SePay webhooks, sportBreakdown & Burp security checks
       const prevBank = process.env.PAYMENT_BANK_CODE;
@@ -793,6 +797,13 @@ test(
           startMinute: 780, price: 50000, bookingCode: partialHold.body.bookingCode,
           status: "confirmed", paymentStatus: "unpaid",
         });
+        const ambiguousPayment = await request(app).post("/api/payments/webhook")
+          .set("X-Webhook-Secret", "test-webhook-secret-key")
+          .send({ transferType: "in", transferAmount: 150000, content: partialHold.body.bookingCode });
+        assert.equal(ambiguousPayment.body.processed[0].matched, false);
+        assert.equal(ambiguousPayment.body.processed[0].reason, "ambiguous_code");
+        assert.equal((await Booking.findById(collision._id).lean()).paymentStatus, "unpaid");
+        assert.equal((await Booking.findById(partialHold.body.bookings[0]._id).lean()).paymentStatus, "unpaid");
         const groupFilter = { _id: { $in: [
           ...partialHold.body.bookings.map((item) => new mongoose.Types.ObjectId(item._id)),
           collision._id,
@@ -869,7 +880,7 @@ test(
         assert.equal(adminOverview.body.shiftBreakdown?.length, 4);
 
         // Burp suite checks: role escalation blocked, bad contactPhone / javascript: image rejected
-        assert.equal((await request.agent(app).post("/api/auth/register").send({ name: "Hacker", identity: "hacker@example.test", password: "password123", role: "admin" })).status, 400);
+        assert.equal((await request.agent(app).post("/api/auth/register").send({ name: "Hacker", identity: "hacker@example.test", password: "password123", role: "admin" })).status, 403);
         assert.equal((await first.patch("/api/auth/me").send({ name: "Khách", role: "admin" })).status, 200);
         assert.equal((await User.findOne({ email: "first@example.test" }).lean()).role, "customer");
         assert.equal((await otherOwner.post("/api/courts").send({ ...input, contactPhone: "<script>alert(1)</script>" })).status, 400);

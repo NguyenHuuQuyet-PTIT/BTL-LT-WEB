@@ -92,13 +92,13 @@ test("admin deletes only owners and transfers their courts without losing histor
     assert.equal((await login(agent(), "0912345678", "management")).status, 401);
     const google = agent();
     const googleStart = await google.get("/api/auth/google/start").query({ portal: "management" });
-    const state = new URL(googleStart.headers.location).searchParams.get("state");
-    assert.equal((await google.get("/api/auth/google/callback").query({ state, code: "test" })).headers.location, "/owner/login?google_error=management");
+    assert.equal(googleStart.status, 403);
     const newAccount = agent();
-    const reRegistered = await newAccount.post("/api/auth/register").send({ name: "Chủ sân mới", email: "delete-owner@example.test", password: "password123", role: "owner" });
+    assert.equal((await newAccount.post("/api/auth/register").send({ name: "Chủ sân mới", email: "delete-owner@example.test", password: "password123", role: "owner" })).status, 403);
+    const reRegistered = await newAccount.post("/api/auth/register").send({ name: "Khách mới", email: "delete-owner@example.test", password: "password123", role: "customer" });
     assert.equal(reRegistered.status, 201);
     assert.notEqual(reRegistered.body.user.id, String(ownerUser._id));
-    assert.equal((await newAccount.get("/api/owner/courts").set("X-SanNha-Portal", "management")).body.courts.length, 0);
+    assert.equal((await newAccount.get("/api/owner/courts").set("X-SanNha-Portal", "customer")).status, 403);
     assert.equal((await owner.get("/api/owner/courts").set("X-SanNha-Portal", "management")).status, 401);
     staleUser.email = "resurrect@example.test";
     await assert.rejects(staleUser.save(), { name: "DocumentNotFoundError" });

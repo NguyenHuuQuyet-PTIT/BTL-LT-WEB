@@ -37,15 +37,41 @@ test("verification email rejects an invalid code", () => {
   assert.throws(() => createVerificationEmail("player@example.test", "<b>wrong</b>", "sender@example.test"));
 });
 
-test("password reset email uses clean attachments and rejects XSS code", async () => {
+test("password reset email keeps animated waterfall and rejects XSS code", async () => {
   const email = createPasswordResetEmail("player@example.test", "654321", "sender@example.test");
   assert.equal(email.subject, "Mã khôi phục mật khẩu Mân Đàn.FC");
   assert.match(email.text, /654321/);
   assert.match(email.html, /654321/);
   assert.deepEqual(email.attachments.map(({ cid }) => cid), ["logo@mandan", "waterfall@mandan"]);
+  assert.equal(email.html.includes("cid:waterfall@mandan"), true);
   assert.equal(email.html.includes("heading@mandan"), false);
   const transport = nodemailer.createTransport({ streamTransport: true, buffer: true });
   const composed = await transport.sendMail(email);
   assert.match(composed.message.toString(), /Content-ID: <logo@mandan>/i);
+  assert.match(composed.message.toString(), /Content-ID: <waterfall@mandan>/i);
   assert.throws(() => createPasswordResetEmail("player@example.test", "<script>1</script>", "sender@example.test"));
+});
+
+test("management and admin password reset emails use crimson palette with animated waterfall", async () => {
+  const ownerMail = createPasswordResetEmail("owner@example.test", "112233", "sender@example.test", {
+    management: true,
+    role: "owner",
+  });
+  assert.equal(ownerMail.from.name, "Mân Đàn.FC Quản lý");
+  assert.match(ownerMail.subject, /chủ sân/i);
+  assert.match(ownerMail.html, /CHỦ SÂN · QUẢN LÝ/);
+  assert.match(ownerMail.html, /#4c0519/i);
+  assert.match(ownerMail.html, /#be123c/i);
+  assert.deepEqual(ownerMail.attachments.map(({ cid }) => cid), ["logo@mandan", "waterfall@mandan"]);
+  assert.equal(ownerMail.html.includes("cid:waterfall@mandan"), true);
+
+  const adminMail = createPasswordResetEmail("admin@example.test", "998877", "sender@example.test", {
+    management: true,
+    role: "admin",
+  });
+  assert.match(adminMail.subject, /quản trị viên/i);
+  assert.match(adminMail.html, /QUẢN TRỊ VIÊN/);
+  assert.match(adminMail.html, /MÃ BẢO MẬT QUẢN TRỊ/);
+  assert.match(adminMail.html, /998877/);
+  assert.deepEqual(adminMail.attachments.map(({ cid }) => cid), ["logo@mandan", "waterfall@mandan"]);
 });

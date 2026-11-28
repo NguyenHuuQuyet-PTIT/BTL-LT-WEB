@@ -63,20 +63,29 @@ node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 npm run dev
 ```
 
-Mở địa chỉ Vite được hiển thị trong terminal, mặc định là `http://127.0.0.1:5173`. API chạy ở cổng `4000`; Vite chuyển các yêu cầu `/api` sang API trong lúc phát triển.
+Ứng dụng chạy hai cổng riêng: trang khách tại `http://127.0.0.1:5173` và trang quản lý tại `http://localhost:5175`. API chạy ở cổng `4000`; mỗi trang chuyển các yêu cầu `/api` tới API trong lúc phát triển. Hai tên máy `127.0.0.1` và `localhost` giúp trình duyệt tách cookie cục bộ.
 
 Khi thay đổi `.env` hoặc mã trong thư mục `server`, dừng và chạy lại `npm run dev` để áp dụng. Phần giao diện vẫn tự cập nhật khi sửa mã.
 
 - **Người chơi:** vào `http://127.0.0.1:5173/login` hoặc nhấn **Đăng nhập** ở trang chính.
-- **Chủ sân và admin:** vào `http://127.0.0.1:5173/owner/login` hoặc nhấn **Khu quản lý**. Chủ sân mới đăng ký từ trang này, sau đó có thể thêm và quản lý sân của mình.
-- **Thêm chủ sân:** admin mở **Tài khoản → Thêm chủ sân**, nhập họ tên, email hoặc số điện thoại và mật khẩu ban đầu, sau đó cung cấp thông tin đăng nhập an toàn cho người đó. Chủ sân đăng nhập tại cổng quản lý và chỉ quản lý sân thuộc tài khoản mình, không có quyền quản lý tài khoản của người khác. Chủ sân cũng có thể tự đăng ký từ cổng quản lý.
+- **Chủ sân và admin:** vào `http://localhost:5175/owner/login` hoặc chọn **Vào khu quản lý** ở màn hình đăng nhập của khách. Cổng quản lý chỉ đăng nhập bằng mật khẩu và có chức năng quên mật khẩu.
+- **Thêm chủ sân:** chỉ admin có thể mở **Tài khoản → Thêm chủ sân**, nhập họ tên, email hoặc số điện thoại và mật khẩu ban đầu, sau đó cung cấp thông tin đăng nhập an toàn. Chủ sân chỉ quản lý sân thuộc tài khoản mình và sửa tài khoản của chính mình.
 - Admin không thể tự đăng ký vai trò quản trị qua website. Sau khi tạo tài khoản và xác thực email tại **Tài khoản**, chạy lệnh sau trong terminal để cấp quyền cho tài khoản đã xác thực:
 
 ```bash
 npm run admin:grant -- quyetnh.ptit@gmail.com
 ```
 
-Đăng nhập lại ở cổng quản lý sau khi cấp quyền. Trước khi xác thực email lần đầu, cần cấu hình gửi email theo hướng dẫn dưới đây. Sau khi đăng nhập bằng Google với tài khoản Gmail, email do Google xác thực có thể được dùng để cấp quyền.
+Đăng nhập lại bằng email hoặc số điện thoại và mật khẩu tại cổng quản lý sau khi cấp quyền. Trước khi xác thực email lần đầu, cần cấu hình gửi email theo hướng dẫn dưới đây. Cổng khách vẫn hỗ trợ Google khi được cấu hình.
+
+### Hai địa chỉ khi triển khai
+
+Tạo hai ứng dụng triển khai riêng từ cùng mã nguồn và trỏ chúng tới cùng MongoDB Atlas. Cấu hình cả hai ứng dụng với cùng `MONGODB_URI` và `JWT_SECRET`, cùng các biến dịch vụ cần thiết. Đặt `VITE_CUSTOMER_ORIGIN` và `VITE_MANAGEMENT_ORIGIN` thành hai địa chỉ HTTPS khác nhau, không có đường dẫn; các biến `VITE_` được đưa vào mã giao diện nên chỉ dùng cho địa chỉ công khai.
+
+- Ứng dụng khách: lệnh build `npm run build:customer`, thư mục đầu ra `dist`.
+- Ứng dụng quản lý: lệnh build `npm run build:management`, thư mục đầu ra `dist-management`.
+
+Mỗi ứng dụng cần định tuyến `/api` về backend của dự án. Khi dùng Vercel, tạo hai project từ cùng repository, thiết lập lệnh build và thư mục đầu ra tương ứng cho từng project. Trong Google Cloud chỉ cần khai báo callback của địa chỉ khách: `https://<dia-chi-khach>/api/auth/google/callback`; cổng quản lý không dùng Google. Chưa thể có hai địa chỉ công khai cho tới khi tạo và cấu hình hai ứng dụng triển khai này.
 
 Để nạp hoặc cập nhật bộ 60 sân mẫu (đủ 5 môn thể thao tại Hà Nội, TP. Hồ Chí Minh, Đà Nẵng và Kiên Giang) vào MongoDB Atlas, chạy:
 
@@ -132,7 +141,7 @@ npm run build
 npm start
 ```
 
-Lệnh kiểm thử tạo MongoDB tạm thời độc lập, không sử dụng dữ liệu Atlas. Các dịch vụ gửi mã và Google được giả lập riêng trong kiểm thử tự động; cần cấu hình và thử với tài khoản thật để xác nhận dịch vụ ngoài hoạt động. Lần chạy đầu có thể cần tải chương trình MongoDB vào thư mục `.qa/mongodb-binaries`, nên cần mạng và dung lượng trống. Kiểm thử giao diện cần Chrome hoặc Edge; nếu không có, cài Chromium bằng `npx playwright install chromium`. `npm start` phục vụ bản dựng trong `dist` và API cùng một cổng; hãy chạy `npm run build` trước. Khi triển khai công khai, cấu hình `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET` và các biến dịch vụ cần dùng trong môi trường của dịch vụ lưu trữ.
+Lệnh kiểm thử tạo MongoDB tạm thời độc lập, không sử dụng dữ liệu Atlas. Các dịch vụ gửi mã và Google được giả lập riêng trong kiểm thử tự động; cần cấu hình và thử với tài khoản thật để xác nhận dịch vụ ngoài hoạt động. Lần chạy đầu có thể cần tải chương trình MongoDB vào thư mục `.qa/mongodb-binaries`, nên cần mạng và dung lượng trống. Kiểm thử giao diện cần Chrome hoặc Edge; nếu không có, cài Chromium bằng `npx playwright install chromium`. `npm start` phục vụ bản khách trong `dist` và API cùng một cổng; để dùng cả hai cổng trên máy, chạy `npm run dev`. Khi triển khai công khai, cấu hình `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET` và các biến dịch vụ cần dùng trong môi trường của dịch vụ lưu trữ.
 
 ## API chính
 
