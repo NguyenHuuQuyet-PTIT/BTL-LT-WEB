@@ -13,23 +13,69 @@ export function verificationHash(userId, address, code) {
   return crypto.createHmac("sha256", process.env.JWT_SECRET).update(`${userId}:${address}:${code}`).digest("hex");
 }
 
-async function sendSmtpEmail(buildMail, address, code) {
+let cachedTransport = null;
+let cachedTransportKey = "";
+
+export function isEmailConfigured() {
+  return Boolean(process.env.SMTP_USER && process.env.SMTP_PASSWORD);
+}
+
+function getSmtpTransport() {
   const { SMTP_USER, SMTP_PASSWORD } = process.env;
-  if (!SMTP_USER || !SMTP_PASSWORD) throw httpError(503, "Chức năng gửi mã email chưa được cấu hình. Vui lòng liên hệ quản trị viên.");
-  const transport = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: SMTP_USER, pass: SMTP_PASSWORD }, connectionTimeout: 10000, greetingTimeout: 10000 });
+  if (!SMTP_USER || !SMTP_PASSWORD) {
+    throw httpError(503, "Chức năng gửi mã email chưa được cấu hình. Vui lòng liên hệ quản trị viên.");
+  }
+  const key = `${SMTP_USER}:${SMTP_PASSWORD}`;
+  if (!cachedTransport || cachedTransportKey !== key) {
+    if (cachedTransport) cachedTransport.close();
+    cachedTransport = nodemailer.createTransport({
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      family: 4,
+      pool: true,
+      maxConnections: 2,
+      maxMessages: 100,
+      auth: { user: SMTP_USER, pass: SMTP_PASSWORD },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 12000,
+    });
+    cachedTransportKey = key;
+  }
+  return { transport: cachedTransport, user: SMTP_USER };
+}
+
+export function warmEmailTransport() {
+  if (!isEmailConfigured()) return;
   try {
-    await transport.sendMail(buildMail(address, code, SMTP_USER));
+    const { transport } = getSmtpTransport();
+    void transport.verify().catch(() => {});
   } catch {
+    // Ignore warm-up errors; sendSmtpEmail handles reconnect on demand.
+  }
+}
+
+async function sendSmtpEmail(buildMail, address, code, options = {}) {
+  const { transport, user } = getSmtpTransport();
+  try {
+    await transport.sendMail(buildMail(address, code, user, options));
+  } catch {
+    if (cachedTransport === transport) {
+      cachedTransport.close();
+      cachedTransport = null;
+      cachedTransportKey = "";
+    }
     throw httpError(502, "Không gửi được mã email. Vui lòng thử lại sau.");
-  } finally { transport.close(); }
+  }
 }
 
-export async function sendVerificationEmail(address, code) {
-  return sendSmtpEmail(createVerificationEmail, address, code);
+export async function sendVerificationEmail(address, code, options = {}) {
+  return sendSmtpEmail(createVerificationEmail, address, code, options);
 }
 
-export async function sendPasswordResetEmail(address, code) {
-  return sendSmtpEmail(createPasswordResetEmail, address, code);
+export async function sendPasswordResetEmail(address, code, options = {}) {
+  return sendSmtpEmail(createPasswordResetEmail, address, code, options);
 }
 
 async function twilioRequest(resource, params) {

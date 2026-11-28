@@ -196,6 +196,11 @@ paymentsRouter.post("/webhook", webhookLimit, async (req, res) => {
       processed.push({ matched: false, bookingCode, reason: "not_found" });
       continue;
     }
+    const distinctOrders = new Set(items.map((item) => `${item.user}:${item.court}`));
+    if (distinctOrders.size !== 1) {
+      processed.push({ matched: false, bookingCode, reason: "ambiguous_code" });
+      continue;
+    }
     const expectedAmount = items.reduce(
       (sum, item) => sum + Number(item.price || 0),
       0,
@@ -222,7 +227,7 @@ paymentsRouter.post("/webhook", webhookLimit, async (req, res) => {
     const confirmedAt = new Date();
     await Booking.updateMany(
       {
-        bookingCode,
+        _id: { $in: items.map((item) => item._id) },
         status: { $in: ["confirmed", "pending_payment"] },
         source: { $ne: "owner_lock" },
       },

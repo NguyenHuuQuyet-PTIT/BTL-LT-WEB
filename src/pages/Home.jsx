@@ -122,7 +122,7 @@ export default function Home() {
       setLoading(true);
     }
     setError("");
-    const query = new URLSearchParams({ page: String(page), limit: "9" });
+    const query = new URLSearchParams({ page: String(page), limit: "12" });
     for (const key of ["q", "sport", "city"])
       if (filters[key]) query.set(key, filters[key]);
     if (filters.priceRange) {
