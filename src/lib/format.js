@@ -7,17 +7,31 @@ export const formatDate = (date) => {
   const [year, month, day] = date.split("-");
   return `${day}/${month}/${year}`;
 };
-export function today() {
-  const parts = Object.fromEntries(
+function vietnamNowParts(now = new Date()) {
+  return Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
       timeZone: "Asia/Ho_Chi_Minh",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
     })
-      .formatToParts(new Date())
+      .formatToParts(now)
       .filter((part) => part.type !== "literal")
       .map((part) => [part.type, part.value]),
   );
+}
+
+export function today() {
+  const parts = vietnamNowParts();
   return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+export function isFutureSlot(date, startMinute, now = new Date()) {
+  const parts = vietnamNowParts(now);
+  const currentDate = `${parts.year}-${parts.month}-${parts.day}`;
+  const currentMinute = Number(parts.hour) * 60 + Number(parts.minute);
+  return date > currentDate || (date === currentDate && startMinute > currentMinute);
 }

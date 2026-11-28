@@ -24,6 +24,7 @@ const initial = {
   address: "",
   description: "",
   imageUrl: "",
+  contactPhone: "",
   pricePerHour: "",
   openMinute: 360,
   closeMinute: 1320,
@@ -153,6 +154,34 @@ export function OwnerCourts() {
   );
 }
 
+async function prepareImageDataUrl(file) {
+  const raw = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Không đọc được tệp ảnh."));
+    reader.readAsDataURL(file);
+  });
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("decode"));
+      image.src = raw;
+    });
+    const maxWidth = 1280;
+    const scale = img.naturalWidth > maxWidth ? maxWidth / img.naturalWidth : 1;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.84);
+  } catch {
+    if (file.size > 1.8 * 1024 * 1024)
+      throw new Error("Ảnh quá lớn (tối đa 1,8 MB).");
+    return raw;
+  }
+}
+
 export function CourtForm() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -160,6 +189,7 @@ export function CourtForm() {
   const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   useEffect(() => {
     if (!id) return;
     let active = true;
@@ -187,6 +217,22 @@ export function CourtForm() {
   }, [id]);
   const set = (key) => (event) =>
     setValues((current) => ({ ...current, [key]: event.target.value }));
+  async function handleImageFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setUploading(true);
+    setError("");
+    try {
+      const dataUrl = await prepareImageDataUrl(file);
+      const uploaded = await api("/courts/upload", { method: "POST", body: { dataUrl } });
+      setValues((current) => ({ ...current, imageUrl: uploaded.imageUrl }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploading(false);
+    }
+  }
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
@@ -290,16 +336,53 @@ export function CourtForm() {
         </label>
         <label className="field">
           <span>
-            Đường dẫn ảnh <small>(không bắt buộc)</small>
+            Số điện thoại sân <small>(không bắt buộc)</small>
           </span>
           <input
-            inputMode="url"
-            maxLength={500}
-            value={values.imageUrl}
-            onChange={set("imageUrl")}
-            placeholder="https://..."
+            maxLength={30}
+            value={values.contactPhone}
+            onChange={set("contactPhone")}
+            placeholder="Ví dụ: 0912 345 678"
           />
         </label>
+        <div className="field">
+          <span>
+            Ảnh sân <small>(không bắt buộc)</small>
+          </span>
+          <div className="upload-box">
+            <div className="upload-controls">
+              <label className="button button-secondary">
+                {uploading ? "Đang tải ảnh..." : "Tải ảnh từ máy"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={uploading || busy}
+                  onChange={handleImageFile}
+                  hidden
+                />
+              </label>
+              {values.imageUrl && (
+                <button
+                  type="button"
+                  className="text-link danger-text"
+                  onClick={() => setValues((current) => ({ ...current, imageUrl: "" }))}
+                >
+                  Xóa ảnh
+                </button>
+              )}
+            </div>
+            {values.imageUrl && (
+              <img className="upload-preview" src={values.imageUrl} alt="Xem trước ảnh sân" />
+            )}
+            <input
+              inputMode="url"
+              maxLength={500}
+              value={values.imageUrl}
+              onChange={set("imageUrl")}
+              placeholder="Hoặc dán đường dẫn ảnh https://..."
+            />
+          </div>
+        </div>
         <div className="form-grid three">
           <label className="field">
             <span>Giá / giờ (đ)</span>

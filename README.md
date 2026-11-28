@@ -9,7 +9,6 @@ Mân Đàn.FC giúp người chơi tìm sân, xem lịch trống theo khung 30 p
 - Chọn một hoặc nhiều khung 30 phút, lưu lựa chọn trong giỏ, xác nhận đặt, đổi giờ và hủy lịch chưa bắt đầu.
 - Chủ sân thêm, sửa và ẩn sân của mình; xem lịch đặt và thống kê. Ẩn sân không xóa lịch sử đặt sân.
 - Admin có cổng quản trị riêng để xem tài khoản, sân, lịch đặt và thay đổi trạng thái hiển thị sân. Phiên đăng nhập của người chơi và khu quản lý được lưu riêng.
-- Một số sân được nhập từ nguồn công khai. Những sân này hiển thị thông tin địa điểm nhưng chưa hỗ trợ đặt trực tuyến vì chưa có giá và lịch trống.
 - Doanh thu hiển thị là **doanh thu dự kiến của các lịch đã xác nhận**, chưa phản ánh việc thu tiền. Ứng dụng không tích hợp thanh toán trực tuyến.
 
 ## Công nghệ
@@ -76,13 +75,13 @@ npm run admin:grant -- quyetnh.ptit@gmail.com
 
 Đăng nhập lại ở cổng quản lý sau khi cấp quyền. Trước khi xác thực email lần đầu, cần cấu hình gửi email theo hướng dẫn dưới đây. Sau khi đăng nhập bằng Google với tài khoản Gmail, email do Google xác thực có thể được dùng để cấp quyền.
 
-Để cập nhật danh sách sân công khai, chạy:
+Để nạp hoặc cập nhật bộ 60 sân mẫu (đủ 5 môn thể thao tại Hà Nội, TP. Hồ Chí Minh và Đà Nẵng) cùng tài khoản chủ sân demo vào MongoDB Atlas, chạy:
 
 ```bash
-npm run import:alobo
+npm run seed
 ```
 
-Lệnh đọc tên, địa chỉ và các thông tin được công bố, lưu vào MongoDB và có thể nhập lại mà không tạo bản trùng. Một số sân có thêm giờ hoạt động, số liên hệ và hình ảnh. Sân do người dùng tự thêm không bị ghi đè. Danh sách này không đồng bộ theo thời gian thực; thông tin có thể thay đổi. Các sân chưa có dữ liệu giá và lịch trống chưa hỗ trợ đặt trực tuyến trên Mân Đàn.FC.
+Lệnh tạo mới hoặc cập nhật các sân mẫu theo `seedKey` mà không làm trùng dữ liệu và không ghi đè sân do người dùng tự thêm. Tài khoản chủ sân demo mẫu: `owner-hn@mandan.fc`, `owner-hcm@mandan.fc`, `owner-dn@mandan.fc` (mật khẩu mặc định `ManDanOwner2026!`).
 
 ### 4. Cấu hình xác thực email miễn phí để chạy thử
 
