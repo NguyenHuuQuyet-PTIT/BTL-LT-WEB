@@ -44,6 +44,11 @@ export function CourtCard({ court, date }) {
   const locationText = [court.address, court.district, court.city]
     .filter(Boolean)
     .join(", ");
+  const subCount = court.subCourts?.length || 1;
+  const hasPriceRange =
+    Number.isFinite(court.minPricePerHour) &&
+    Number.isFinite(court.maxPricePerHour) &&
+    court.minPricePerHour < court.maxPricePerHour;
   return (
     <article className="court-card">
       <Link
@@ -66,12 +71,13 @@ export function CourtCard({ court, date }) {
         </p>
         {Number.isInteger(court.openMinute) && Number.isInteger(court.closeMinute) && (
           <p className="court-hours">
-            <Clock3 size={14} /> {time(court.openMinute)} – {time(court.closeMinute)}
+            <Clock3 size={14} /> {time(court.openMinute)} – {time(court.closeMinute)} · {subCount} sân
           </p>
         )}
         <div className="court-card-bottom">
           <div className="court-card-price">
-            <strong>{money(court.pricePerHour)}</strong>
+            {hasPriceRange && <small className="price-from">Từ </small>}
+            <strong>{money(hasPriceRange ? court.minPricePerHour : court.pricePerHour)}</strong>
             <small> / giờ</small>
           </div>
           <Link

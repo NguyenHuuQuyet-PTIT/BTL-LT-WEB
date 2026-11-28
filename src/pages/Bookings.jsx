@@ -7,9 +7,15 @@ import { ConfirmDialog, ErrorNotice } from "../components/Common";
 
 function EditDialog({ booking, onClose, onSaved }) {
   const dialog = useRef(null);
+  const initialSubCourt = booking.subCourt || "Sân 1";
   const [date, setDate] = useState(booking.date);
+  const [subCourt, setSubCourt] = useState(initialSubCourt);
   const [start, setStart] = useState(booking.startMinute);
-  const [slots, setSlots] = useState([]);
+  const [availability, setAvailability] = useState({
+    subCourts: [],
+    matrix: [],
+    slots: [],
+  });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -18,12 +24,21 @@ function EditDialog({ booking, onClose, onSaved }) {
   useEffect(() => {
     let active = true;
     setError("");
-    setSlots([]);
+    setAvailability({ subCourts: [], matrix: [], slots: [] });
     api(
       `/courts/${booking.court._id}/availability?date=${encodeURIComponent(date)}`,
     )
       .then((data) => {
-        if (active) setSlots(data.slots);
+        if (!active) return;
+        const subCourts = data.subCourts || ["Sân 1"];
+        setAvailability({
+          subCourts,
+          matrix: data.matrix || [],
+          slots: data.slots || [],
+        });
+        setSubCourt((current) =>
+          subCourts.includes(current) ? current : subCourts[0],
+        );
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -39,7 +54,7 @@ function EditDialog({ booking, onClose, onSaved }) {
     try {
       await api(`/bookings/${booking._id}`, {
         method: "PUT",
-        body: { date, startMinute: Number(start) },
+        body: { date, startMinute: Number(start), subCourt },
       });
       onSaved();
     } catch (err) {
@@ -48,6 +63,10 @@ function EditDialog({ booking, onClose, onSaved }) {
       setBusy(false);
     }
   }
+  const activeSlots =
+    availability.matrix.find((row) => row.subCourt === subCourt)?.slots ||
+    availability.slots ||
+    [];
   return (
     <dialog
       ref={dialog}
@@ -60,7 +79,7 @@ function EditDialog({ booking, onClose, onSaved }) {
       <form className="dialog-body form-stack" onSubmit={save}>
         <div>
           <h2>Đổi khung giờ</h2>
-          <p>Chọn ngày và giờ mới cho {booking.court.name}.</p>
+          <p>Chọn ngày, sân con và giờ mới cho {booking.court.name}.</p>
         </div>
         {error && <ErrorNotice message={error} />}
         <label className="field">
@@ -76,6 +95,26 @@ function EditDialog({ booking, onClose, onSaved }) {
             required
           />
         </label>
+        {availability.subCourts.length > 0 && (
+          <div className="field">
+            <span>Sân con</span>
+            <div className="subcourt-pills">
+              {availability.subCourts.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className={`subcourt-pill ${subCourt === name ? "active" : ""}`}
+                  onClick={() => {
+                    setSubCourt(name);
+                    setStart("");
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <label className="field">
           <span>Khung giờ</span>
           <select
@@ -84,16 +123,18 @@ function EditDialog({ booking, onClose, onSaved }) {
             required
           >
             <option value="">Chọn khung giờ</option>
-            {slots
+            {activeSlots
               .filter(
                 (slot) =>
                   slot.available ||
                   (date === booking.date &&
+                    subCourt === initialSubCourt &&
                     slot.startMinute === booking.startMinute),
               )
               .map((slot) => (
                 <option key={slot.startMinute} value={slot.startMinute}>
                   {time(slot.startMinute)} – {time(slot.startMinute + 30)}
+                  {Number.isFinite(slot.price) ? ` (${money(slot.price)})` : ""}
                 </option>
               ))}
           </select>
@@ -203,6 +244,7 @@ export default function Bookings() {
                   <CalendarDays size={15} /> {formatDate(booking.date)}{" "}
                   <Clock3 size={15} /> {time(booking.startMinute)} –{" "}
                   {time(booking.startMinute + 30)}
+                  {booking.subCourt && ` · ${booking.subCourt}`}
                 </p>
               </div>
               <div className="booking-actions">

@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import {
+  Link,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+} from "react-router-dom";
 import { useSelector } from "react-redux";
 import {
   CalendarDays,
@@ -16,17 +23,24 @@ import BrandIcon from "./BrandIcon";
 
 export function Layout() {
   const { user, logout } = useAuth();
-  const count = useSelector((state) => state.cart.starts.length);
+  const count = useSelector((state) => state.cart.items.length);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountMenuRef = useRef(null);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const navigationType = useNavigationType();
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "instant" });
+    const preserveHome =
+      pathname === "/" &&
+      !state?.resetTop &&
+      (navigationType === "POP" || Boolean(state?.restoreHome));
+    if (!preserveHome) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
     setAccountOpen(false);
     setMenuOpen(false);
-  }, [pathname]);
+  }, [pathname, navigationType, state]);
   useEffect(() => {
     if (!accountOpen) return;
     function onPointerDown(event) {
@@ -61,7 +75,11 @@ export function Layout() {
           <Link
             className="brand"
             to="/"
-            onClick={() => setMenuOpen(false)}
+            state={{ resetTop: true }}
+            onClick={() => {
+              setMenuOpen(false);
+              if (pathname === "/") window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
             aria-label="Mân Đàn.FC, về trang chủ"
           >
             <BrandIcon />
@@ -71,7 +89,12 @@ export function Layout() {
             className={`main-nav ${menuOpen ? "is-open" : ""}`}
             aria-label="Điều hướng chính"
           >
-            <NavLink to="/" end onClick={() => setMenuOpen(false)}>
+            <NavLink
+              to="/"
+              end
+              state={{ restoreHome: true }}
+              onClick={() => setMenuOpen(false)}
+            >
               <Search size={17} /> Tìm sân
             </NavLink>
             <NavLink to="/bookings" onClick={() => setMenuOpen(false)}>

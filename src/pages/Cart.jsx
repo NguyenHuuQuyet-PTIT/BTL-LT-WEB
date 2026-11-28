@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { ArrowLeft, CalendarDays, ShoppingBag, Trash2 } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { api } from "../lib/api";
-import { formatDate, money, time } from "../lib/format";
+import { formatDate, formatDuration, money, time } from "../lib/format";
 import { clearCart, removeSlot } from "../store";
 import { CourtVisual, ErrorNotice } from "../components/Common";
 import { VerificationPrompt } from "../components/VerificationPrompt";
@@ -26,7 +26,14 @@ export default function Cart() {
     try {
       await api("/bookings", {
         method: "POST",
-        body: { courtId: cart.court._id, date: cart.date, starts: cart.starts },
+        body: {
+          courtId: cart.court._id,
+          date: cart.date,
+          items: cart.items.map(({ subCourt, startMinute }) => ({
+            subCourt,
+            startMinute,
+          })),
+        },
       });
       dispatch(clearCart());
       navigate("/bookings?success=1");
@@ -36,10 +43,10 @@ export default function Cart() {
       setBusy(false);
     }
   }
-  if (!cart.court || !cart.starts.length)
+  if (!cart.court || !cart.items.length)
     return (
       <div className="container page-space page-enter">
-        <Link className="back-link" to="/">
+        <Link className="back-link" to="/" state={{ restoreHome: true }}>
           <ArrowLeft size={16} /> Tiếp tục tìm sân
         </Link>
         <div className="empty-state page-empty">
@@ -54,7 +61,7 @@ export default function Cart() {
         </div>
       </div>
     );
-  const price = Math.round(cart.court.pricePerHour / 2);
+  const totalAmount = cart.items.reduce((sum, item) => sum + item.price, 0);
   return (
     <div className="container page-space page-enter">
       <Link
@@ -84,19 +91,30 @@ export default function Cart() {
           <div className="list-divider" />
           <h3>Khung giờ đã chọn</h3>
           <div className="cart-slots">
-            {cart.starts.map((start) => (
-              <div className="cart-slot" key={start}>
+            {cart.items.map((item) => (
+              <div
+                className="cart-slot"
+                key={`${item.subCourt}-${item.startMinute}`}
+              >
                 <div>
                   <strong>
-                    {time(start)} – {time(start + 30)}
+                    {item.subCourt} · {time(item.startMinute)} –{" "}
+                    {time(item.startMinute + 30)}
                   </strong>
                   <span>30 phút</span>
                 </div>
-                <strong>{money(price)}</strong>
+                <strong>{money(item.price)}</strong>
                 <button
                   className="icon-button"
-                  aria-label={`Xóa khung ${time(start)}`}
-                  onClick={() => dispatch(removeSlot(start))}
+                  aria-label={`Xóa khung ${item.subCourt} ${time(item.startMinute)}`}
+                  onClick={() =>
+                    dispatch(
+                      removeSlot({
+                        subCourt: item.subCourt,
+                        startMinute: item.startMinute,
+                      }),
+                    )
+                  }
                 >
                   <Trash2 size={17} />
                 </button>
@@ -109,12 +127,14 @@ export default function Cart() {
             <span className="summary-label">TÓM TẮT</span>
             <h2>Thông tin thanh toán</h2>
             <div className="summary-line">
-              <span>{cart.starts.length} khung giờ × 30 phút</span>
-              <strong>{money(price * cart.starts.length)}</strong>
+              <span>
+                {cart.items.length} khung ({formatDuration(cart.items.length)})
+              </span>
+              <strong>{money(totalAmount)}</strong>
             </div>
             <div className="summary-total">
               <span>Tổng tạm tính</span>
-              <strong>{money(price * cart.starts.length)}</strong>
+              <strong>{money(totalAmount)}</strong>
             </div>
             {error && <ErrorNotice message={error} />}
             {user && !user.emailVerified && !user.phoneVerified && <VerificationPrompt user={user} onVerified={verify} />}
