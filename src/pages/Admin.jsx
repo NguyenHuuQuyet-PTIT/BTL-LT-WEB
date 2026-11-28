@@ -8,6 +8,7 @@ import { ConfirmDialog, ErrorNotice } from "../components/Common";
 import ManagementWelcome from "../components/ManagementWelcome";
 import { RevenueDashboard } from "../components/RevenueDashboard";
 import { ManagementBookingsTable } from "../components/ManagementBookingsTable";
+import { DeleteOwnerDialog } from "../components/DeleteOwnerDialog";
 
 function useAdminData(path, page = 1, refresh = 0) {
   const [state, setState] = useState({ data: null, error: "" });
@@ -136,9 +137,51 @@ export function AdminUsers() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const [success, setSuccess] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [transferTo, setTransferTo] = useState("");
+  const [owners, setOwners] = useState([]);
+  const [loadingOwners, setLoadingOwners] = useState(false);
+  const [ownersError, setOwnersError] = useState("");
+  const [deleteError, setDeleteError] = useState("");
   const { data, error } = useAdminData("/admin/users", page, refresh);
   const roles = { customer: "Người chơi", owner: "Chủ sân", admin: "Quản trị viên" };
   const set = (name) => (event) => setValues((current) => ({ ...current, [name]: event.target.value }));
+  useEffect(() => {
+    if (data && page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
+  }, [data, page]);
+  useEffect(() => {
+    if (!deleteTarget) return;
+    let active = true;
+    setLoadingOwners(true);
+    setOwnersError("");
+    api("/admin/owners")
+      .then((result) => { if (active) setOwners(result.owners || []); })
+      .catch((err) => { if (active) { setOwners([]); setOwnersError(err.message); } })
+      .finally(() => { if (active) setLoadingOwners(false); });
+    return () => { active = false; };
+  }, [deleteTarget]);
+  function askDelete(owner) {
+    setSuccess("");
+    setDeleteError("");
+    setTransferTo("");
+    setOwners([]);
+    setOwnersError("");
+    setLoadingOwners(true);
+    setDeleteTarget(owner);
+  }
+  async function deleteOwner() {
+    if (!deleteTarget) return;
+    setBusy(true);
+    setDeleteError("");
+    try {
+      const result = await api(`/admin/users/${deleteTarget._id}`, { method: "DELETE", body: { transferTo } });
+      setSuccess(`Đã xóa tài khoản ${deleteTarget.name} và chuyển ${result.transferredCourts} sân. Lịch đặt vẫn được giữ lại.`);
+      setDeleteTarget(null);
+      setRefresh((value) => value + 1);
+    } catch (err) {
+      setDeleteError(err.message);
+    } finally { setBusy(false); }
+  }
   function closeForm() {
     setShowForm(false);
     setShowPassword(false);
@@ -184,9 +227,12 @@ export function AdminUsers() {
     </form>}
     <LoadState data={data} error={error} />
     {data && <div className="panel management-table-panel"><div className="management-table-heading"><h2>Tất cả tài khoản</h2><span>{data.total} tài khoản</span></div>
-      {data.users.length ? <div className="table-scroll"><table><thead><tr><th>Họ và tên</th><th>Email</th><th>Số điện thoại</th><th>Vai trò</th></tr></thead><tbody>{data.users.map((user) => <tr key={user._id}><td>{user.name}</td><td>{user.email || "—"}</td><td>{user.phone || "—"}</td><td>{roles[user.role] || user.role}</td></tr>)}</tbody></table></div> : <p className="muted">Chưa có tài khoản nào.</p>}
+      {data.users.length ? <div className="table-scroll"><table><thead><tr><th>Họ và tên</th><th>Email</th><th>Số điện thoại</th><th>Vai trò</th><th>Thao tác</th></tr></thead><tbody>{data.users.map((user) => <tr key={user._id}><td>{user.name}</td><td>{user.email || "—"}</td><td>{user.phone || "—"}</td><td>{roles[user.role] || user.role}</td><td>{user.role === "owner" ? <button type="button" className="text-link danger-text" onClick={() => askDelete(user)}>Xóa tài khoản</button> : "—"}</td></tr>)}</tbody></table></div> : <p className="muted">Chưa có tài khoản nào.</p>}
       <Pagination data={data} page={page} setPage={setPage} />
     </div>}
+    <DeleteOwnerDialog owner={deleteTarget} owners={owners} loadingOwners={loadingOwners} ownersError={ownersError}
+      transferTo={transferTo} onTransferChange={setTransferTo} busy={busy} error={deleteError}
+      onCancel={() => setDeleteTarget(null)} onConfirm={deleteOwner} />
   </div>;
 }
 

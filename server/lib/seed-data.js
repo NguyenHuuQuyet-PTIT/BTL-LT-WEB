@@ -201,17 +201,17 @@ function buildPriceRules(item) {
 
 async function resolveOwner({ ownerId, ownerEmail } = {}) {
   if (ownerId) {
-    const byId = await User.findById(ownerId);
+    const byId = await User.findOne({ _id: ownerId, deletedAt: null });
     if (byId) return byId;
   }
   const preferredEmail = (ownerEmail || process.env.SEED_OWNER_EMAIL || "").trim().toLowerCase();
   if (preferredEmail) {
-    const byEmail = await User.findOne({ email: preferredEmail });
+    const byEmail = await User.findOne({ email: preferredEmail, deletedAt: null });
     if (byEmail) return byEmail;
   }
   const existing =
-    (await User.findOne({ role: "admin" }).sort({ createdAt: 1 })) ||
-    (await User.findOne({ role: "owner" }).sort({ createdAt: 1 }));
+    (await User.findOne({ role: "admin", deletedAt: null }).sort({ createdAt: 1 })) ||
+    (await User.findOne({ role: "owner", deletedAt: null }).sort({ createdAt: 1 }));
   if (existing) return existing;
   throw new Error(
     "Không tìm thấy tài khoản quản trị viên hoặc chủ sân trong MongoDB. Hãy đăng ký/đăng nhập trước hoặc đặt SEED_OWNER_EMAIL trong .env.",

@@ -94,6 +94,8 @@ export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendV
     }
     if (error.name === "ValidationError" || error.name === "CastError")
       return res.status(400).json({ message: "Dữ liệu nhập không hợp lệ." });
+    if (error.name === "DocumentNotFoundError")
+      return res.status(401).json({ message: "Tài khoản không còn hoạt động. Vui lòng đăng nhập lại." });
     if (error.type === "entity.parse.failed")
       return res.status(400).json({ message: "Dữ liệu gửi lên không hợp lệ." });
     const status =

@@ -546,6 +546,38 @@ try {
   await adminPage.getByLabel("Nhập lại mật khẩu").fill("password123");
   await adminPage.getByRole("button", { name: "Tạo tài khoản chủ sân" }).click();
   await adminPage.getByText("created-owner@example.test").waitFor();
+
+  // Admin can remove a manager and choose who receives the courts.
+  await adminPage.getByRole("button", { name: "Thêm chủ sân" }).click();
+  await adminPage.getByLabel("Họ và tên").fill("Chủ sân cần xóa");
+  await adminPage.getByLabel("Email hoặc số điện thoại").fill("remove-owner@example.test");
+  await adminPage.getByLabel("Mật khẩu ban đầu").fill("password123");
+  await adminPage.getByLabel("Nhập lại mật khẩu").fill("password123");
+  await adminPage.getByRole("button", { name: "Tạo tài khoản chủ sân" }).click();
+  await adminPage.getByText("remove-owner@example.test").waitFor();
+  const removedOwner = await User.findOne({ email: "remove-owner@example.test" }).lean();
+  const transferredCourt = await Court.create({
+    owner: removedOwner._id, name: "Sân cần bàn giao", sport: "Cầu lông", city: "Hà Nội", district: "Cầu Giấy",
+    address: "Đường kiểm thử", pricePerHour: 120000, openMinute: 360, closeMinute: 1320,
+  });
+  await adminPage.setViewportSize({ width: 1440, height: 1000 });
+  await adminPage.reload();
+  const removableRow = adminPage.getByRole("row").filter({ hasText: "remove-owner@example.test" });
+  await removableRow.getByRole("button", { name: "Xóa tài khoản" }).click();
+  const deleteDialog = adminPage.getByRole("dialog", { name: "Xóa tài khoản chủ sân?" });
+  await deleteDialog.getByText("1 sân", { exact: true }).waitFor();
+  await deleteDialog.getByLabel("Chuyển sân cho").locator(`option[value="${owner._id}"]`).waitFor({ state: "attached" });
+  await deleteDialog.getByLabel("Chuyển sân cho").selectOption(String(owner._id));
+  await screenshot(adminPage, "admin-delete-owner-desktop");
+  await adminPage.setViewportSize({ width: 390, height: 844 });
+  await screenshot(adminPage, "admin-delete-owner-mobile");
+  assert.equal(await adminPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await deleteDialog.getByRole("button", { name: "Xóa tài khoản" }).click();
+  await adminPage.getByRole("status").getByText(/Đã xóa tài khoản Chủ sân cần xóa/).waitFor();
+  assert.equal(String((await Court.findById(transferredCourt._id).lean()).owner), String(owner._id));
+  assert.equal((await User.findById(removedOwner._id).lean()).name, "Tài khoản đã xóa");
+  assert.equal(await adminPage.getByRole("row").filter({ hasText: "admin@example.test" }).getByRole("button", { name: "Xóa tài khoản" }).count(), 0);
+  assert.equal(await adminPage.getByRole("row").filter({ hasText: "customer@example.test" }).getByRole("button", { name: "Xóa tài khoản" }).count(), 0);
   await adminContext.close();
 
   const createdOwnerContext = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "vi-VN" });

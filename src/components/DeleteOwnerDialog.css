@@ -1,0 +1,5 @@
+.delete-owner-dialog .dialog-body { display: grid; gap: 12px; }
+.delete-owner-dialog .dialog-body > p { margin: 0; color: #47666b; font-size: 14px; line-height: 1.6; }
+.delete-owner-recipient { margin: 3px 0; }
+.delete-owner-recipient select { width: 100%; }
+.delete-owner-dialog .dialog-actions { flex-wrap: wrap; }
