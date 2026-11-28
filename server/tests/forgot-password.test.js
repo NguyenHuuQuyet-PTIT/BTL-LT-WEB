@@ -3,92 +3,195 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import request from "supertest";
 import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import { createApp } from "../app.js";
 import { createPasswordUser } from "../routes/auth.js";
+import { User } from "../models/User.js";
 
-test("3-step forgot password validates format, checks email existence, verifies OTP before reset", async () => {
+test("3-step forgot password enforces portal roles, blocks cross-portal emails, and verifies OTP before reset", async () => {
   process.env.JWT_SECRET = "test-secret-for-forgot-password-flow-123456";
   process.env.MONGOMS_DOWNLOAD_DIR = path.resolve(".qa/mongodb-binaries");
   const replset = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   await mongoose.connect(replset.getUri());
   try {
-    const sentCodes = new Map();
+    const sentEmails = new Map();
     const app = createApp({
-      sendPasswordResetEmail: async (email, code) => {
-        sentCodes.set(email, code);
+      sendPasswordResetEmail: async (email, code, options) => {
+        sentEmails.set(email, { code, options });
       },
     });
 
     await createPasswordUser({
-      name: "Người dùng test",
+      name: "Khách hàng test",
       email: "player@example.test",
       password: "password123",
       role: "customer",
     });
 
-    // 1. Invalid email format -> 400 immediately
-    const badFormat = await request(app)
-      .post("/api/auth/forgot-password")
-      .send({ email: "khong-hop-le" });
-    assert.equal(badFormat.status, 400);
+    await createPasswordUser({
+      name: "Chủ sân test",
+      email: "owner@example.test",
+      password: "password123",
+      role: "owner",
+    });
 
-    const badTld = await request(app)
-      .post("/api/auth/forgot-password")
-      .send({ email: "abc@gmail.c" });
-    assert.equal(badTld.status, 400);
+    await User.create({
+      name: "Quản trị viên test",
+      email: "admin@example.test",
+      role: "admin",
+      passwordHash: await bcrypt.hash("password123", 12),
+    });
+
+    // 1. Invalid email format -> 400 immediately
+    assert.equal(
+      (await request(app).post("/api/auth/forgot-password").set("X-SanNha-Portal", "customer").send({ email: "khong-hop-le" })).status,
+      400,
+    );
+    assert.equal(
+      (await request(app).post("/api/auth/forgot-password").set("X-SanNha-Portal", "customer").send({ email: "abc@gmail.c" })).status,
+      400,
+    );
 
     // 2. Non-existent email -> 404
     const notFound = await request(app)
       .post("/api/auth/forgot-password")
+      .set("X-SanNha-Portal", "customer")
       .send({ email: "missing@example.test" });
     assert.equal(notFound.status, 404);
-    assert.equal(sentCodes.has("missing@example.test"), false);
+    assert.equal(sentEmails.has("missing@example.test"), false);
 
-    // 3. Existing email -> 200 and sends 6-digit OTP
-    const sent = await request(app)
+    // 3. Cross-portal checks:
+    // Owner & Admin on customer portal -> 403 WRONG_PORTAL_MANAGEMENT, no email sent
+    const ownerOnCustomer = await request(app)
       .post("/api/auth/forgot-password")
-      .send({ email: "  PLAYER@example.test " });
-    assert.equal(sent.status, 200);
-    assert.equal(sent.body.email, "player@example.test");
-    const otp = sentCodes.get("player@example.test");
-    assert.match(otp, /^\d{6}$/);
+      .set("X-SanNha-Portal", "customer")
+      .send({ email: "owner@example.test", portal: "customer" });
+    assert.equal(ownerOnCustomer.status, 403);
+    assert.equal(ownerOnCustomer.body.code, "WRONG_PORTAL_MANAGEMENT");
+    assert.equal(sentEmails.has("owner@example.test"), false);
 
-    // 4. Cannot bypass Step 2 by calling reset-password directly before verifying OTP
-    const bypass = await request(app)
-      .post("/api/auth/reset-password")
-      .send({ email: "player@example.test", code: otp, newPassword: "newpassword123" });
-    assert.equal(bypass.status, 400);
+    const adminOnCustomer = await request(app)
+      .post("/api/auth/forgot-password")
+      .set("X-SanNha-Portal", "customer")
+      .send({ email: "admin@example.test", portal: "customer" });
+    assert.equal(adminOnCustomer.status, 403);
+    assert.equal(adminOnCustomer.body.code, "WRONG_PORTAL_MANAGEMENT");
+    assert.equal(sentEmails.has("admin@example.test"), false);
 
-    // 5. Wrong OTP -> 400 on /forgot-password/verify
-    const wrongOtp = otp === "000000" ? "111111" : "000000";
-    const badVerify = await request(app)
-      .post("/api/auth/forgot-password/verify")
-      .send({ email: "player@example.test", code: wrongOtp });
-    assert.equal(badVerify.status, 400);
+    // Customer on management portal -> 403 WRONG_PORTAL_CUSTOMER, no email sent
+    const customerOnMgmt = await request(app)
+      .post("/api/auth/forgot-password")
+      .set("X-SanNha-Portal", "management")
+      .send({ email: "player@example.test", portal: "management" });
+    assert.equal(customerOnMgmt.status, 403);
+    assert.equal(customerOnMgmt.body.code, "WRONG_PORTAL_CUSTOMER");
+    assert.equal(sentEmails.has("player@example.test"), false);
 
-    // 6. Correct OTP -> 200 on /forgot-password/verify
-    const goodVerify = await request(app)
-      .post("/api/auth/forgot-password/verify")
-      .send({ email: "player@example.test", code: otp });
-    assert.equal(goodVerify.status, 200);
-    assert.equal(goodVerify.body.verified, true);
+    // 4. Customer on customer portal -> 200 & sends CUSTOMER template
+    const sentCustomer = await request(app)
+      .post("/api/auth/forgot-password")
+      .set("X-SanNha-Portal", "customer")
+      .send({ email: "  PLAYER@example.test ", portal: "customer" });
+    assert.equal(sentCustomer.status, 200);
+    assert.equal(sentCustomer.body.email, "player@example.test");
+    const customerEntry = sentEmails.get("player@example.test");
+    assert.match(customerEntry.code, /^\d{6}$/);
+    assert.deepEqual(customerEntry.options, { management: false, role: "customer" });
 
-    // 7. Reset password succeeds once, cannot be replayed, and new password works for login
-    const resetRes = await request(app)
-      .post("/api/auth/reset-password")
-      .send({ email: "player@example.test", code: otp, newPassword: "newpassword123" });
-    assert.equal(resetRes.status, 200);
+    // Cannot verify customer OTP via management portal
+    assert.equal(
+      (await request(app)
+        .post("/api/auth/forgot-password/verify")
+        .set("X-SanNha-Portal", "management")
+        .send({ email: "player@example.test", code: customerEntry.code, portal: "management" })).status,
+      403,
+    );
 
-    const replay = await request(app)
-      .post("/api/auth/reset-password")
-      .send({ email: "player@example.test", code: otp, newPassword: "anotherpassword123" });
-    assert.equal(replay.status, 400);
+    // Cannot bypass Step 2 before verifying OTP
+    assert.equal(
+      (await request(app)
+        .post("/api/auth/reset-password")
+        .set("X-SanNha-Portal", "customer")
+        .send({ email: "player@example.test", code: customerEntry.code, newPassword: "newpassword123", portal: "customer" })).status,
+      400,
+    );
 
-    const loginRes = await request(app)
-      .post("/api/auth/login")
-      .send({ identifier: "player@example.test", password: "newpassword123", portal: "customer" });
-    assert.equal(loginRes.status, 200);
+    // Wrong OTP -> 400; correct OTP -> 200; reset -> 200; replay -> 400; login -> 200
+    const wrongOtp = customerEntry.code === "000000" ? "111111" : "000000";
+    assert.equal(
+      (await request(app)
+        .post("/api/auth/forgot-password/verify")
+        .set("X-SanNha-Portal", "customer")
+        .send({ email: "player@example.test", code: wrongOtp, portal: "customer" })).status,
+      400,
+    );
+    assert.equal(
+      (await request(app)
+        .post("/api/auth/forgot-password/verify")
+        .set("X-SanNha-Portal", "customer")
+        .send({ email: "player@example.test", code: customerEntry.code, portal: "customer" })).status,
+      200,
+    );
+    assert.equal(
+      (await request(app)
+        .post("/api/auth/reset-password")
+        .set("X-SanNha-Portal", "customer")
+        .send({ email: "player@example.test", code: customerEntry.code, newPassword: "newpassword123", portal: "customer" })).status,
+      200,
+    );
+    assert.equal(
+      (await request(app)
+        .post("/api/auth/reset-password")
+        .set("X-SanNha-Portal", "customer")
+        .send({ email: "player@example.test", code: customerEntry.code, newPassword: "anotherpassword123", portal: "customer" })).status,
+      400,
+    );
+    assert.equal(
+      (await request(app)
+        .post("/api/auth/login")
+        .set("X-SanNha-Portal", "customer")
+        .send({ identifier: "player@example.test", password: "newpassword123", portal: "customer" })).status,
+      200,
+    );
+
+    // 5. Owner & Admin on management portal -> 200 & sends MANAGEMENT template with exact role
+    const sentOwner = await request(app)
+      .post("/api/auth/forgot-password")
+      .set("X-SanNha-Portal", "management")
+      .send({ email: "owner@example.test", portal: "management" });
+    assert.equal(sentOwner.status, 200);
+    assert.deepEqual(sentEmails.get("owner@example.test").options, { management: true, role: "owner" });
+
+    const sentAdmin = await request(app)
+      .post("/api/auth/forgot-password")
+      .set("X-SanNha-Portal", "management")
+      .send({ email: "admin@example.test", portal: "management" });
+    assert.equal(sentAdmin.status, 200);
+    const adminEntry = sentEmails.get("admin@example.test");
+    assert.deepEqual(adminEntry.options, { management: true, role: "admin" });
+
+    assert.equal(
+      (await request(app)
+        .post("/api/auth/forgot-password/verify")
+        .set("X-SanNha-Portal", "management")
+        .send({ email: "admin@example.test", code: adminEntry.code, portal: "management" })).status,
+      200,
+    );
+    assert.equal(
+      (await request(app)
+        .post("/api/auth/reset-password")
+        .set("X-SanNha-Portal", "management")
+        .send({ email: "admin@example.test", code: adminEntry.code, newPassword: "adminnewpass123", portal: "management" })).status,
+      200,
+    );
+    assert.equal(
+      (await request(app)
+        .post("/api/auth/login")
+        .set("X-SanNha-Portal", "management")
+        .send({ identifier: "admin@example.test", password: "adminnewpass123", portal: "management" })).status,
+      200,
+    );
   } finally {
     await mongoose.disconnect();
     await replset.stop();
