@@ -103,8 +103,8 @@ try {
   assert.equal(await page.getByRole("link", { name: /Đăng ký/ }).count(), 0);
   await page.getByRole("link", { name: "Quên mật khẩu?" }).click();
   await page.waitForURL(`${managementBase}/owner/forgot-password`);
-  await page.getByRole("heading", { name: "Quên mật khẩu" }).waitFor();
-  await page.getByRole("link", { name: "Quay lại đăng nhập" }).click();
+  await page.getByRole("heading", { name: "Đặt lại mật khẩu quản lý" }).waitFor();
+  await page.getByRole("link", { name: "Quay lại đăng nhập quản lý" }).click();
   await page.goto(`${managementBase}/owner/register`);
   await page.getByRole("heading", { name: "Không tìm thấy trang" }).waitFor();
   await page.goto(`${base}/owner/login`);
@@ -562,6 +562,11 @@ try {
   await courtRow.getByRole("button", { name: "Ẩn sân" }).click();
   await adminPage.getByRole("dialog").getByRole("button", { name: "Ẩn sân" }).click();
   await courtRow.getByText("Đã ẩn").waitFor();
+  await adminPage.goto(`${managementBase}/admin/revenue`);
+  const hiddenCourtOption = adminPage.getByLabel("Lọc theo sân").locator(`option[value="${testCourt._id}"]`);
+  await hiddenCourtOption.waitFor({ state: "attached" });
+  assert.match(await hiddenCourtOption.textContent(), /đã ẩn/);
+  await adminPage.goto(`${managementBase}/admin/courts`);
   await courtRow.getByRole("button", { name: "Hiện sân" }).click();
   await adminPage.getByRole("dialog").getByRole("button", { name: "Hiện sân" }).click();
   await courtRow.getByText("Đang hiển thị").waitFor();
@@ -581,6 +586,26 @@ try {
   await adminPage.getByLabel("Nhập lại mật khẩu").fill("password123");
   await adminPage.getByRole("button", { name: "Tạo tài khoản chủ sân" }).click();
   await adminPage.getByText("created-owner@example.test").waitFor();
+
+  // Admin assigns an existing court to the new manager through the management portal.
+  const newManager = await User.findOne({ email: "created-owner@example.test" }).lean();
+  const adminAccount = await User.findOne({ email: "admin@example.test" }).lean();
+  const assignedCourt = await Court.create({
+    owner: adminAccount._id, name: "Sân được giao", sport: "Cầu lông", city: "Hà Nội", district: "Cầu Giấy",
+    address: "Đường phân quyền", pricePerHour: 120000, openMinute: 360, closeMinute: 1320,
+  });
+  await adminPage.setViewportSize({ width: 1440, height: 1000 });
+  await adminPage.goto(`${managementBase}/admin/courts`);
+  const assignedCourtRow = adminPage.getByRole("row").filter({ hasText: "Sân được giao" });
+  await assignedCourtRow.getByRole("button", { name: "Giao quản lý" }).click();
+  const assignmentDialog = adminPage.getByRole("dialog", { name: "Giao quyền quản lý sân" });
+  await assignmentDialog.getByLabel("Tài khoản quản lý").selectOption(String(newManager._id));
+  await adminPage.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await adminPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await assignmentDialog.getByRole("button", { name: "Giao sân" }).click();
+  await assignedCourtRow.getByText("Chủ sân mới").waitFor();
+  assert.equal(String((await Court.findById(assignedCourt._id).lean()).owner), String(newManager._id));
+  await adminPage.goto(`${managementBase}/admin/users`);
 
   // Admin can remove a manager and choose who receives the courts.
   await adminPage.getByRole("button", { name: "Thêm chủ sân" }).click();
@@ -624,7 +649,8 @@ try {
   await Promise.all([createdOwnerPage.waitForURL(`${managementBase}/owner/stats`), createdOwnerPage.getByRole("button", { name: "Đăng nhập", exact: true }).click()]);
   assert.equal(await createdOwnerPage.evaluate(async () => (await fetch("/api/admin/users", { headers: { "X-SanNha-Portal": "management" } })).status), 403);
   await createdOwnerPage.goto(`${managementBase}/owner/courts`);
-  await createdOwnerPage.getByRole("heading", { name: "Bạn chưa có sân nào" }).waitFor();
+  await createdOwnerPage.getByText("Sân được giao").waitFor();
+  assert.equal(await createdOwnerPage.getByText("Sân cầu lông thử").count(), 0);
   await createdOwnerContext.close();
   assert.deepEqual(errors, []);
   console.log(

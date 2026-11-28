@@ -9,6 +9,8 @@ import ManagementWelcome from "../components/ManagementWelcome";
 import { RevenueDashboard } from "../components/RevenueDashboard";
 import { ManagementBookingsTable } from "../components/ManagementBookingsTable";
 import { DeleteOwnerDialog } from "../components/DeleteOwnerDialog";
+import { AssignCourtDialog } from "../components/AssignCourtDialog";
+import { useAuth } from "../AuthContext";
 
 function useAdminData(path, page = 1, refresh = 0) {
   const [state, setState] = useState({ data: null, error: "" });
@@ -69,7 +71,7 @@ export function AdminOverview() {
 export function AdminRevenue() {
   const [range, setRange] = useState("all");
   const [courtId, setCourtId] = useState("");
-  const { data: courtsRes } = useAdminData("/admin/courts?all=1");
+  const { data: courtsRes } = useAdminData("/admin/courts?all=1&includeArchived=1");
   const query = new URLSearchParams({ range });
   if (courtId) query.set("courtId", courtId);
   const { data, error } = useLiveRevenue(`/admin/overview?${query}`);
@@ -90,12 +92,52 @@ export function AdminRevenue() {
 }
 
 export function AdminCourts() {
+  const { user } = useAuth();
   const [page, setPage] = useState(1);
   const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [assignment, setAssignment] = useState(null);
+  const [managerId, setManagerId] = useState("");
+  const [owners, setOwners] = useState([]);
+  const [loadingOwners, setLoadingOwners] = useState(false);
+  const [ownersError, setOwnersError] = useState("");
+  const [assignBusy, setAssignBusy] = useState(false);
+  const [assignError, setAssignError] = useState("");
+  const [assignSuccess, setAssignSuccess] = useState("");
   const { data, error } = useAdminData("/admin/courts", page, refresh);
+  useEffect(() => {
+    if (!assignment) return undefined;
+    let active = true;
+    setLoadingOwners(true);
+    setOwnersError("");
+    api("/admin/owners")
+      .then((result) => { if (active) setOwners(result.owners || []); })
+      .catch((err) => { if (active) { setOwners([]); setOwnersError(err.message); } })
+      .finally(() => { if (active) setLoadingOwners(false); });
+    return () => { active = false; };
+  }, [assignment]);
+  function openAssignment(court) {
+    setManagerId("");
+    setAssignError("");
+    setAssignSuccess("");
+    setLoadingOwners(true);
+    setAssignment(court);
+  }
+  async function assignCourt() {
+    if (!assignment || !managerId) return;
+    setAssignBusy(true);
+    setAssignError("");
+    try {
+      const result = await api(`/admin/courts/${assignment._id}/manager`, { method: "PATCH", body: { managerId } });
+      setAssignSuccess(`Đã giao ${assignment.name} cho ${result.court.owner.name}.`);
+      setAssignment(null);
+      setRefresh((value) => value + 1);
+    } catch (err) {
+      setAssignError(err.message);
+    } finally { setAssignBusy(false); }
+  }
   async function changeStatus() {
     setBusy(true);
     setActionError("");
@@ -114,17 +156,21 @@ export function AdminCourts() {
       <Link className="button button-primary" to="/admin/courts/new"><Plus size={17} /> Thêm sân</Link>
     </div>
     {(error || actionError) && <ErrorNotice message={error || actionError} />}
+    {assignSuccess && <div className="notice notice-success" role="status">{assignSuccess}</div>}
     {!data && !error && <div className="skeleton skeleton-detail" />}
     {data && <div className="panel management-table-panel">
       <div className="management-table-heading"><h2>Tất cả sân</h2><span>{data.total} sân</span></div>
       {data.courts.length ? <div className="table-scroll"><table><thead><tr><th>Tên sân</th><th>Chủ sân</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-        {data.courts.map((court) => <tr key={court._id}><td><strong>{court.name}</strong><small className="management-cell-sub">{court.address || court.city}</small></td><td>{court.owner?.name || "Chưa có chủ sân"}</td><td><span className={`status ${court.active ? "confirmed" : "cancelled"}`}>{court.active ? "Đang hiển thị" : "Đã ẩn"}</span></td><td><span className="admin-table-actions">{court.active && <Link className="text-link" to={`/admin/courts/${court._id}/edit`}>Chỉnh sửa</Link>}<button className="text-link" onClick={() => setSelected(court)}>{court.active ? "Ẩn sân" : "Hiện sân"}</button></span></td></tr>)}
+        {data.courts.map((court) => <tr key={court._id}><td><strong>{court.name}</strong><small className="management-cell-sub">{court.address || court.city}</small></td><td>{court.owner?.name || "Chưa có chủ sân"}</td><td><span className={`status ${court.active ? "confirmed" : "cancelled"}`}>{court.active ? "Đang hiển thị" : "Đã ẩn"}</span></td><td><span className="admin-table-actions">{court.active && <Link className="text-link" to={`/admin/courts/${court._id}/edit`}>Chỉnh sửa</Link>}<button type="button" className="text-link" onClick={() => openAssignment(court)}>Giao quản lý</button><button className="text-link" onClick={() => setSelected(court)}>{court.active ? "Ẩn sân" : "Hiện sân"}</button></span></td></tr>)}
       </tbody></table></div> : <p className="muted">Chưa có sân nào.</p>}
       <Pagination data={data} page={page} setPage={setPage} />
     </div>}
     <ConfirmDialog open={Boolean(selected)} title={selected?.active ? "Ẩn sân này?" : "Hiện sân này?"} confirmLabel={selected?.active ? "Ẩn sân" : "Hiện sân"} busy={busy} onCancel={() => setSelected(null)} onConfirm={changeStatus}>
       {selected?.active ? "Sân sẽ không còn xuất hiện trong tìm kiếm. Lịch đã đặt vẫn được giữ lại." : "Sân sẽ xuất hiện trở lại trong tìm kiếm."}
     </ConfirmDialog>
+    <AssignCourtDialog court={assignment} admin={user} owners={owners} loadingOwners={loadingOwners} ownersError={ownersError}
+      managerId={managerId} onManagerChange={setManagerId} busy={assignBusy} error={assignError}
+      onCancel={() => setAssignment(null)} onConfirm={assignCourt} />
   </div>;
 }
 

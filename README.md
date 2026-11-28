@@ -9,6 +9,7 @@ Mân Đàn.FC giúp người chơi tìm sân, xem lịch trống theo khung 30 p
 - Chọn một hoặc nhiều khung 30 phút, lưu lựa chọn trong giỏ, xác nhận đặt, đổi giờ và gửi yêu cầu hủy lịch chưa bắt đầu. Lịch chỉ được hủy sau khi admin hoặc chủ sân xác nhận yêu cầu của khách.
 - Chủ sân thêm, sửa và ẩn sân của mình; xem lịch đặt và thống kê. Ẩn sân không xóa lịch sử đặt sân.
 - Admin có cổng quản trị riêng để xem tài khoản, sân, lịch đặt và thay đổi trạng thái hiển thị sân. Phiên đăng nhập của người chơi và khu quản lý được lưu riêng.
+- Admin có thể giao từng sân cho một tài khoản quản lý hoặc nhận sân về admin. Sau khi chuyển, quản lý mới xem lịch đặt, thông báo và doanh thu của sân; lịch sử được giữ lại và quản lý cũ không còn quyền với sân đó.
 - Admin có thể xóa tài khoản chủ sân và chọn admin hiện tại hoặc một chủ sân khác tiếp nhận toàn bộ sân. Lịch đặt được giữ lại, phiên cũ bị vô hiệu và thông tin đăng nhập bị xóa; một bản ghi ẩn danh được giữ để không làm mất lịch sử.
 - Chuông thông báo trong khu quản lý báo lịch đặt mới, khách báo chuyển khoản và yêu cầu hủy; chủ sân chỉ xem sân của mình, còn admin xem toàn hệ thống. Trạng thái đã đọc được lưu riêng cho từng tài khoản.
 - Doanh thu dự kiến và số đã xác nhận thanh toán chỉ tính các lịch còn hiệu lực; lịch chờ duyệt hủy vẫn được tính đến khi duyệt. VietQR hỗ trợ xác nhận thủ công hoặc qua webhook. Hủy lịch không tự động hoàn tiền.
@@ -70,6 +71,7 @@ Khi thay đổi `.env` hoặc mã trong thư mục `server`, dừng và chạy l
 - **Người chơi:** vào `http://127.0.0.1:5173/login` hoặc nhấn **Đăng nhập** ở trang chính.
 - **Chủ sân và admin:** vào `http://localhost:5175/owner/login` hoặc chọn **Vào khu quản lý** ở màn hình đăng nhập của khách. Cổng quản lý chỉ đăng nhập bằng mật khẩu và có chức năng quên mật khẩu.
 - **Thêm chủ sân:** chỉ admin có thể mở **Tài khoản → Thêm chủ sân**, nhập họ tên, email hoặc số điện thoại và mật khẩu ban đầu, sau đó cung cấp thông tin đăng nhập an toàn. Chủ sân chỉ quản lý sân thuộc tài khoản mình và sửa tài khoản của chính mình.
+- **Giao sân:** admin vào **Danh sách sân → Giao quản lý**, chọn tài khoản quản lý và xác nhận **Giao sân**. Mỗi sân có một tài khoản quản lý được chỉ định; admin vẫn có quyền xem tất cả sân và doanh thu.
 - Admin không thể tự đăng ký vai trò quản trị qua website. Sau khi tạo tài khoản và xác thực email tại **Tài khoản**, chạy lệnh sau trong terminal để cấp quyền cho tài khoản đã xác thực:
 
 ```bash
@@ -152,7 +154,7 @@ Lệnh kiểm thử tạo MongoDB tạm thời độc lập, không sử dụng 
 | Đặt sân | `POST /api/bookings`, `GET /api/bookings/mine`, `PUT /api/bookings/:id`, `PATCH /api/bookings/:id/cancel` |
 | Thông báo quản lý | `GET /api/management/notifications`, `GET /api/management/notifications/stream`, `PATCH /api/management/notifications/:id/read`, `PATCH /api/management/notifications/read-all` |
 | Chủ sân | `GET /api/owner/courts`, `GET /api/owner/bookings`, `GET /api/owner/stats`, `PATCH /api/owner/bookings/:id/cancel` (xác nhận yêu cầu hủy) |
-| Admin | `GET /api/admin/overview`, `GET /api/admin/courts`, `PATCH /api/admin/courts/:id/status`, `GET/POST /api/admin/users`, `GET /api/admin/owners`, `DELETE /api/admin/users/:id` (xóa chủ sân và bàn giao sân), `GET /api/admin/bookings`, `PATCH /api/admin/bookings/:id/cancel` (xác nhận yêu cầu hủy) |
+| Admin | `GET /api/admin/overview`, `GET /api/admin/courts`, `PATCH /api/admin/courts/:id/status`, `PATCH /api/admin/courts/:id/manager` (giao sân), `GET/POST /api/admin/users`, `GET /api/admin/owners`, `DELETE /api/admin/users/:id` (xóa chủ sân và bàn giao sân), `GET /api/admin/bookings`, `PATCH /api/admin/bookings/:id/cancel` (xác nhận yêu cầu hủy) |
 
 API kiểm tra vai trò và quyền sở hữu ở phía server. Giới hạn đăng nhập hiện dùng bộ nhớ tiến trình; khi triển khai nhiều phiên bản cần bổ sung cơ chế giới hạn dùng chung hoặc cấu hình bảo vệ ở nền tảng lưu trữ.
 
