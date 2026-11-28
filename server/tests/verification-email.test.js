@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import nodemailer from "nodemailer";
-import { createVerificationEmail } from "../lib/verification-email.js";
+import { createPasswordResetEmail, createVerificationEmail } from "../lib/verification-email.js";
 
 test("verification email contains the correct code and inline project images", async () => {
   const email = createVerificationEmail("player@example.test", "012345", "sender@example.test");
@@ -35,4 +35,17 @@ test("verification email contains the correct code and inline project images", a
 
 test("verification email rejects an invalid code", () => {
   assert.throws(() => createVerificationEmail("player@example.test", "<b>wrong</b>", "sender@example.test"));
+});
+
+test("password reset email uses clean attachments and rejects XSS code", async () => {
+  const email = createPasswordResetEmail("player@example.test", "654321", "sender@example.test");
+  assert.equal(email.subject, "Mã khôi phục mật khẩu Mân Đàn.FC");
+  assert.match(email.text, /654321/);
+  assert.match(email.html, /654321/);
+  assert.deepEqual(email.attachments.map(({ cid }) => cid), ["logo@mandan", "waterfall@mandan"]);
+  assert.equal(email.html.includes("heading@mandan"), false);
+  const transport = nodemailer.createTransport({ streamTransport: true, buffer: true });
+  const composed = await transport.sendMail(email);
+  assert.match(composed.message.toString(), /Content-ID: <logo@mandan>/i);
+  assert.throws(() => createPasswordResetEmail("player@example.test", "<script>1</script>", "sender@example.test"));
 });

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { BarChart3, ClipboardList, LayoutDashboard, LogOut, Menu, Store, Users, X } from "lucide-react";
+import { BarChart3, CalendarClock, ClipboardList, LayoutDashboard, LogOut, Menu, Store, TrendingUp, Users, X } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import BrandIcon from "./BrandIcon";
 
@@ -12,13 +12,17 @@ export function ManagementLayout() {
   const links = user.role === "admin"
     ? [
         ["/admin", "Tổng quan", LayoutDashboard],
+        ["/admin/revenue", "Doanh thu", TrendingUp],
         ["/admin/courts", "Danh sách sân", Store],
+        ["/admin/schedule", "Lịch & khóa giờ", CalendarClock],
         ["/admin/bookings", "Lịch đặt", ClipboardList],
         ["/admin/users", "Tài khoản", Users],
       ]
     : [
         ["/owner/stats", "Tổng quan", BarChart3],
+        ["/owner/revenue", "Doanh thu", TrendingUp],
         ["/owner/courts", "Sân của tôi", Store],
+        ["/owner/schedule", "Lịch & khóa giờ", CalendarClock],
         ["/owner/bookings", "Lịch đặt", ClipboardList],
       ];
 

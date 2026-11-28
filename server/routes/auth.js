@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import { User } from "../models/User.js";
 import { portalFromRequest, requireAuth, resolveAuthUser, sessionCookie } from "../middleware/auth.js";
 import { httpError } from "../lib/http.js";
-import { checkSmsCode, normalizePhone, sendSmsCode, sendVerificationEmail, verificationHash } from "../lib/verification.js";
+import { checkSmsCode, normalizePhone, sendPasswordResetEmail, sendSmsCode, sendVerificationEmail, verificationHash } from "../lib/verification.js";
 
 export const authRouter = Router();
 const authLimit = rateLimit({
@@ -31,6 +31,7 @@ export const publicUser = (user) => ({
   phoneLogin: user.phoneLogin,
   emailVerified: Boolean(user.emailVerified),
   phoneVerified: Boolean(user.phoneVerified),
+  ...(user.passwordHash !== undefined ? { hasPassword: Boolean(user.passwordHash) } : {}),
   role: user.role,
 });
 export const signIn = (res, user, portal) => {
@@ -118,9 +119,10 @@ authRouter.get("/session", async (req, res) => {
   res.json({ user: user ? publicUser(user) : null });
 });
 
-authRouter.get("/me", requireAuth, (req, res) =>
-  res.json({ user: publicUser(req.user) }),
-);
+authRouter.get("/me", requireAuth, async (req, res) => {
+  const fullUser = await User.findById(req.user._id).select("+passwordHash");
+  res.json({ user: publicUser(fullUser || req.user) });
+});
 authRouter.patch("/me", requireAuth, async (req, res) => {
   const { name, phone = "", email } = req.body ?? {};
   if (
@@ -174,6 +176,7 @@ authRouter.patch("/me", requireAuth, async (req, res) => {
 });
 
 const verificationSendLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Bạn đã yêu cầu quá nhiều mã, vui lòng thử lại sau." } });
+const passwordResetSendLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Bạn đã yêu cầu quá nhiều mã khôi phục, vui lòng thử lại sau." } });
 const verificationCheckLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Bạn đã thử quá nhiều lần, vui lòng thử lại sau." } });
 
 authRouter.post("/verification/send", requireAuth, verificationSendLimit, async (req, res) => {
@@ -223,6 +226,117 @@ authRouter.post("/verification/check", requireAuth, verificationCheckLimit, asyn
   if (!updated) throw httpError(400, "Mã đã hết hạn hoặc không còn hiệu lực.");
   res.json({ user: publicUser(updated) });
 });
+
+authRouter.post("/change-password", requireAuth, authLimit, async (req, res) => {
+  const { currentPassword = "", newPassword } = req.body ?? {};
+  if (
+    typeof newPassword !== "string" ||
+    newPassword.length < 8 ||
+    Buffer.byteLength(newPassword, "utf8") > 72 ||
+    typeof currentPassword !== "string" ||
+    Buffer.byteLength(currentPassword, "utf8") > 72
+  ) {
+    throw httpError(400, "Mật khẩu mới cần có ít nhất 8 ký tự (tối đa 72 byte).");
+  }
+  const user = await User.findById(req.user._id).select("+passwordHash");
+  if (!user) throw httpError(404, "Tài khoản không còn tồn tại.");
+  if (user.passwordHash) {
+    if (!currentPassword || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
+      throw httpError(400, "Mật khẩu hiện tại không đúng.");
+    }
+    if (currentPassword === newPassword) {
+      throw httpError(400, "Mật khẩu mới phải khác mật khẩu hiện tại.");
+    }
+  }
+  user.passwordHash = await bcrypt.hash(newPassword, 12);
+  await user.save();
+  res.json({ message: "Đổi mật khẩu thành công." });
+});
+
+authRouter.post("/forgot-password", passwordResetSendLimit, async (req, res) => {
+  const { email } = req.body ?? {};
+  const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (!normalizedEmail || normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw httpError(400, "Vui lòng nhập địa chỉ email hợp lệ.");
+  }
+  const genericMessage = "Nếu email đã đăng ký trên hệ thống, mã khôi phục đã được gửi.";
+  const user = await User.findOne({ email: normalizedEmail }).select("+passwordReset");
+  if (!user) {
+    return res.json({ message: genericMessage });
+  }
+  if (user.passwordReset?.sentAt && Date.now() - user.passwordReset.sentAt.getTime() < 60000) {
+    throw httpError(429, "Vui lòng chờ một phút trước khi gửi lại mã.");
+  }
+  const code = crypto.randomInt(0, 1000000).toString().padStart(6, "0");
+  const hash = verificationHash(user.id, `reset:${user.email}`, code);
+  user.passwordReset = {
+    hash,
+    sentAt: new Date(),
+    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    attempts: 0,
+  };
+  await user.save();
+  try {
+    const sender =
+      req.app.locals.sendPasswordResetEmail ||
+      req.app.locals.sendVerificationEmail ||
+      sendPasswordResetEmail;
+    await sender(user.email, code);
+  } catch (error) {
+    await User.updateOne(
+      { _id: user._id, "passwordReset.sentAt": user.passwordReset.sentAt },
+      { $unset: { passwordReset: 1 } },
+    );
+    throw error;
+  }
+  res.json({ message: genericMessage });
+});
+
+authRouter.post("/reset-password", verificationCheckLimit, async (req, res) => {
+  const { email, code, newPassword } = req.body ?? {};
+  const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (
+    !normalizedEmail ||
+    normalizedEmail.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) ||
+    typeof code !== "string" ||
+    !/^\d{6}$/.test(code) ||
+    typeof newPassword !== "string" ||
+    newPassword.length < 8 ||
+    Buffer.byteLength(newPassword, "utf8") > 72
+  ) {
+    throw httpError(400, "Vui lòng kiểm tra email, mã 6 số và mật khẩu mới (tối thiểu 8 ký tự).");
+  }
+  const user = await User.findOne({ email: normalizedEmail }).select("+passwordReset");
+  const current = user?.passwordReset;
+  if (!user || !current || current.expiresAt <= new Date() || current.attempts >= 5) {
+    throw httpError(400, "Mã khôi phục không hợp lệ hoặc đã hết hạn.");
+  }
+  const expectedHash = Buffer.from(verificationHash(user.id, `reset:${user.email}`, code), "utf8");
+  const actualHash = Buffer.from(String(current.hash || ""), "utf8");
+  const valid = expectedHash.length === actualHash.length && crypto.timingSafeEqual(expectedHash, actualHash);
+  if (!valid) {
+    await User.updateOne(
+      { _id: user._id, "passwordReset.sentAt": current.sentAt },
+      { $inc: { "passwordReset.attempts": 1 } },
+    );
+    throw httpError(400, "Mã khôi phục không đúng.");
+  }
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const updated = await User.findOneAndUpdate(
+    {
+      _id: user._id,
+      "passwordReset.sentAt": current.sentAt,
+      "passwordReset.expiresAt": { $gt: new Date() },
+      "passwordReset.attempts": { $lt: 5 },
+    },
+    { $set: { passwordHash }, $unset: { passwordReset: 1 } },
+    { new: true },
+  );
+  if (!updated) throw httpError(400, "Mã khôi phục đã hết hạn hoặc không còn hiệu lực.");
+  res.json({ message: "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới." });
+});
+
 authRouter.post("/logout", (req, res) => {
   const options = {
     httpOnly: true,

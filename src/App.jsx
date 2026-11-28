@@ -16,6 +16,7 @@ const Auth = lazy(() => import("./pages/Auth"));
 const Cart = lazy(() => import("./pages/Cart"));
 const Bookings = lazy(() => import("./pages/Bookings"));
 const Account = lazy(() => import("./pages/Account"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const OwnerCourts = lazy(() =>
   import("./pages/Owner").then((module) => ({ default: module.OwnerCourts })),
 );
@@ -25,10 +26,17 @@ const CourtForm = lazy(() =>
 const OwnerStats = lazy(() =>
   import("./pages/Owner").then((module) => ({ default: module.OwnerStats })),
 );
+const OwnerRevenue = lazy(() =>
+  import("./pages/Owner").then((module) => ({ default: module.OwnerRevenue })),
+);
 const OwnerBookings = lazy(() =>
   import("./pages/Owner").then((module) => ({ default: module.OwnerBookings })),
 );
+const OwnerSchedule = lazy(() =>
+  import("./pages/Owner").then((module) => ({ default: module.OwnerSchedule })),
+);
 const AdminOverview = lazy(() => import("./pages/Admin").then((module) => ({ default: module.AdminOverview })));
+const AdminRevenue = lazy(() => import("./pages/Admin").then((module) => ({ default: module.AdminRevenue })));
 const AdminCourts = lazy(() => import("./pages/Admin").then((module) => ({ default: module.AdminCourts })));
 const AdminUsers = lazy(() => import("./pages/Admin").then((module) => ({ default: module.AdminUsers })));
 const AdminBookings = lazy(() => import("./pages/Admin").then((module) => ({ default: module.AdminBookings })));
@@ -88,14 +96,18 @@ export default function App() {
               <Route path="owner/courts" element={<OwnerCourts />} />
               <Route path="owner/courts/new" element={<CourtForm />} />
               <Route path="owner/courts/:id/edit" element={<CourtForm />} />
+              <Route path="owner/schedule" element={<OwnerSchedule />} />
               <Route path="owner/stats" element={<OwnerStats />} />
+              <Route path="owner/revenue" element={<OwnerRevenue />} />
               <Route path="owner/bookings" element={<OwnerBookings />} />
             </Route>
             <Route element={<Protected management roles={["admin"]} />}>
               <Route path="admin" element={<AdminOverview />} />
+              <Route path="admin/revenue" element={<AdminRevenue />} />
               <Route path="admin/courts" element={<AdminCourts />} />
               <Route path="admin/courts/new" element={<CourtForm admin />} />
               <Route path="admin/courts/:id/edit" element={<CourtForm admin />} />
+              <Route path="admin/schedule" element={<OwnerSchedule admin />} />
               <Route path="admin/bookings" element={<AdminBookings />} />
               <Route path="admin/users" element={<AdminUsers />} />
             </Route>
@@ -106,6 +118,7 @@ export default function App() {
           <Route path="courts/:id" element={<CourtDetail />} />
           <Route path="login" element={<Auth />} />
           <Route path="register" element={<Auth register />} />
+          <Route path="forgot-password" element={<ForgotPassword />} />
           <Route path="cart" element={<Cart />} />
           <Route element={<Protected />}>
             <Route path="bookings" element={<Bookings />} />

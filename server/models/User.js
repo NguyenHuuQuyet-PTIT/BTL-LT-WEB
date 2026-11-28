@@ -22,6 +22,7 @@ const userSchema = new mongoose.Schema(
     emailVerified: { type: Boolean, default: false },
     phoneVerified: { type: Boolean, default: false },
     verification: { type: { channel: String, hash: String, expiresAt: Date, sentAt: Date, attempts: Number }, select: false },
+    passwordReset: { type: { hash: String, expiresAt: Date, sentAt: Date, attempts: Number }, select: false },
     role: { type: String, enum: ["customer", "owner", "admin"], default: "customer" },
   },
   { timestamps: true },

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import path from "node:path";
 import mongoose from "mongoose";
 import request from "supertest";
@@ -9,6 +10,7 @@ import { createApp } from "../app.js";
 import { Booking, migrateBookingIndexes } from "../models/Booking.js";
 import { migrateUserIndexes, User } from "../models/User.js";
 import { Court } from "../models/Court.js";
+import { Review } from "../models/Review.js";
 import { seedCourts } from "../lib/seed-data.js";
 
 test(
@@ -21,7 +23,7 @@ test(
     const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
     try {
       await mongoose.connect(mongo.getUri());
-      await Promise.all([User.init(), migrateBookingIndexes()]);
+      await Promise.all([User.init(), migrateBookingIndexes(), Review.init()]);
       await User.collection.createIndex({ email: 1 }, { unique: true, name: "email_1" });
       await migrateUserIndexes();
       assert.equal((await User.collection.indexes()).some((index) => index.name === "email_1"), false);
@@ -423,6 +425,304 @@ test(
       assert.equal(moved.status, 200);
       assert.equal(moved.body.booking.subCourt, "Sân B");
       assert.equal(moved.body.booking.price, 50000);
+
+      // Grouped bookingCode + deposit-claim + owner approve/cancel + lock/unlock + restore + stats charts
+      assert.match(sameTimeTwoSub.body.bookingCode, /^MD-[A-F0-9]{6}$/);
+      assert.equal((await first.patch(`/api/bookings/group/${sameTimeTwoSub.body.bookingCode}/deposit-claim`)).status, 200);
+      const afterClaim = await Booking.findById(bookedA._id).lean();
+      assert.equal(afterClaim.paymentStatus, "pending_review");
+      assert.equal((await otherOwner.patch(`/api/owner/bookings/${bookedA._id}/approve`).send({ applyToGroup: true })).status, 200);
+      assert.equal((await Booking.findById(bookedA._id).lean()).paymentStatus, "paid");
+
+      const lockRes = await otherOwner.post("/api/owner/locks").send({
+        courtId: multiCourtId,
+        date: multiDate,
+        items: [{ subCourt: "Sân A", startMinute: 480 }],
+        note: "Bảo trì",
+      });
+      assert.equal(lockRes.status, 201);
+      const lockId = lockRes.body.locks[0]._id;
+      const availWithLock = await request(app).get(`/api/courts/${multiCourtId}/availability`).query({ date: multiDate });
+      const lockedCell = availWithLock.body.matrix[0].slots.find((s) => s.startMinute === 480);
+      assert.equal(lockedCell.locked, true);
+      assert.equal(lockedCell.available, false);
+      assert.equal((await first.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân A", startMinute: 480 }] })).status, 409);
+      assert.equal((await otherOwner.delete(`/api/owner/locks/${lockId}`)).status, 200);
+      assert.equal((await otherOwner.get(`/api/owner/schedule?courtId=${multiCourtId}&date=${multiDate}`)).status, 200);
+
+      const multiStats = await otherOwner.get(`/api/owner/stats?courtId=${multiCourtId}&range=all`);
+      assert.equal(multiStats.status, 200);
+      assert.ok(multiStats.body.dailySeries.length >= 1);
+      assert.equal(multiStats.body.courtBreakdown[0].revenue, 50000);
+
+      // Reviews (403 if never booked, 201 if booked, updates Court rating, DELETE /mine resets)
+      assert.equal((await second.post(`/api/courts/${multiCourtId}/reviews`).send({ rating: 5, comment: "Chưa đặt" })).status, 403);
+      const reviewRes = await first.post(`/api/courts/${multiCourtId}/reviews`).send({ rating: 5, comment: "Sân đẹp, đèn sáng" });
+      assert.equal(reviewRes.status, 201);
+      assert.equal(reviewRes.body.ratingAverage, 5);
+      assert.equal(reviewRes.body.ratingCount, 1);
+      assert.equal((await request(app).get(`/api/courts/${multiCourtId}`)).body.court.ratingAverage, 5);
+      const delReview = await first.delete(`/api/courts/${multiCourtId}/reviews/mine`);
+      assert.equal(delReview.status, 200);
+      assert.equal(delReview.body.ratingCount, 0);
+
+      // Owner archive & restore + cancel booking
+      assert.equal((await otherOwner.patch(`/api/owner/bookings/${bookedA._id}/cancel`).send({ applyToGroup: true })).status, 200);
+      assert.equal((await otherOwner.delete(`/api/courts/${multiCourtId}`)).status, 204);
+      const ownerListArchived = await otherOwner.get("/api/owner/courts");
+      assert.equal(ownerListArchived.body.archivedCourts.some((c) => c._id === multiCourtId), true);
+      assert.equal((await otherOwner.patch(`/api/owner/courts/${multiCourtId}/restore`)).status, 200);
+
+      // Change password & Forgot/Reset password OTP flow
+      assert.equal((await first.post("/api/auth/change-password").send({ currentPassword: "wrongpass", newPassword: "newpassword123" })).status, 400);
+      assert.equal((await first.post("/api/auth/change-password").send({ currentPassword: "password123", newPassword: "newpassword123" })).status, 200);
+      assert.equal((await request(app).post("/api/auth/login").send({ identifier: "first@example.test", password: "newpassword123", portal: "customer" })).status, 200);
+      assert.equal((await request(app).post("/api/auth/forgot-password").send({ email: "first@example.test" })).status, 200);
+      const resetOtp = sentCodes.get("first@example.test");
+      assert.match(resetOtp, /^\d{6}$/);
+      assert.equal((await request(app).post("/api/auth/reset-password").send({ email: "first@example.test", code: resetOtp, newPassword: "resetpassword123" })).status, 200);
+      assert.equal((await request(app).post("/api/auth/login").send({ identifier: "first@example.test", password: "resetpassword123", portal: "customer" })).status, 200);
+
+      // Dynamic VietQR (100% full payment in cart hold), Casso V2/V1 & SePay webhooks, sportBreakdown & Burp security checks
+      const prevBank = process.env.PAYMENT_BANK_CODE;
+      const prevAcc = process.env.PAYMENT_ACCOUNT_NO;
+      const prevAccName = process.env.PAYMENT_ACCOUNT_NAME;
+      const prevWebhook = process.env.PAYMENT_WEBHOOK_SECRET;
+      const sortKeys = (v) =>
+        v === null || typeof v !== "object"
+          ? v
+          : Array.isArray(v)
+            ? v.map(sortKeys)
+            : Object.keys(v)
+                .sort()
+                .reduce((acc, k) => {
+                  acc[k] = sortKeys(v[k]);
+                  return acc;
+                }, {});
+      const signCassoV2 = (data, secret, ts = Date.now()) => {
+        const sig = crypto
+          .createHmac("sha512", secret)
+          .update(`${ts}.${JSON.stringify(sortKeys(data))}`)
+          .digest("hex");
+        return `t=${ts},v1=${sig}`;
+      };
+      try {
+        process.env.PAYMENT_BANK_CODE = "MB";
+        process.env.PAYMENT_ACCOUNT_NO = "112233445566";
+        process.env.PAYMENT_ACCOUNT_NAME = "TEST SAN THE THAO";
+        process.env.PAYMENT_WEBHOOK_SECRET = "test-webhook-secret-key";
+
+        const statusRes = await request(app).get("/api/payments/status");
+        assert.equal(statusRes.status, 200);
+        assert.deepEqual(statusRes.body, { configured: true, webhookEnabled: true });
+
+        const payBookingRes = await first.post("/api/bookings").send({
+          courtId: multiCourtId,
+          date: multiDate,
+          items: [{ subCourt: "Sân A", startMinute: 480 }],
+          price: 1,
+          paymentStatus: "paid",
+        });
+        assert.equal(payBookingRes.status, 201);
+        assert.equal(payBookingRes.body.requiresPayment, true);
+        const payBooking = payBookingRes.body.bookings[0];
+        // Burp price/paymentStatus tamper attempt ignored server-side; booking starts as pending_payment hold:
+        assert.equal(payBooking.price, 50000);
+        assert.equal(payBooking.status, "pending_payment");
+        assert.equal(payBooking.paymentStatus, "unpaid");
+        const payCode = payBookingRes.body.bookingCode;
+        assert.match(payBookingRes.body.payment.qrDataUrl, /^data:image\/png;base64,/);
+
+        // Idempotent reuse of pending hold when same cart items submitted again:
+        const reuseRes = await first.post("/api/bookings").send({
+          courtId: multiCourtId,
+          date: multiDate,
+          items: [{ subCourt: "Sân A", startMinute: 480 }],
+        });
+        assert.equal(reuseRes.status, 200);
+        assert.equal(reuseRes.body.bookingCode, payCode);
+
+        // Pending unpaid order must NOT appear in /api/bookings/mine yet, while slot is temporarily held:
+        const mineBeforePay = await first.get("/api/bookings/mine");
+        assert.equal(mineBeforePay.body.bookings.some((b) => b.bookingCode === payCode), false);
+        const heldAvail = await request(app).get(`/api/courts/${multiCourtId}/availability`).query({ date: multiDate });
+        const heldSlot = heldAvail.body.matrix[0].slots.find((s) => s.startMinute === 480);
+        assert.equal(heldSlot.available, false);
+        assert.equal(heldSlot.booked, true);
+        assert.equal(
+          (await second.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân A", startMinute: 480 }] })).status,
+          409,
+        );
+
+        // Verify ~30-minute hold window and both confirmation paths:
+        const holdMs = new Date(payBookingRes.body.holdExpiresAt).getTime() - Date.now();
+        assert.ok(holdMs > 28 * 60 * 1000 && holdMs <= 31 * 60 * 1000);
+
+        // Direction 2: Customer can click "Tôi đã chuyển khoản đủ" even when webhook is enabled -> pending_review
+        const claimHoldRes = await first.patch(`/api/bookings/group/${payCode}/deposit-claim`);
+        assert.equal(claimHoldRes.status, 200);
+        assert.equal(claimHoldRes.body.bookings[0].paymentStatus, "pending_review");
+        assert.equal(claimHoldRes.body.bookings[0].status, "pending_payment");
+
+        // Owner & Admin both see the 30m hold order in their bookings list, while customer's /mine stays hidden until paid:
+        const ownerPendingList = await otherOwner.get("/api/owner/bookings");
+        assert.equal(ownerPendingList.body.bookings.some((b) => b.bookingCode === payCode && b.status === "pending_payment"), true);
+        const adminPendingList = await admin.get("/api/admin/bookings").set("X-SanNha-Portal", "management");
+        assert.equal(adminPendingList.body.bookings.some((b) => b.bookingCode === payCode && b.status === "pending_payment"), true);
+        // Customer cannot self-approve via owner/admin endpoints:
+        assert.equal((await first.patch(`/api/owner/bookings/${payBooking._id}/approve`).send({ applyToGroup: true })).status, 403);
+        assert.equal((await first.patch(`/api/admin/bookings/${payBooking._id}/approve`).send({ applyToGroup: true })).status, 403);
+
+        // IDOR check: another user cannot fetch QR/payment of first user's booking
+        assert.equal((await second.get(`/api/bookings/group/${payCode}/payment`)).status, 404);
+        const qrInfo = await first.get(`/api/bookings/group/${payCode}/payment`);
+        assert.equal(qrInfo.status, 200);
+        assert.equal(qrInfo.body.configured, true);
+        assert.equal(qrInfo.body.amount, 50000);
+        assert.equal(qrInfo.body.status, "pending_payment");
+        assert.match(qrInfo.body.qrDataUrl, /^data:image\/png;base64,/);
+
+        // Webhook security: reject invalid secret (401), invalid Casso V2 signature (401), and underpayment
+        assert.equal(
+          (await request(app).post("/api/payments/webhook").set("Authorization", "Apikey wrong").send({ transferType: "in", transferAmount: 50000, content: payCode })).status,
+          401,
+        );
+        const underpaidData = { id: 901, reference: "REF01", description: `CK ${payCode}`, amount: 15000 };
+        assert.equal(
+          (await request(app).post("/api/payments/webhook").set("X-Casso-Signature", signCassoV2(underpaidData, "wrong-secret")).send({ error: 0, data: underpaidData })).status,
+          401,
+        );
+        const underpaidRes = await request(app)
+          .post("/api/payments/webhook")
+          .set("X-Casso-Signature", signCassoV2(underpaidData, "test-webhook-secret-key"))
+          .send({ error: 0, data: underpaidData });
+        assert.equal(underpaidRes.status, 200);
+        assert.equal(underpaidRes.body.error, 0);
+        assert.equal(underpaidRes.body.processed[0].reason, "underpaid");
+        assert.equal((await Booking.findById(payBooking._id).lean()).status, "pending_payment");
+
+        // Full transfer via Casso V2 confirms hold -> confirmed + paid and reveals in /bookings/mine
+        const paidData = { id: 902, reference: "CAS12345", description: `Thanh toan ${payCode}`, amount: 50000 };
+        const paidRes = await request(app)
+          .post("/api/payments/webhook")
+          .set("X-Casso-Signature", signCassoV2(paidData, "test-webhook-secret-key"))
+          .send({ error: 0, data: paidData });
+        assert.equal(paidRes.status, 200);
+        assert.equal(paidRes.body.error, 0);
+        assert.equal(paidRes.body.processed[0].matched, true);
+        const paidDoc = await Booking.findById(payBooking._id).lean();
+        assert.equal(paidDoc.status, "confirmed");
+        assert.equal(paidDoc.paymentStatus, "paid");
+        assert.equal(paidDoc.paymentRef, "CAS12345");
+        const mineAfterPay = await first.get("/api/bookings/mine");
+        assert.equal(mineAfterPay.body.bookings.some((b) => b.bookingCode === payCode), true);
+
+        // Also test Casso V1 array format + Pay2S + Android Notification Forwarder + releasing cancelled/expired pending hold
+        const holdV1Res = await second.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân B", startMinute: 480 }] });
+        assert.equal(holdV1Res.status, 201);
+        const holdV1Code = holdV1Res.body.bookingCode;
+        const cassoV1Paid = await request(app)
+          .post("/api/payments/webhook")
+          .set("secure-token", "test-webhook-secret-key")
+          .send({ error: 0, data: [{ id: 903, tid: "V1-903", description: holdV1Code, amount: 50000 }] });
+        assert.equal(cassoV1Paid.status, 200);
+        assert.equal(cassoV1Paid.body.processed[0].matched, true);
+        assert.equal((await Booking.findById(holdV1Res.body.bookings[0]._id).lean()).status, "confirmed");
+
+        const holdPay2sRes = await second.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân B", startMinute: 510 }] });
+        assert.equal(holdPay2sRes.status, 201);
+        const pay2sPaid = await request(app)
+          .post("/api/payments/webhook")
+          .set("Authorization", "Bearer test-webhook-secret-key")
+          .send({ id: 904, type: "IN", amount: 50000, description: `CK ${holdPay2sRes.body.bookingCode}`, referenceNumber: "P2S-904" });
+        assert.equal(pay2sPaid.status, 200);
+        assert.equal(pay2sPaid.body.processed[0].matched, true);
+        assert.equal((await Booking.findById(holdPay2sRes.body.bookings[0]._id).lean()).paymentRef, "P2S-904");
+
+        const holdAndroidRes = await second.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân B", startMinute: 540 }] });
+        assert.equal(holdAndroidRes.status, 201);
+        const androidPaid = await request(app)
+          .post("/api/payments/webhook")
+          .set("X-Webhook-Secret", "test-webhook-secret-key")
+          .send({ text: `MBBank: TK 0123xxx +50,000 VND luc 12:55 ND: Thanh toan ${holdAndroidRes.body.bookingCode}` });
+        assert.equal(androidPaid.status, 200);
+        assert.equal(androidPaid.body.processed[0].matched, true);
+        assert.equal((await Booking.findById(holdAndroidRes.body.bookings[0]._id).lean()).status, "confirmed");
+
+        // Direction 2 completion: Owner or Admin manually approves a pending_payment 30m hold -> confirmed + paid
+        const manualHoldRes = await first.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân B", startMinute: 600 }] });
+        assert.equal(manualHoldRes.status, 201);
+        const manualHoldId = manualHoldRes.body.bookings[0]._id;
+        assert.equal((await first.patch(`/api/bookings/group/${manualHoldRes.body.bookingCode}/deposit-claim`)).status, 200);
+        assert.equal((await otherOwner.patch(`/api/owner/bookings/${manualHoldId}/approve`).send({ applyToGroup: true })).status, 200);
+        const approvedHold = await Booking.findById(manualHoldId).lean();
+        assert.equal(approvedHold.status, "confirmed");
+        assert.equal(approvedHold.paymentStatus, "paid");
+
+        // Admin can also approve or cancel a pending_payment 30m hold directly:
+        const adminHoldRes = await first.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân B", startMinute: 630 }] });
+        assert.equal(adminHoldRes.status, 201);
+        const adminHoldId = adminHoldRes.body.bookings[0]._id;
+        assert.equal((await admin.patch(`/api/admin/bookings/${adminHoldId}/approve`).set("X-SanNha-Portal", "management").send({ applyToGroup: true })).status, 200);
+        assert.equal((await Booking.findById(adminHoldId).lean()).status, "confirmed");
+
+        const partialHold = await first.post("/api/bookings").send({
+          courtId: multiCourtId, date: multiDate,
+          items: [{ subCourt: "Sân B", startMinute: 720 }, { subCourt: "Sân B", startMinute: 750 }],
+        });
+        assert.equal(partialHold.status, 201);
+        assert.equal((await otherOwner.patch(`/api/owner/bookings/${partialHold.body.bookings[0]._id}/approve`)
+          .send({ applyToGroup: false })).status, 200);
+        const partialPayment = await first.get(`/api/bookings/group/${partialHold.body.bookingCode}/payment`);
+        assert.equal(partialPayment.status, 200);
+        assert.notEqual(partialPayment.body.paymentStatus, "paid");
+        assert.equal((await otherOwner.patch(`/api/owner/bookings/${partialHold.body.bookings[0]._id}/approve`)
+          .send({ applyToGroup: true })).status, 200);
+        assert.equal((await first.get(`/api/bookings/group/${partialHold.body.bookingCode}/payment`)).body.paymentStatus, "paid");
+
+        const adminCancelHoldRes = await first.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân B", startMinute: 660 }] });
+        assert.equal(adminCancelHoldRes.status, 201);
+        assert.equal((await otherOwner.patch(`/api/owner/bookings/${adminCancelHoldRes.body.bookings[0]._id}/cancel`).send({ applyToGroup: true })).status, 200);
+        assert.equal(await Booking.findById(adminCancelHoldRes.body.bookings[0]._id).lean(), null);
+
+        const holdCancelRes = await first.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân A", startMinute: 540 }] });
+        assert.equal(holdCancelRes.status, 201);
+        assert.equal((await first.patch(`/api/bookings/group/${holdCancelRes.body.bookingCode}/cancel`)).status, 200);
+        assert.equal(await Booking.findById(holdCancelRes.body.bookings[0]._id).lean(), null);
+
+        const expiredHoldRes = await first.post("/api/bookings").send({ courtId: multiCourtId, date: multiDate, items: [{ subCourt: "Sân A", startMinute: 540 }] });
+        assert.equal(expiredHoldRes.status, 201);
+        await Booking.updateOne({ _id: expiredHoldRes.body.bookings[0]._id }, { $set: { holdExpiresAt: new Date(Date.now() - 1000) } });
+        const availAfterExpiry = await request(app).get(`/api/courts/${multiCourtId}/availability`).query({ date: multiDate });
+        assert.equal(availAfterExpiry.body.matrix[0].slots.find((s) => s.startMinute === 540).available, true);
+
+        // Cannot upgrade paid booking to higher-priced peak slot (409)
+        const upgradeAttempt = await first.put(`/api/bookings/${payBooking._id}`).send({ date: multiDate, startMinute: 1020, subCourt: "Sân A" });
+        assert.equal(upgradeAttempt.status, 409);
+
+        // Stats include sportBreakdown and shiftBreakdown
+        const statsWithSport = await otherOwner.get(`/api/owner/stats?courtId=${multiCourtId}&range=all`);
+        assert.equal(statsWithSport.status, 200);
+        assert.ok(Array.isArray(statsWithSport.body.sportBreakdown) && statsWithSport.body.sportBreakdown.length >= 1);
+        assert.equal(statsWithSport.body.shiftBreakdown?.length, 4);
+        const adminOverview = await admin.get("/api/admin/overview").set("X-SanNha-Portal", "management");
+        assert.equal(adminOverview.status, 200);
+        assert.ok(Array.isArray(adminOverview.body.sportBreakdown));
+        assert.equal(adminOverview.body.shiftBreakdown?.length, 4);
+
+        // Burp suite checks: role escalation blocked, bad contactPhone / javascript: image rejected
+        assert.equal((await request.agent(app).post("/api/auth/register").send({ name: "Hacker", identity: "hacker@example.test", password: "password123", role: "admin" })).status, 400);
+        assert.equal((await first.patch("/api/auth/me").send({ name: "Khách", role: "admin" })).status, 200);
+        assert.equal((await User.findOne({ email: "first@example.test" }).lean()).role, "customer");
+        assert.equal((await otherOwner.post("/api/courts").send({ ...input, contactPhone: "<script>alert(1)</script>" })).status, 400);
+        assert.equal((await otherOwner.post("/api/courts").send({ ...input, imageUrl: "javascript:alert(1)" })).status, 400);
+        assert.equal((await first.get("/api/admin/overview")).status, 403);
+      } finally {
+        process.env.PAYMENT_BANK_CODE = prevBank;
+        process.env.PAYMENT_ACCOUNT_NO = prevAcc;
+        process.env.PAYMENT_ACCOUNT_NAME = prevAccName;
+        process.env.PAYMENT_WEBHOOK_SECRET = prevWebhook;
+      }
 
       // Seed migration & idempotency test (removes legacy demo owners, assigns to existing admin/owner)
       await User.create({ name: "Demo HN", email: "owner-hn@mandan.fc", role: "owner" });

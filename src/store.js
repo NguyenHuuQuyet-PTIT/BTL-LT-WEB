@@ -83,7 +83,10 @@ const cart = createSlice({
             ),
         );
       }
-      if (!state.items.length) return emptyCart;
+      if (!state.items.length) {
+        state.court = null;
+        state.date = "";
+      }
     },
     clearCart: () => emptyCart,
   },
@@ -92,11 +95,30 @@ export const { setCart, removeSlot, clearCart } = cart.actions;
 export const store = configureStore({ reducer: { cart: cart.reducer } });
 store.subscribe(() => {
   try {
-    localStorage.setItem(
-      "san-nha-cart-v1",
-      JSON.stringify(store.getState().cart),
-    );
+    const serialized = JSON.stringify(store.getState().cart);
+    if (localStorage.getItem("san-nha-cart-v1") !== serialized)
+      localStorage.setItem("san-nha-cart-v1", serialized);
   } catch {
     /* The cart still works for the current session. */
+  }
+});
+
+window.addEventListener("storage", (event) => {
+  if (event.key !== "san-nha-cart-v1") return;
+  try {
+    const saved = JSON.parse(event.newValue || "null");
+    if (!saved?.court || !Array.isArray(saved.items) || !saved.items.length) {
+      if (store.getState().cart.items.length) store.dispatch(clearCart());
+      return;
+    }
+    if (
+      typeof saved.court._id === "string" &&
+      typeof saved.date === "string" &&
+      saved.items.every((item) => item && typeof item.subCourt === "string" &&
+        Number.isInteger(item.startMinute) && Number.isFinite(Number(item.price))) &&
+      JSON.stringify(saved) !== JSON.stringify(store.getState().cart)
+    ) store.dispatch(setCart(saved));
+  } catch {
+    /* Ignore invalid data from another tab. */
   }
 });

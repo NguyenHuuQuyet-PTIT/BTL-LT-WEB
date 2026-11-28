@@ -10,6 +10,7 @@ import { createApp } from "../server/app.js";
 import { User } from "../server/models/User.js";
 import { Court } from "../server/models/Court.js";
 import { Booking, migrateBookingIndexes } from "../server/models/Booking.js";
+import { Review } from "../server/models/Review.js";
 
 process.env.JWT_SECRET = "e2e-only-secret-never-used-for-a-real-deployment";
 process.env.MONGOMS_DOWNLOAD_DIR = path.resolve(".qa/mongodb-binaries");
@@ -17,7 +18,7 @@ const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
 let server, vite, browser;
 try {
   await mongoose.connect(mongo.getUri());
-  await Promise.all([User.init(), migrateBookingIndexes()]);
+  await Promise.all([User.init(), migrateBookingIndexes(), Review.init()]);
   const owner = await User.create({
     name: "Chủ sân thử",
     email: "owner@example.test",
