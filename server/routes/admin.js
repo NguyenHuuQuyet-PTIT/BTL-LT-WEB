@@ -54,8 +54,8 @@ function pageOptions(query) {
 
 adminRouter.get("/courts", async (req, res) => {
   if (req.query.all === "1") {
-    const courts = await Court.find({ active: true })
-      .select("name sport subCourts")
+    const courts = await Court.find(req.query.includeArchived === "1" ? {} : { active: true })
+      .select("name sport subCourts active")
       .sort({ name: 1 })
       .lean();
     return res.json({ courts });
@@ -84,6 +84,34 @@ adminRouter.patch("/courts/:id/status", async (req, res) => {
   ).select("name active");
   if (!court) throw httpError(404, "Không tìm thấy sân.");
   res.json({ court });
+});
+
+adminRouter.patch("/courts/:id/manager", async (req, res) => {
+  if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy sân.");
+  const { managerId } = req.body ?? {};
+  if (typeof managerId !== "string" || !validateObjectId(managerId))
+    throw httpError(400, "Tài khoản quản lý không hợp lệ.");
+
+  const session = await mongoose.startSession();
+  let result;
+  try {
+    await session.withTransaction(async () => {
+      const manager = await User.findOneAndUpdate(
+        { _id: managerId, role: { $in: ["owner", "admin"] }, deletedAt: null },
+        { $inc: { courtWriteVersion: 1 } },
+        { new: true, session },
+      ).select("name email phone role").lean();
+      if (!manager) throw httpError(400, "Tài khoản quản lý không còn hoạt động hoặc không hợp lệ.");
+      const court = await Court.findByIdAndUpdate(
+        req.params.id, { $set: { owner: manager._id } }, { new: true, session },
+      ).select("name owner active").lean();
+      if (!court) throw httpError(404, "Không tìm thấy sân.");
+      result = { ...court, owner: manager };
+    });
+  } finally {
+    await session.endSession();
+  }
+  res.json({ court: result });
 });
 
 adminRouter.get("/users", async (req, res) => {
