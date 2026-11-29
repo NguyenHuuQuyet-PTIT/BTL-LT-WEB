@@ -3,6 +3,15 @@ import { AlertCircle, ArrowRight, Clock3, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
 import { money, time } from "../lib/format";
 
+const thumbnailSources = new Set([
+  "/images/court-badminton.jpg",
+  "/images/court-pickleball.jpg",
+  "/images/court-hero.jpg",
+  ...["badminton", "basketball", "football", "pickleball", "tennis"].flatMap((sport) =>
+    [1, 2].map((number) => `/images/courts/${sport}-${number}.jpg`),
+  ),
+]);
+
 export function ErrorNotice({ message, onRetry }) {
   return (
     <div className="notice notice-error" role="alert">
@@ -17,17 +26,21 @@ export function ErrorNotice({ message, onRetry }) {
   );
 }
 
-export function CourtVisual({ court, className = "" }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [court.imageUrl]);
-  if (court.imageUrl && !failed) {
+export function CourtVisual({ court, className = "", thumbnail = false }) {
+  const [failedImages, setFailedImages] = useState([]);
+  useEffect(() => setFailedImages([]), [court.imageUrl, thumbnail]);
+  const preferred = thumbnail && thumbnailSources.has(court.imageUrl)
+    ? court.imageUrl.replace(/\.jpg$/, ".webp")
+    : court.imageUrl;
+  const imageUrl = failedImages.includes(preferred) ? court.imageUrl : preferred;
+  if (imageUrl && !failedImages.includes(imageUrl)) {
     return (
       <img
         className={className}
-        src={court.imageUrl}
+        src={imageUrl}
         alt={`Hình ảnh ${court.name}`}
         loading="lazy"
-        onError={() => setFailed(true)}
+        onError={() => setFailedImages((images) => [...images, imageUrl])}
       />
     );
   }
@@ -56,7 +69,7 @@ export function CourtCard({ court, date }) {
         to={`/courts/${court._id}${date ? `?date=${date}` : ""}`}
         aria-label={`Xem sân ${court.name}`}
       >
-        <CourtVisual court={court} />
+        <CourtVisual court={court} thumbnail />
         <span className="sport-label">{court.sport}</span>
         <span className="court-online-badge">Đặt online</span>
       </Link>
