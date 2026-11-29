@@ -30,6 +30,8 @@ test("management accounts and sessions cannot be obtained through public registr
       getToken: async () => { googleCalls++; return { tokens: { id_token: "dummy" } }; },
       verifyIdToken: async () => ({ getPayload: () => ({ sub: "google-admin-test", email: admin.email, email_verified: true }) }),
     } });
+    const resetTasks = [];
+    app.locals.schedulePasswordReset = (task) => resetTasks.push(task);
     app.set("trust proxy", 1);
     const testClient = () => request.agent(app).set("X-Forwarded-For", "198.51.100.29");
     const publicOwner = await testClient().post("/api/auth/register").send({ name: "Tự đăng ký", email: "unauthorized-owner@example.test", password: "password123", role: "owner" });
@@ -86,6 +88,7 @@ test("management accounts and sessions cannot be obtained through public registr
     })).status, 200);
     assert.equal((await Court.findById(court._id).lean()).name, "Sân đã cập nhật");
     assert.equal((await testClient().post("/api/auth/forgot-password").set("X-SanNha-Portal", "management").send({ email: "managed-owner@example.test" })).status, 200);
+    await Promise.all(resetTasks.splice(0));
     assert.match(resetCode, /^\d{6}$/);
     assert.equal((await testClient().post("/api/auth/forgot-password/verify").set("X-SanNha-Portal", "management").send({ email: "managed-owner@example.test", code: resetCode })).status, 200);
     assert.equal((await testClient().post("/api/auth/reset-password").set("X-SanNha-Portal", "management").send({ email: "managed-owner@example.test", code: resetCode, newPassword: "newownerpassword123" })).status, 200);

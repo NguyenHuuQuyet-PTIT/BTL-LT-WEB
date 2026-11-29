@@ -26,12 +26,13 @@ function validateEmailFormat(value) {
 }
 
 export default function ForgotPassword({ management = false }) {
-  const [searchParams] = useSearchParams();
-  // Nhận sẵn email từ ?email=... khi được tự động chuyển hướng từ cổng khác sang.
-  const initialEmail = (searchParams.get("email") || "").trim().slice(0, 254);
+  const [searchParams, setSearchParams] = useSearchParams();
   const portal = management ? "management" : "customer";
+  const otherPortalUrl = management
+    ? portalUrl("customer", "/forgot-password")
+    : portalUrl("management", "/owner/forgot-password");
   const [step, setStep] = useState(1);
-  const [email, setEmail] = useState(initialEmail);
+  const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
@@ -41,24 +42,18 @@ export default function ForgotPassword({ management = false }) {
   const [confirmError, setConfirmError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const [redirectInfo, setRedirectInfo] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [done, setDone] = useState(false);
 
-  // Đếm ngược 3 giây rồi tự động chuyển sang trang quên mật khẩu đúng với vai trò tài khoản.
+  // Xóa email khỏi các đường dẫn cũ đã được lưu trước khi tính năng được sửa.
   useEffect(() => {
-    if (!redirectInfo?.url) return undefined;
-    if (redirectInfo.seconds <= 0) {
-      window.location.assign(redirectInfo.url);
-      return undefined;
-    }
-    const timer = setTimeout(() => {
-      setRedirectInfo((prev) => (prev ? { ...prev, seconds: prev.seconds - 1 } : null));
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [redirectInfo]);
+    if (!searchParams.has("email")) return;
+    const remaining = new URLSearchParams(searchParams);
+    remaining.delete("email");
+    setSearchParams(remaining, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -85,11 +80,9 @@ export default function ForgotPassword({ management = false }) {
       setEmailError(formatIssue);
       setError("");
       setMessage("");
-      setRedirectInfo(null);
       return;
     }
     setEmailError("");
-    setRedirectInfo(null);
     setBusy(true);
     setError("");
     setMessage("");
@@ -99,7 +92,7 @@ export default function ForgotPassword({ management = false }) {
         portal,
         body: { email: trimmedEmail, portal },
       });
-      if (data.email) setEmail(data.email);
+      setEmail(trimmedEmail.toLowerCase());
       setCode("");
       setCodeError("");
       setNewPassword("");
@@ -107,26 +100,10 @@ export default function ForgotPassword({ management = false }) {
       setPasswordError("");
       setConfirmError("");
       setCooldown(60);
-      setMessage(data.message || "Đã gửi mã xác nhận 6 số đến email của bạn.");
+      setMessage(data.message || "Nếu email hợp lệ, bạn sẽ nhận được hướng dẫn đặt lại mật khẩu.");
       setStep((current) => Math.max(current, 2));
     } catch (err) {
-      // Nếu email thuộc vai trò của cổng kia, báo lỗi và tự động chuyển hướng kèm sẵn email.
-      if (err.code === "WRONG_PORTAL_MANAGEMENT" || err.code === "WRONG_PORTAL_CUSTOMER") {
-        const targetPortal = err.code === "WRONG_PORTAL_MANAGEMENT" ? "management" : "customer";
-        const targetPath = targetPortal === "management" ? "/owner/forgot-password" : "/forgot-password";
-        const url = portalUrl(targetPortal, `${targetPath}?email=${encodeURIComponent(trimmedEmail)}`);
-        setError(err.message);
-        if (url) {
-          setRedirectInfo({
-            url,
-            label: targetPortal === "management" ? "trang quên mật khẩu quản lý" : "trang quên mật khẩu khách hàng",
-            cta: targetPortal === "management" ? "Chuyển sang trang quản lý ngay" : "Chuyển sang trang khách hàng ngay",
-            seconds: 3,
-          });
-        }
-      } else {
-        setError(err.message);
-      }
+      setError(err.message);
     } finally {
       setBusy(false);
     }
@@ -201,7 +178,7 @@ export default function ForgotPassword({ management = false }) {
         ? "Nhập email chủ sân hoặc quản trị viên để nhận mã xác nhận 6 số."
         : "Nhập email đã đăng ký trong hệ thống để nhận mã xác nhận 6 số."
       : step === 2
-        ? `Nhập mã xác nhận 6 số đã gửi tới ${email}.`
+        ? `Nếu nhận được mã tại ${email}, hãy nhập mã để tiếp tục.`
         : `Tạo mật khẩu mới cho tài khoản ${email}.`;
 
   const card = (
@@ -250,17 +227,6 @@ export default function ForgotPassword({ management = false }) {
       )}
 
       {error && <ErrorNotice message={error} />}
-      {redirectInfo && (
-        <div className="forgot-redirect-box" role="status">
-          <p>
-            Đang tự động chuyển sang {redirectInfo.label} sau{" "}
-            <strong>{redirectInfo.seconds} giây</strong>...
-          </p>
-          <a className="forgot-redirect-link" href={redirectInfo.url}>
-            {redirectInfo.cta} <ArrowRight size={15} />
-          </a>
-        </div>
-      )}
       {message && (
         <div className="notice notice-success" role="status">
           {message}
@@ -286,7 +252,6 @@ export default function ForgotPassword({ management = false }) {
                 const next = event.target.value;
                 setEmail(next);
                 if (error) setError("");
-                if (redirectInfo) setRedirectInfo(null);
                 if (!next.trim()) {
                   setEmailError("");
                 } else if (emailError && !validateEmailFormat(next)) {
@@ -355,12 +320,26 @@ export default function ForgotPassword({ management = false }) {
             <button
               type="button"
               className="text-link"
+              disabled={busy}
+              onClick={() => {
+                setStep(1);
+                setMessage("");
+                setError("");
+                setCode("");
+              }}
+            >
+              Đổi email
+            </button>
+            <button
+              type="button"
+              className="text-link"
               disabled={busy || cooldown > 0}
               onClick={requestCode}
             >
               {cooldown > 0 ? `Gửi lại mã (${cooldown}s)` : "Gửi lại mã"}
             </button>
           </div>
+          <p className="otp-hint">Không thấy mã? Hãy kiểm tra email, thư rác và cổng đăng nhập.</p>
         </form>
       ) : (
         <form className="form-stack" noValidate onSubmit={resetPassword}>
@@ -439,6 +418,14 @@ export default function ForgotPassword({ management = false }) {
             {busy ? "Đang cập nhật..." : "Đặt lại mật khẩu"}
           </button>
         </form>
+      )}
+      {!done && otherPortalUrl && (
+        <div className="forgot-portal-switch">
+          <p>{management ? "Bạn dùng tài khoản khách hàng?" : "Bạn là chủ sân hoặc quản trị viên?"}</p>
+          <a href={otherPortalUrl}>
+            {management ? "Quên mật khẩu khách hàng" : "Quên mật khẩu quản lý"} <ArrowRight size={15} />
+          </a>
+        </div>
       )}
     </div>
   );

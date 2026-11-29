@@ -41,6 +41,8 @@ test(
         checkVerificationSms: async (phone, code) => sentCodes.get(phone) === code,
         googleAuthClient,
       });
+      const resetTasks = [];
+      app.locals.schedulePasswordReset = (task) => resetTasks.push(task);
       assert.equal((await request(app).get("/api/auth/config")).body.googleEnabled, false);
       assert.equal((await request(app).get("/api/auth/google/start")).status, 503);
       const owner = request.agent(app);
@@ -586,8 +588,9 @@ test(
       assert.equal((await first.post("/api/auth/change-password").send({ currentPassword: "password123", newPassword: "newpassword123" })).status, 200);
       assert.equal((await request(app).post("/api/auth/login").send({ identifier: "first@example.test", password: "newpassword123", portal: "customer" })).status, 200);
       assert.equal((await request(app).post("/api/auth/forgot-password").send({ email: "sai-dinh-dang" })).status, 400);
-      assert.equal((await request(app).post("/api/auth/forgot-password").send({ email: "notfound@example.test" })).status, 404);
+      assert.equal((await request(app).post("/api/auth/forgot-password").send({ email: "notfound@example.test" })).status, 200);
       assert.equal((await request(app).post("/api/auth/forgot-password").send({ email: "first@example.test" })).status, 200);
+      await Promise.all(resetTasks.splice(0));
       const resetOtp = sentCodes.get("first@example.test");
       assert.match(resetOtp, /^\d{6}$/);
       // Cannot reset password before verifying OTP

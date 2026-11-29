@@ -26,6 +26,7 @@ try {
     role: "owner",
   });
   await User.create({ name: "Quản trị kiểm thử", email: "admin@example.test", passwordHash: await bcrypt.hash("password123", 10), role: "admin", emailVerified: true });
+  await User.create({ name: "Khách khôi phục", email: "reset-ui@example.test", passwordHash: await bcrypt.hash("password123", 10), role: "customer" });
   await Court.create({
     owner: owner._id,
     name: "Sân cầu lông thử",
@@ -104,6 +105,42 @@ try {
   await page.getByRole("link", { name: "Quên mật khẩu?" }).click();
   await page.waitForURL(`${managementBase}/owner/forgot-password`);
   await page.getByRole("heading", { name: "Đặt lại mật khẩu quản lý" }).waitFor();
+  await page.goto(`${base}/forgot-password?email=old%40example.test&keep=1`);
+  await page.waitForURL(`${base}/forgot-password?keep=1`);
+  assert.equal(await page.getByLabel("Email đã đăng ký").inputValue(), "");
+  await page.goto(`${base}/forgot-password`);
+  await page.getByLabel("Email đã đăng ký").fill("owner@example.test");
+  await page.getByRole("button", { name: "Gửi mã xác nhận" }).click();
+  await page.getByText("Nếu email hợp lệ, bạn sẽ nhận được hướng dẫn đặt lại mật khẩu.").waitFor();
+  await page.waitForTimeout(3200);
+  assert.equal(page.url(), `${base}/forgot-password`);
+  const managementReset = page.getByRole("link", { name: "Quên mật khẩu quản lý" });
+  assert.equal(await managementReset.getAttribute("href"), `${managementBase}/owner/forgot-password`);
+  await managementReset.click();
+  await page.getByRole("heading", { name: "Đặt lại mật khẩu quản lý" }).waitFor();
+  assert.equal(await page.getByLabel("Email tài khoản quản lý").inputValue(), "");
+  await page.getByLabel("Email tài khoản quản lý").fill("reset-ui@example.test");
+  await page.getByRole("button", { name: "Gửi mã xác nhận" }).click();
+  await page.getByText("Nếu email hợp lệ, bạn sẽ nhận được hướng dẫn đặt lại mật khẩu.").waitFor();
+  assert.equal(page.url(), `${managementBase}/owner/forgot-password`);
+  assert.equal(await page.getByRole("link", { name: "Quên mật khẩu khách hàng" }).getAttribute("href"), `${base}/forgot-password`);
+  await page.goto(`${base}/forgot-password`);
+  await page.getByLabel("Email đã đăng ký").fill("reset-ui@example.test");
+  await page.getByRole("button", { name: "Gửi mã xác nhận" }).click();
+  await page.getByText("Nếu email hợp lệ, bạn sẽ nhận được hướng dẫn đặt lại mật khẩu.").waitFor();
+  for (let attempt = 0; attempt < 250 && !sentCodes.has("reset-ui@example.test"); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const resetUiCode = sentCodes.get("reset-ui@example.test");
+  assert.match(resetUiCode, /^\d{6}$/);
+  await page.getByRole("group", { name: "Mã xác nhận 6 chữ số" }).locator("input").first().fill(resetUiCode);
+  await page.getByLabel("Mật khẩu mới", { exact: true }).fill("recoveredpass123");
+  await page.getByLabel("Nhập lại mật khẩu mới").fill("recoveredpass123");
+  await page.getByRole("button", { name: "Đặt lại mật khẩu", exact: true }).click();
+  await page.getByRole("heading", { name: "Khôi phục thành công" }).waitFor();
+  const resetUiUser = await User.findOne({ email: "reset-ui@example.test" }).select("+passwordHash").lean();
+  assert.equal(await bcrypt.compare("recoveredpass123", resetUiUser.passwordHash), true);
+  await page.goto(`${managementBase}/owner/forgot-password`);
   await page.getByRole("link", { name: "Quay lại đăng nhập quản lý" }).click();
   await page.goto(`${managementBase}/owner/register`);
   await page.getByRole("heading", { name: "Không tìm thấy trang" }).waitFor();
