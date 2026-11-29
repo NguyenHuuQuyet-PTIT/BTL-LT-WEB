@@ -163,6 +163,21 @@ try {
   await page.waitForFunction(() => document.querySelector(".search-container").getBoundingClientRect().top < window.innerHeight);
   await page.locator(".court-card").first().scrollIntoViewIfNeeded();
   await page.locator(".court-card.is-revealed").first().waitFor();
+  const cardImage = page.locator(".court-card img").first();
+  await page.waitForFunction(() => {
+    const image = document.querySelector(".court-card img");
+    return image?.complete && image.naturalWidth > 0;
+  });
+  assert.equal(await cardImage.getAttribute("src"), "/images/court-badminton.webp");
+  const imageFallbackPage = await context.newPage();
+  await imageFallbackPage.route("**/images/court-badminton.webp", (route) => route.fulfill({ status: 404 }));
+  await imageFallbackPage.goto(base, { waitUntil: "domcontentloaded" });
+  await imageFallbackPage.locator(".court-card").first().scrollIntoViewIfNeeded();
+  await imageFallbackPage.waitForFunction(() => {
+    const image = document.querySelector(".court-card img");
+    return image?.getAttribute("src") === "/images/court-badminton.jpg" && image.complete && image.naturalWidth > 0;
+  });
+  await imageFallbackPage.close();
   await screenshot(page, "home-discovery", { fullPage: false });
   await page.evaluate(() => {
     const spacer = document.createElement("div");

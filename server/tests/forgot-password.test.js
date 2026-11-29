@@ -21,6 +21,8 @@ test("3-step forgot password enforces portal roles, blocks cross-portal emails, 
         sentEmails.set(email, { code, options });
       },
     });
+    app.set("trust proxy", 1);
+    const testRequest = () => request.agent(app).set("X-Forwarded-For", "198.51.100.32");
 
     await createPasswordUser({
       name: "Khách hàng test",
@@ -45,16 +47,16 @@ test("3-step forgot password enforces portal roles, blocks cross-portal emails, 
 
     // 1. Invalid email format -> 400 immediately
     assert.equal(
-      (await request(app).post("/api/auth/forgot-password").set("X-SanNha-Portal", "customer").send({ email: "khong-hop-le" })).status,
+      (await testRequest().post("/api/auth/forgot-password").set("X-SanNha-Portal", "customer").send({ email: "khong-hop-le" })).status,
       400,
     );
     assert.equal(
-      (await request(app).post("/api/auth/forgot-password").set("X-SanNha-Portal", "customer").send({ email: "abc@gmail.c" })).status,
+      (await testRequest().post("/api/auth/forgot-password").set("X-SanNha-Portal", "customer").send({ email: "abc@gmail.c" })).status,
       400,
     );
 
     // 2. Non-existent email -> 404
-    const notFound = await request(app)
+    const notFound = await testRequest()
       .post("/api/auth/forgot-password")
       .set("X-SanNha-Portal", "customer")
       .send({ email: "missing@example.test" });
@@ -63,7 +65,7 @@ test("3-step forgot password enforces portal roles, blocks cross-portal emails, 
 
     // 3. Cross-portal checks:
     // Owner & Admin on customer portal -> 403 WRONG_PORTAL_MANAGEMENT, no email sent
-    const ownerOnCustomer = await request(app)
+    const ownerOnCustomer = await testRequest()
       .post("/api/auth/forgot-password")
       .set("X-SanNha-Portal", "customer")
       .send({ email: "owner@example.test", portal: "customer" });
@@ -71,7 +73,7 @@ test("3-step forgot password enforces portal roles, blocks cross-portal emails, 
     assert.equal(ownerOnCustomer.body.code, "WRONG_PORTAL_MANAGEMENT");
     assert.equal(sentEmails.has("owner@example.test"), false);
 
-    const adminOnCustomer = await request(app)
+    const adminOnCustomer = await testRequest()
       .post("/api/auth/forgot-password")
       .set("X-SanNha-Portal", "customer")
       .send({ email: "admin@example.test", portal: "customer" });
@@ -80,7 +82,7 @@ test("3-step forgot password enforces portal roles, blocks cross-portal emails, 
     assert.equal(sentEmails.has("admin@example.test"), false);
 
     // Customer on management portal -> 403 WRONG_PORTAL_CUSTOMER, no email sent
-    const customerOnMgmt = await request(app)
+    const customerOnMgmt = await testRequest()
       .post("/api/auth/forgot-password")
       .set("X-SanNha-Portal", "management")
       .send({ email: "player@example.test", portal: "management" });
@@ -89,7 +91,7 @@ test("3-step forgot password enforces portal roles, blocks cross-portal emails, 
     assert.equal(sentEmails.has("player@example.test"), false);
 
     // 4. Customer on customer portal -> 200 & sends CUSTOMER template
-    const sentCustomer = await request(app)
+    const sentCustomer = await testRequest()
       .post("/api/auth/forgot-password")
       .set("X-SanNha-Portal", "customer")
       .send({ email: "  PLAYER@example.test ", portal: "customer" });
@@ -101,7 +103,7 @@ test("3-step forgot password enforces portal roles, blocks cross-portal emails, 
 
     // Cannot verify customer OTP via management portal
     assert.equal(
-      (await request(app)
+      (await testRequest()
         .post("/api/auth/forgot-password/verify")
         .set("X-SanNha-Portal", "management")
         .send({ email: "player@example.test", code: customerEntry.code, portal: "management" })).status,
@@ -110,7 +112,7 @@ test("3-step forgot password enforces portal roles, blocks cross-portal emails, 
 
     // Cannot bypass Step 2 before verifying OTP
     assert.equal(
-      (await request(app)
+      (await testRequest()
         .post("/api/auth/reset-password")
         .set("X-SanNha-Portal", "customer")
         .send({ email: "player@example.test", code: customerEntry.code, newPassword: "newpassword123", portal: "customer" })).status,
@@ -120,35 +122,35 @@ test("3-step forgot password enforces portal roles, blocks cross-portal emails, 
     // Wrong OTP -> 400; correct OTP -> 200; reset -> 200; replay -> 400; login -> 200
     const wrongOtp = customerEntry.code === "000000" ? "111111" : "000000";
     assert.equal(
-      (await request(app)
+      (await testRequest()
         .post("/api/auth/forgot-password/verify")
         .set("X-SanNha-Portal", "customer")
         .send({ email: "player@example.test", code: wrongOtp, portal: "customer" })).status,
       400,
     );
     assert.equal(
-      (await request(app)
+      (await testRequest()
         .post("/api/auth/forgot-password/verify")
         .set("X-SanNha-Portal", "customer")
         .send({ email: "player@example.test", code: customerEntry.code, portal: "customer" })).status,
       200,
     );
     assert.equal(
-      (await request(app)
+      (await testRequest()
         .post("/api/auth/reset-password")
         .set("X-SanNha-Portal", "customer")
         .send({ email: "player@example.test", code: customerEntry.code, newPassword: "newpassword123", portal: "customer" })).status,
       200,
     );
     assert.equal(
-      (await request(app)
+      (await testRequest()
         .post("/api/auth/reset-password")
         .set("X-SanNha-Portal", "customer")
         .send({ email: "player@example.test", code: customerEntry.code, newPassword: "anotherpassword123", portal: "customer" })).status,
       400,
     );
     assert.equal(
-      (await request(app)
+      (await testRequest()
         .post("/api/auth/login")
         .set("X-SanNha-Portal", "customer")
         .send({ identifier: "player@example.test", password: "newpassword123", portal: "customer" })).status,
@@ -156,14 +158,14 @@ test("3-step forgot password enforces portal roles, blocks cross-portal emails, 
     );
 
     // 5. Owner & Admin on management portal -> 200 & sends MANAGEMENT template with exact role
-    const sentOwner = await request(app)
+    const sentOwner = await testRequest()
       .post("/api/auth/forgot-password")
       .set("X-SanNha-Portal", "management")
       .send({ email: "owner@example.test", portal: "management" });
     assert.equal(sentOwner.status, 200);
     assert.deepEqual(sentEmails.get("owner@example.test").options, { management: true, role: "owner" });
 
-    const sentAdmin = await request(app)
+    const sentAdmin = await testRequest()
       .post("/api/auth/forgot-password")
       .set("X-SanNha-Portal", "management")
       .send({ email: "admin@example.test", portal: "management" });
@@ -172,21 +174,21 @@ test("3-step forgot password enforces portal roles, blocks cross-portal emails, 
     assert.deepEqual(adminEntry.options, { management: true, role: "admin" });
 
     assert.equal(
-      (await request(app)
+      (await testRequest()
         .post("/api/auth/forgot-password/verify")
         .set("X-SanNha-Portal", "management")
         .send({ email: "admin@example.test", code: adminEntry.code, portal: "management" })).status,
       200,
     );
     assert.equal(
-      (await request(app)
+      (await testRequest()
         .post("/api/auth/reset-password")
         .set("X-SanNha-Portal", "management")
         .send({ email: "admin@example.test", code: adminEntry.code, newPassword: "adminnewpass123", portal: "management" })).status,
       200,
     );
     assert.equal(
-      (await request(app)
+      (await testRequest()
         .post("/api/auth/login")
         .set("X-SanNha-Portal", "management")
         .send({ identifier: "admin@example.test", password: "adminnewpass123", portal: "management" })).status,

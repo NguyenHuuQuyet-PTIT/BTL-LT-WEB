@@ -85,10 +85,10 @@ test("management accounts and sessions cannot be obtained through public registr
       name: "Sân đã cập nhật", sport: "Cầu lông", city: "Hà Nội", district: "Cầu Giấy", address: "Đường kiểm thử", pricePerHour: 120000, openMinute: 360, closeMinute: 1320,
     })).status, 200);
     assert.equal((await Court.findById(court._id).lean()).name, "Sân đã cập nhật");
-    assert.equal((await testClient().post("/api/auth/forgot-password").send({ email: "managed-owner@example.test" })).status, 200);
+    assert.equal((await testClient().post("/api/auth/forgot-password").set("X-SanNha-Portal", "management").send({ email: "managed-owner@example.test" })).status, 200);
     assert.match(resetCode, /^\d{6}$/);
-    assert.equal((await testClient().post("/api/auth/forgot-password/verify").send({ email: "managed-owner@example.test", code: resetCode })).status, 200);
-    assert.equal((await testClient().post("/api/auth/reset-password").send({ email: "managed-owner@example.test", code: resetCode, newPassword: "newownerpassword123" })).status, 200);
+    assert.equal((await testClient().post("/api/auth/forgot-password/verify").set("X-SanNha-Portal", "management").send({ email: "managed-owner@example.test", code: resetCode })).status, 200);
+    assert.equal((await testClient().post("/api/auth/reset-password").set("X-SanNha-Portal", "management").send({ email: "managed-owner@example.test", code: resetCode, newPassword: "newownerpassword123" })).status, 200);
     assert.equal((await owner.get("/api/owner/courts").set("X-SanNha-Portal", "management")).status, 401);
     assert.equal((await owner.post("/api/auth/login").set("X-SanNha-Portal", "management").send({ email: "managed-owner@example.test", password: "newownerpassword123", portal: "management" })).status, 200);
   } finally {
