@@ -8,6 +8,7 @@ import { Upload } from "../models/Upload.js";
 import { User } from "../models/User.js";
 import { requireAuth, requireManager, requireOwner, resolveAuthUser } from "../middleware/auth.js";
 import {
+  buildCourtPriceTable,
   buildSlots,
   getSlotPrice,
   isFutureSlot,
@@ -141,6 +142,20 @@ function normalizeGallery(value, fallbackImageUrl) {
   return cleaned.length ? cleaned : fallbackImageUrl ? [fallbackImageUrl] : [];
 }
 
+function normalizeSubCourtPhotos(value, subCourts) {
+  if (value == null) return [];
+  if (!Array.isArray(value) || value.length > subCourts.length)
+    throw httpError(400, "Mỗi sân con chỉ có một ảnh đại diện.");
+  const names = new Set(subCourts);
+  return value.map((photo) => {
+    const subCourt = typeof photo?.subCourt === "string" ? photo.subCourt.trim() : "";
+    const imageUrl = typeof photo?.imageUrl === "string" ? photo.imageUrl.trim() : "";
+    if (!names.delete(subCourt) || !imageUrl || imageUrl.length > 500 || !isValidImageUrl(imageUrl))
+      throw httpError(400, "Ảnh phải có đường dẫn hợp lệ và thuộc một sân con trong danh sách.");
+    return { subCourt, imageUrl };
+  });
+}
+
 function publicCourt(court) {
   const { seedKey, ...details } = court;
   const subCourts =
@@ -165,6 +180,7 @@ function publicCourt(court) {
     priceRules,
     amenities,
     gallery,
+    subCourtPhotos: court.subCourtPhotos || [],
     minPricePerHour: prices.length ? Math.min(...prices) : court.pricePerHour,
     maxPricePerHour: prices.length ? Math.max(...prices) : court.pricePerHour,
     ratingAverage: Number(court.ratingAverage || 0),
@@ -173,7 +189,7 @@ function publicCourt(court) {
   };
 }
 
-function courtInput(body = {}) {
+function courtInput(body = {}, currentCourt) {
   const {
     name,
     sport,
@@ -190,6 +206,7 @@ function courtInput(body = {}) {
     priceRules,
     amenities,
     gallery,
+    subCourtPhotos,
   } = body;
   const fields = [name, city, district, address];
   if (
@@ -222,6 +239,11 @@ function courtInput(body = {}) {
       throw httpError(400, error.message);
     }
   }
+  const courtNames = normalizeSubCourts(subCourts);
+  const previousGallery = currentCourt?.gallery?.filter((url) => url !== currentCourt.imageUrl);
+  const previousPhotos = currentCourt?.subCourtPhotos?.filter((photo) =>
+    courtNames.includes(photo.subCourt),
+  );
   return {
     name,
     sport,
@@ -234,10 +256,14 @@ function courtInput(body = {}) {
     pricePerHour: price,
     openMinute: open,
     closeMinute: close,
-    subCourts: normalizeSubCourts(subCourts),
+    subCourts: courtNames,
     priceRules: normalizedRules,
     amenities: normalizeAmenities(amenities),
-    gallery: normalizeGallery(gallery, cleanImageUrl),
+    gallery: normalizeGallery(gallery === undefined ? previousGallery : gallery, cleanImageUrl),
+    subCourtPhotos: normalizeSubCourtPhotos(
+      subCourtPhotos === undefined ? previousPhotos : subCourtPhotos,
+      courtNames,
+    ),
   };
 }
 
@@ -394,7 +420,17 @@ courtsRouter.get("/:id", async (req, res) => {
     .populate("owner", "name")
     .lean();
   if (!court) throw httpError(404, "Không tìm thấy sân.");
-  res.json({ court: publicCourt(court) });
+  const detail = publicCourt(court);
+  const priceTable = buildCourtPriceTable(detail);
+  const hourlyPrices = priceTable.map((row) => row.pricePerHour);
+  res.json({
+    court: {
+      ...detail,
+      priceTable,
+      minPricePerHour: Math.min(...hourlyPrices),
+      maxPricePerHour: Math.max(...hourlyPrices),
+    },
+  });
 });
 
 courtsRouter.get("/:id/availability", async (req, res) => {
@@ -558,7 +594,7 @@ courtsRouter.put("/:id", requireAuth, requireManager, async (req, res) => {
   });
   if (!court)
     throw httpError(404, "Không tìm thấy sân hoặc bạn không có quyền quản lý.");
-  const updates = courtInput(req.body);
+  const updates = courtInput(req.body, court);
   if (
     updates.openMinute !== court.openMinute ||
     updates.closeMinute !== court.closeMinute ||
@@ -596,7 +632,9 @@ courtsRouter.put("/:id", requireAuth, requireManager, async (req, res) => {
   }
   if (previousImage && previousImage !== court.imageUrl) {
     const match = /^\/api\/courts\/uploads\/([a-f0-9]{24})$/i.exec(previousImage);
-    if (match && (await Court.countDocuments({ imageUrl: previousImage })) === 0) {
+    if (match && !(await Court.exists({
+      $or: [{ imageUrl: previousImage }, { gallery: previousImage }, { "subCourtPhotos.imageUrl": previousImage }],
+    }))) {
       await Upload.deleteOne({ _id: match[1] });
     }
   }

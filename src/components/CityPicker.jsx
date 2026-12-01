@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, MapPin } from "lucide-react";
+import { Check, ChevronDown, MapPin } from "lucide-react";
 import { api } from "../lib/api";
 import "./CityPicker.css";
 
-export default function CityPicker({ value, onChange }) {
+export default function CityPicker({ value, onChange, fixedOptions }) {
   const [cities, setCities] = useState([]);
   const [status, setStatus] = useState("loading");
   const [reload, setReload] = useState(0);
@@ -13,9 +13,10 @@ export default function CityPicker({ value, onChange }) {
   const trigger = useRef(null);
   const list = useRef(null);
   const id = useId();
-  const options = ["", ...cities];
+  const options = fixedOptions ?? ["", ...cities];
 
   useEffect(() => {
+    if (fixedOptions) return;
     let active = true;
     setStatus("loading");
     api("/courts/cities")
@@ -26,7 +27,7 @@ export default function CityPicker({ value, onChange }) {
       })
       .catch(() => { if (active) setStatus("error"); });
     return () => { active = false; };
-  }, [reload]);
+  }, [fixedOptions, reload]);
 
   useEffect(() => {
     function closeOutside(event) {
@@ -57,7 +58,11 @@ export default function CityPicker({ value, onChange }) {
     } else if (open && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       choose(options[highlight]);
-    } else if (event.key === "Escape") {
+    } else if (open && event.key === "Escape") {
+      if (fixedOptions) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       setOpen(false);
     } else if (open && (event.key === "Home" || event.key === "End")) {
       event.preventDefault();
@@ -68,7 +73,7 @@ export default function CityPicker({ value, onChange }) {
   }
 
   return (
-    <div className="search-field city-picker" ref={wrapper}>
+    <div className={fixedOptions ? "city-picker" : "search-field city-picker"} ref={wrapper}>
       <button ref={trigger} className="city-picker-trigger" type="button" role="combobox"
         aria-label={`Khu vực: ${value || "Tất cả khu vực"}`} aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined}
@@ -83,16 +88,17 @@ export default function CityPicker({ value, onChange }) {
         <div ref={list} id={`${id}-list`} role="listbox" aria-label="Tỉnh thành có sân">
           {options.map((city, index) => (
             <button key={city || "all"} id={`${id}-option-${index}`} data-index={index}
-              type="button" role="option" aria-selected={value === city}
+              type="button" role="option" tabIndex={fixedOptions ? -1 : undefined} aria-selected={value === city}
               className={index === highlight ? "is-highlighted" : ""}
               onMouseEnter={() => setHighlight(index)} onClick={() => choose(city)}>
               <MapPin size={15} aria-hidden="true" /> {city || "Tất cả khu vực"}
+              {fixedOptions && value === city && <Check className="city-picker-check" size={16} aria-hidden="true" />}
             </button>
           ))}
         </div>
-        {status === "loading" && <div className="city-picker-empty">Đang tải danh sách khu vực...</div>}
-        {status === "error" && <div className="city-picker-empty">Không tải được danh sách. <button type="button" onClick={() => setReload((v) => v + 1)}>Thử lại</button></div>}
-        {status === "ready" && !cities.length && <div className="city-picker-empty">Chưa có khu vực nào có sân.</div>}
+        {!fixedOptions && status === "loading" && <div className="city-picker-empty">Đang tải danh sách khu vực...</div>}
+        {!fixedOptions && status === "error" && <div className="city-picker-empty">Không tải được danh sách. <button type="button" onClick={() => setReload((v) => v + 1)}>Thử lại</button></div>}
+        {!fixedOptions && status === "ready" && !cities.length && <div className="city-picker-empty">Chưa có khu vực nào có sân.</div>}
       </div>}
     </div>
   );

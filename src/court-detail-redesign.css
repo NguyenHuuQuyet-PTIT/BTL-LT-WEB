@@ -78,10 +78,9 @@
 }
 .court-detail-page .schedule-header { align-items: center; margin-bottom: 20px; }
 .court-detail-page .schedule-header h2 { font-size: clamp(22px, 2vw, 27px); }
-.court-detail-page .schedule-header p:not(.section-kicker) {
-  color: #617b7d;
-  font-size: 13px;
-  line-height: 1.65;
+.court-detail-page .info-intro {
+  padding: 0;
+  border-bottom: 0;
 }
 .court-detail-page .date-control {
   flex-shrink: 0;

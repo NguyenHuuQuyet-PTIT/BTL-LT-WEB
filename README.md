@@ -48,6 +48,8 @@ Chạy `node --test test-chatbot` hoặc `node --test server/tests/assistant.tes
 
 ## Chạy dự án
 
+Để nạp danh mục 50 sân tham khảo, chạy `npm run seed:catalog` sau khi đã có tài khoản admin hoặc chủ sân. Có thể chỉ định tài khoản quản lý qua `SEED_OWNER_EMAIL` trong `.env`. Lệnh dùng lại hồ sơ mẫu đã nhận diện và giữ ID, lịch đặt cùng giá đang cấu hình. Ảnh được lưu trong dự án. Lịch, giá đặt và đánh giá của khách được quản lý trên Mân Đàn.FC.
+
 ```bash
 npm run dev
 ```
@@ -60,6 +62,9 @@ Sau khi thay đổi `.env` hoặc mã backend, dừng ứng dụng bằng **Ctrl
 
 ## Cấu hình chức năng cần thiết
 
+- **Dự báo thời tiết:** dữ liệu lấy từ [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Dự báo thông thường hiển thị khoảng nhiệt độ và xác suất mưa cao nhất theo giờ của ngày đó. API miễn phí dành cho dự án phi thương mại. Xem [điều khoản Open-Meteo](https://open-meteo.com/en/terms) nếu triển khai thương mại.
+- **Dự báo đến 30 ngày:** 16 ngày đầu dùng dự báo thông thường. Ngày 17 đến 30 dùng [Open-Meteo GEFS 0,5°](https://open-meteo.com/en/docs/ensemble-api) và có nhãn dự báo xa. Tỷ lệ mưa ở phần này là tỷ lệ thành viên mô hình có tổng lượng mưa trong ngày từ 1 mm trở lên. Gợi ý đặt sân chỉ áp dụng cho dự báo thông thường.
+- **Gợi ý đặt sân ngoài trời:** hiển thị “Không nên đặt” khi dự báo có dông, mưa lớn, băng hoặc tuyết, hoặc khi xác suất mưa cao nhất trong ngày đạt 70% trở lên. Đây là ngưỡng dùng trong ứng dụng và gợi ý tính theo ngày đã chọn.
 - **Xác thực email và quên mật khẩu:** điền `SMTP_USER` bằng Gmail gửi thư và `SMTP_PASSWORD` bằng [mật khẩu ứng dụng Google](https://myaccount.google.com/apppasswords). Khách cần xác thực email hoặc số điện thoại trước khi đặt sân.
 - **Thanh toán VietQR:** điền `PAYMENT_BANK_CODE`, `PAYMENT_ACCOUNT_NO` và `PAYMENT_ACCOUNT_NAME`.
 - **Đăng nhập Google, SMS và webhook thanh toán:** cấu hình dịch vụ tương ứng và điền các biến trong `.env.example` nếu sử dụng. URI chuyển hướng Google trên máy là `http://127.0.0.1:5173/api/auth/google/callback`.

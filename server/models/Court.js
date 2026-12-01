@@ -23,6 +23,14 @@ const priceRuleSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const subCourtPhotoSchema = new mongoose.Schema(
+  {
+    subCourt: { type: String, required: true, trim: true, maxlength: 40 },
+    imageUrl: { type: String, required: true, trim: true, maxlength: 500 },
+  },
+  { _id: false },
+);
+
 const courtSchema = new mongoose.Schema(
   {
     owner: {
@@ -52,9 +60,13 @@ const courtSchema = new mongoose.Schema(
     priceRules: { type: [priceRuleSchema], default: () => [] },
     amenities: { type: [String], default: () => [] },
     gallery: { type: [String], default: () => [] },
+    subCourtPhotos: { type: [subCourtPhotoSchema], default: () => [] },
     ratingAverage: { type: Number, default: 0, min: 0, max: 5 },
     ratingCount: { type: Number, default: 0, min: 0 },
     seedKey: { type: String, trim: true },
+    catalogImported: { type: Boolean, default: false },
+    referencePrice: { type: String, trim: true, maxlength: 200, default: "" },
+    referenceReview: { type: String, trim: true, maxlength: 500, default: "" },
     active: { type: Boolean, default: true, index: true },
   },
   { timestamps: true },

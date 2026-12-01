@@ -38,6 +38,7 @@ import {
 } from "../lib/format";
 import { setCart } from "../store";
 import { ConfirmDialog, CourtVisual, ErrorNotice } from "../components/Common";
+import WeatherForecast from "../components/WeatherForecast";
 import "../court-detail-redesign.css";
 
 const TABS = [
@@ -313,9 +314,10 @@ export default function CourtDetail() {
       </div>
     );
 
-  const mapQuery = encodeURIComponent(
-    `${court.name}, ${court.address}, ${court.district}, ${court.city}`,
-  );
+  const locationText = court.catalogImported
+    ? court.address
+    : `${court.address}, ${court.district}, ${court.city}`;
+  const mapQuery = encodeURIComponent(`${court.name}, ${locationText}`);
   const gallery =
     Array.isArray(court.gallery) && court.gallery.length
       ? court.gallery
@@ -327,9 +329,9 @@ export default function CourtDetail() {
     Number.isFinite(court.maxPricePerHour) &&
     court.minPricePerHour < court.maxPricePerHour;
   const totalSelected = selected.reduce((sum, item) => sum + item.price, 0);
-  const priceRules =
-    Array.isArray(court.priceRules) && court.priceRules.length
-      ? court.priceRules
+  const priceTable =
+    Array.isArray(court.priceTable) && court.priceTable.length
+      ? court.priceTable
       : [
           {
             label: "Giá tiêu chuẩn",
@@ -352,7 +354,7 @@ export default function CourtDetail() {
           <span className="category-text">{court.sport}</span>
           <h1>{court.name}</h1>
           <p>
-            <MapPin size={17} /> {court.address}, {court.district}, {court.city}
+            <MapPin size={17} /> {locationText}
             <a
               className="detail-map-link"
               href={`https://www.google.com/maps/search/?api=1&query=${mapQuery}`}
@@ -390,7 +392,7 @@ export default function CourtDetail() {
               </a>
             )}
             <span>
-              <ShieldCheck size={18} /> Xác nhận lịch trực tuyến
+              <ShieldCheck size={18} /> {court.catalogImported ? "Lịch trên Mân Đàn.FC" : "Xác nhận lịch trực tuyến"}
             </span>
             {reviewsState.ratingCount > 0 && (
               <span>
@@ -428,14 +430,7 @@ export default function CourtDetail() {
           {tab === "schedule" && (
             <section className="schedule-section">
               <div className="schedule-header">
-                <div>
-                  <p className="section-kicker">MA TRẬN ĐẶT SÂN 30 PHÚT</p>
-                  <h2>Chọn sân con và khung giờ</h2>
-                  <p>
-                    Bấm vào các ô còn trống để chọn một hoặc nhiều khung giờ liên
-                    tiếp.
-                  </p>
-                </div>
+                <h2>Chọn sân con và khung giờ</h2>
                 <label className="date-control">
                   <CalendarDays size={18} />
                   <span className="sr-only">Ngày đặt sân</span>
@@ -460,6 +455,7 @@ export default function CourtDetail() {
                     key={day.date}
                     type="button"
                     className={`date-chip ${date === day.date ? "active" : ""} ${day.isWeekend ? "weekend" : ""}`}
+                    aria-pressed={date === day.date}
                     onClick={() => setDate(day.date)}
                   >
                     <span>{day.weekdayLabel}</span>
@@ -584,12 +580,10 @@ export default function CourtDetail() {
             <section className="panel tab-panel">
               <div className="section-heading compact">
                 <div>
-                  <p className="section-kicker">BẢNG GIÁ THEO KHUNG GIỜ</p>
                   <h2>Đơn giá thuê sân</h2>
-                  <p>
-                    Đặt theo đơn vị 30 phút (giá mỗi ô bằng một nửa đơn giá theo
-                    giờ).
-                  </p>
+                  {court.referencePrice && (
+                    <p>Giá tham khảo từ cơ sở <strong>{court.referencePrice}</strong></p>
+                  )}
                 </div>
               </div>
               <div className="table-scroll">
@@ -604,7 +598,7 @@ export default function CourtDetail() {
                     </tr>
                   </thead>
                   <tbody>
-                    {priceRules.map((rule, index) => (
+                    {priceTable.map((rule, index) => (
                       <tr key={`${rule.dayType}-${rule.startMinute}-${index}`}>
                         <td>
                           <strong>{rule.label || "Khung giờ"}</strong>
@@ -616,7 +610,7 @@ export default function CourtDetail() {
                         <td>
                           <strong>{money(rule.pricePerHour)}</strong>
                         </td>
-                        <td>{money(Math.round(rule.pricePerHour / 2))}</td>
+                        <td>{money(rule.pricePerSlot ?? Math.round(rule.pricePerHour / 2))}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -627,12 +621,9 @@ export default function CourtDetail() {
 
           {tab === "info" && (
             <section className="panel tab-panel">
-              <div className="detail-about detail-about-inline">
+              <div className="detail-about info-intro">
                 <h2>Giới thiệu &amp; cơ sở vật chất</h2>
-                <p>
-                  {court.description ||
-                    "Chọn thời gian phù hợp và đặt sân trực tiếp trên Mân Đàn.FC."}
-                </p>
+                {court.description && <p>{court.description}</p>}
               </div>
               <div className="info-subcourts">
                 <h3>Danh sách sân con ({court.subCourts?.length || 1})</h3>
@@ -644,17 +635,17 @@ export default function CourtDetail() {
                   ))}
                 </div>
               </div>
-              {amenities.length > 0 && (
+              {(amenities.length > 0 || court.catalogImported) && (
                 <div className="info-amenities">
                   <h3>Tiện ích tại sân</h3>
-                  <div className="amenities-grid">
+                  {amenities.length ? <div className="amenities-grid">
                     {amenities.map((amenity) => (
                       <div className="amenity-item" key={amenity}>
                         <CheckCircle2 size={17} />
                         <span>{amenity}</span>
                       </div>
                     ))}
-                  </div>
+                  </div> : <p>Chưa có thông tin tiện ích được công bố.</p>}
                 </div>
               )}
             </section>
@@ -707,6 +698,13 @@ export default function CourtDetail() {
                   </p>
                 </div>
               </div>
+
+              {court.referenceReview && (
+                <div className="detail-about detail-about-inline">
+                  <h3>Nhận xét từ bài giới thiệu của Alobo</h3>
+                  <p>{court.referenceReview}</p>
+                </div>
+              )}
 
               {reviewsState.canReview && (
                 <form className="review-form form-stack" onSubmit={submitReview}>
@@ -829,6 +827,8 @@ export default function CourtDetail() {
           </div>
         </aside>
       </div>
+
+      <WeatherForecast key={court._id} city={court.city} district={court.district} today={currentToday} date={date} />
 
       <dialog
         ref={lightboxRef}
