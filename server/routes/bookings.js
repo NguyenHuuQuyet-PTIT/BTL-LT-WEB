@@ -2,7 +2,7 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
 import crypto from "node:crypto";
-import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
+import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { Court } from "../models/Court.js";
 import { User } from "../models/User.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -42,7 +42,7 @@ bookingsRouter.get("/mine", async (req, res) => {
       { status: { $ne: "pending_payment" } },
       { status: "pending_payment", cancellationRequestedAt: { $ne: null } },
     ],
-    source: { $ne: "owner_lock" },
+    source: customerBookingSource,
   })
     .sort({ date: -1, startMinute: -1 })
     .limit(200)
@@ -261,7 +261,7 @@ bookingsRouter.get("/group/:code/payment", async (req, res) => {
     user: req.user._id,
     bookingCode: code,
     status: { $in: ["confirmed", "pending_payment"] },
-    source: { $ne: "owner_lock" },
+    source: customerBookingSource,
   }).lean();
   if (!items.length) throw httpError(404, "Không tìm thấy đơn đặt sân.");
   if (items.some((item) => item.cancellationRequestedAt))
@@ -310,7 +310,7 @@ bookingsRouter.patch("/group/:code/deposit-claim", claimLimit, async (req, res) 
     await session.withTransaction(async () => {
       const existing = await Booking.find({
         user: req.user._id, bookingCode: code,
-        status: { $in: ["confirmed", "pending_payment"] }, source: { $ne: "owner_lock" },
+        status: { $in: ["confirmed", "pending_payment"] }, source: customerBookingSource,
       }).session(session).lean();
       if (!existing.length) throw httpError(404, "Không tìm thấy đơn đặt sân.");
       if (existing.some((item) => item.cancellationRequestedAt))
@@ -330,7 +330,7 @@ bookingsRouter.patch("/group/:code/deposit-claim", claimLimit, async (req, res) 
   const bookings = await Booking.find({
     user: req.user._id,
     bookingCode: code,
-    source: { $ne: "owner_lock" },
+    source: customerBookingSource,
   })
     .sort({ startMinute: 1 })
     .lean();
@@ -348,7 +348,7 @@ bookingsRouter.patch("/group/:code/cancel", async (req, res) => {
   try {
     await session.withTransaction(async () => {
       const existing = await Booking.find({
-        user: req.user._id, bookingCode: code, status: { $in: ["confirmed", "pending_payment"] }, source: { $ne: "owner_lock" },
+        user: req.user._id, bookingCode: code, status: { $in: ["confirmed", "pending_payment"] }, source: customerBookingSource,
       }).session(session).lean();
       if (!existing.length) throw httpError(404, "Không tìm thấy đơn đặt sân.");
       if (existing.some((b) => !isFutureSlot(b.date, b.startMinute)))
@@ -375,7 +375,7 @@ bookingsRouter.patch("/:id/cancel", async (req, res) => {
   const booking = await Booking.findOne({
     _id: req.params.id,
     user: req.user._id,
-    source: { $ne: "owner_lock" },
+    source: customerBookingSource,
   });
   if (!booking) throw httpError(404, "Không tìm thấy lịch đặt.");
   if (!["confirmed", "pending_payment"].includes(booking.status))

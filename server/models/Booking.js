@@ -47,9 +47,11 @@ const bookingSchema = new mongoose.Schema(
     },
     source: {
       type: String,
-      enum: ["online", "owner_lock"],
+      enum: ["online", "owner_lock", "tournament"],
       default: "online",
     },
+    tournament: { type: mongoose.Schema.Types.ObjectId, ref: "Tournament" },
+    tournamentMatch: String,
     note: {
       type: String,
       trim: true,
@@ -95,13 +97,14 @@ bookingSchema.index(
 );
 
 export const Booking = mongoose.model("Booking", bookingSchema);
+export const customerBookingSource = { $nin: ["owner_lock", "tournament"] };
 
-export async function releaseExpiredPendingBookings(extraFilter = {}) {
+export async function releaseExpiredPendingBookings(extraFilter = {}, options = {}) {
   await Booking.deleteMany({
     status: "pending_payment",
     holdExpiresAt: { $lte: new Date() },
     ...extraFilter,
-  });
+  }, options);
 }
 
 export async function migrateBookingIndexes() {

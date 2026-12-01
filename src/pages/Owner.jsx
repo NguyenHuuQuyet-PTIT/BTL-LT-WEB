@@ -1150,6 +1150,7 @@ export function OwnerSchedule({ admin = false }) {
             <span><i /> Trống (bấm để chọn khóa)</span>
             <span><i className="selected" /> Đang chọn khóa</span>
             <span><i className="locked" /> Đã khóa (bấm để mở)</span>
+            <span><i className="tournament-reserved" /> Đã dành cho giải đấu</span>
             <span><i className="booked" /> Khách đã đặt (bấm để xử lý)</span>
             <span className="slot-live-clock">
               <Clock3 size={13} /> Hiện tại: {currentTimeLabel(now)}
@@ -1189,7 +1190,7 @@ export function OwnerSchedule({ admin = false }) {
                           (item) => item.subCourt === row.subCourt && item.startMinute === slot.startMinute,
                         );
                         const cls =
-                          slot.status === "locked"
+                          slot.status === "tournament" ? "tournament-reserved" : slot.status === "locked"
                             ? "locked"
                             : slot.status === "booked"
                               ? "booked"
@@ -1210,7 +1211,7 @@ export function OwnerSchedule({ admin = false }) {
                                 }
                               }}
                             >
-                              {slot.status === "locked"
+                              {slot.status === "tournament" ? "Giải đấu" : slot.status === "locked"
                                 ? "Khóa"
                                 : slot.status === "booked"
                                   ? slot.bookingCode || "Đặt"
@@ -1253,7 +1254,9 @@ export function OwnerSchedule({ admin = false }) {
                 <strong>
                   {activeCell.subCourt} · {time(activeCell.startMinute)}–{time(activeCell.startMinute + 30)}
                 </strong>
-                {activeCell.status === "locked" ? (
+                {activeCell.status === "tournament" ? (
+                  <p>Đã dành cho giải đấu</p>
+                ) : activeCell.status === "locked" ? (
                   <p>Trạng thái: Đã khóa ({activeCell.note || "Khóa tại quầy"})</p>
                 ) : (
                   <p>
@@ -1268,10 +1271,12 @@ export function OwnerSchedule({ admin = false }) {
                     {activeCell.cancellationRequestedAt && <span className="status pending">Chờ xác nhận hủy</span>}
                   </p>
                 )}
-                {activeCell.status !== "locked" && <BookingTimeline booking={activeCell} />}
+                {activeCell.status === "booked" && <BookingTimeline booking={activeCell} />}
               </div>
               <div className="owner-cell-actions">
-                {activeCell.status === "locked" ? (
+                {activeCell.status === "tournament" ? (
+                  <Link className="button button-secondary" to={`/${admin ? "admin" : "owner"}/tournaments/${activeCell.tournamentId}`}>Xem giải đấu</Link>
+                ) : activeCell.status === "locked" ? (
                   <button
                     type="button"
                     className="button button-secondary"

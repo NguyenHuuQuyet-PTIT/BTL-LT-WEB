@@ -2,7 +2,7 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { rateLimit } from "express-rate-limit";
 import { Court, SPORTS } from "../models/Court.js";
-import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
+import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { Review, recomputeCourtRating } from "../models/Review.js";
 import { Upload } from "../models/Upload.js";
 import { User } from "../models/User.js";
@@ -470,11 +470,13 @@ courtsRouter.get("/:id/availability", async (req, res) => {
     slots: times.map((startMinute) => {
       const source = occupiedMap.get(`${subCourt}:${startMinute}`);
       const locked = source === "owner_lock";
-      const booked = Boolean(source) && !locked;
+      const tournamentReserved = source === "tournament";
+      const booked = Boolean(source) && !locked && !tournamentReserved;
       return {
         startMinute,
         booked,
         locked,
+        tournamentReserved,
         available: !source && isFutureSlot(req.query.date, startMinute),
         price: getSlotPrice(court, req.query.date, startMinute),
       };
@@ -511,7 +513,7 @@ courtsRouter.get("/:id/reviews", async (req, res) => {
       court: court._id,
       user: user._id,
       status: "confirmed",
-      source: { $ne: "owner_lock" },
+      source: customerBookingSource,
     });
     canReview = Boolean(hasBooked);
     myReview =
@@ -542,7 +544,7 @@ courtsRouter.post("/:id/reviews", requireAuth, reviewLimit, async (req, res) => 
     court: court._id,
     user: req.user._id,
     status: "confirmed",
-    source: { $ne: "owner_lock" },
+    source: customerBookingSource,
   });
   if (!hasBooked)
     throw httpError(403, "Bạn cần đặt sân này trước khi gửi đánh giá.");

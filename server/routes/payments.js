@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
-import { Booking } from "../models/Booking.js";
+import { Booking, customerBookingSource } from "../models/Booking.js";
 import { httpError } from "../lib/http.js";
 import { getPaymentConfig } from "../lib/vietqr.js";
 
@@ -189,7 +189,7 @@ paymentsRouter.post("/webhook", webhookLimit, async (req, res) => {
     const items = await Booking.find({
       bookingCode,
       status: { $in: ["confirmed", "pending_payment"] },
-      source: { $ne: "owner_lock" },
+      source: customerBookingSource,
     }).lean();
 
     if (!items.length) {
@@ -229,7 +229,7 @@ paymentsRouter.post("/webhook", webhookLimit, async (req, res) => {
       {
         _id: { $in: items.map((item) => item._id) },
         status: { $in: ["confirmed", "pending_payment"] },
-        source: { $ne: "owner_lock" },
+        source: customerBookingSource,
       },
       [{
         $set: {

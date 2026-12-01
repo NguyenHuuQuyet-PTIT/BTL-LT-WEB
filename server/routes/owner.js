@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { Court } from "../models/Court.js";
-import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
+import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { requireAuth, requireOwner } from "../middleware/auth.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 import {
@@ -51,7 +51,7 @@ ownerRouter.get("/bookings", async (req, res) => {
   const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1));
   const filter = await restrictToBookingGroup({
     court: { $in: courtIds },
-    source: { $ne: "owner_lock" },
+    source: customerBookingSource,
   }, typeof req.query.booking === "string" ? req.query.booking : "");
   res.json(await listBookingGroups(filter, page));
 });

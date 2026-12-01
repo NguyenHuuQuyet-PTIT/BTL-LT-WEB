@@ -19,6 +19,7 @@ import {
   Phone,
   Search,
   ShoppingBag,
+  Trophy,
   UserRound,
   X,
 } from "lucide-react";
@@ -144,6 +145,9 @@ export function Layout() {
             </NavLink>
             <NavLink to="/bookings" onClick={() => setMenuOpen(false)}>
               <CalendarDays size={17} /> Lịch đặt
+            </NavLink>
+            <NavLink to="/tournaments" onClick={() => setMenuOpen(false)}>
+              <Trophy size={17} /> Giải đấu
             </NavLink>
             {!user && (
               <Link

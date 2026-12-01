@@ -68,3 +68,9 @@ npm run admin:grant -- email@example.com
 ```
 
 Thay `email@example.com` bằng email đã đăng ký, sau đó đăng nhập tại trang quản lý. Nếu database chưa có sân, admin có thể thêm sân trong khu quản lý.
+
+## Giải đấu loại trực tiếp
+
+- Trên trang khách, mở **Giải đấu** cạnh **Tìm sân** và **Lịch đặt**. Trưởng đội đăng nhập để gửi đơn và theo dõi trạng thái, lịch thi đấu và kết quả.
+- Trên trang quản lý, chọn **Giải đấu** để mở giải tại sân được giao, duyệt đội, bốc thăm khi đủ số đội, xếp giờ và công bố. Giải 8 đội có 4 trận tứ kết, 2 trận bán kết và 1 trận chung kết.
+- Khi công bố hoặc đổi lịch, hệ thống giữ khung 30 phút bằng cùng cơ chế chống trùng lịch đặt sân. Chủ sân xác nhận tỷ số sau khi hết giờ trận. Đội thắng tự động vào vòng tiếp theo và kết quả chung kết xác định đội vô địch.

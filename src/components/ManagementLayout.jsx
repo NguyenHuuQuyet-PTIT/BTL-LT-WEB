@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { BarChart3, CalendarClock, ClipboardList, LayoutDashboard, LogOut, Menu, Store, TrendingUp, UserRound, Users, X } from "lucide-react";
+import { BarChart3, CalendarClock, ClipboardList, LayoutDashboard, LogOut, Menu, Store, TrendingUp, Trophy, UserRound, Users, X } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import BrandIcon from "./BrandIcon";
 import { ManagementNotifications } from "./ManagementNotifications";
@@ -18,6 +18,7 @@ export function ManagementLayout() {
         ["/admin/courts", "Danh sách sân", Store],
         ["/admin/schedule", "Lịch & khóa giờ", CalendarClock],
         ["/admin/bookings", "Lịch đặt", ClipboardList],
+        ["/admin/tournaments", "Giải đấu", Trophy],
         ["/admin/users", "Tài khoản", Users],
         ["/admin/account", "Tài khoản của tôi", UserRound],
       ]
@@ -27,6 +28,7 @@ export function ManagementLayout() {
         ["/owner/courts", "Sân của tôi", Store],
         ["/owner/schedule", "Lịch & khóa giờ", CalendarClock],
         ["/owner/bookings", "Lịch đặt", ClipboardList],
+        ["/owner/tournaments", "Giải đấu", Trophy],
         ["/owner/account", "Tài khoản của tôi", UserRound],
       ];
 

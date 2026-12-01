@@ -500,6 +500,7 @@ export default function CourtDetail() {
                     <span>
                       <i className="locked" /> Khóa
                     </span>
+                    <span><i className="tournament-reserved" /> Đã dành cho giải đấu</span>
                     <span className="slot-live-clock">
                       <Clock3 size={13} /> Hiện tại: {currentTimeLabel(now)}
                     </span>
@@ -535,11 +536,12 @@ export default function CourtDetail() {
                               );
                               const statusClass = isSelected
                                 ? "selected"
-                                : slot.locked
+                                : slot.tournamentReserved ? "tournament-reserved" : slot.locked
                                   ? "locked"
                                   : slot.booked
                                     ? "booked"
                                     : "";
+                              const slotLabel = slot.tournamentReserved ? "Đã dành cho giải đấu" : slot.locked ? "Khóa" : slot.booked ? "Đã đặt" : money(slot.price);
                               return (
                                 <td key={`${row.subCourt}-${slot.startMinute}`}>
                                   <button
@@ -547,8 +549,8 @@ export default function CourtDetail() {
                                     className={`slot matrix-cell ${statusClass}`}
                                     disabled={!slot.available}
                                     aria-pressed={isSelected}
-                                    aria-label={`${row.subCourt}, ${time(slot.startMinute)} đến ${time(slot.startMinute + 30)}, ${slot.locked ? "Khóa" : slot.booked ? "Đã đặt" : money(slot.price)}`}
-                                    title={`${row.subCourt} · ${time(slot.startMinute)}–${time(slot.startMinute + 30)} · ${slot.locked ? "Đã khóa tại quầy" : money(slot.price)}`}
+                                    aria-label={`${row.subCourt}, ${time(slot.startMinute)} đến ${time(slot.startMinute + 30)}, ${slotLabel}`}
+                                    title={`${row.subCourt} · ${time(slot.startMinute)}–${time(slot.startMinute + 30)} · ${slotLabel}`}
                                     onClick={() =>
                                       toggle(
                                         row.subCourt,
@@ -557,7 +559,7 @@ export default function CourtDetail() {
                                       )
                                     }
                                   >
-                                    {slot.locked
+                                    {slot.tournamentReserved ? slotLabel : slot.locked
                                       ? "Khóa"
                                       : slot.booked
                                         ? "Đã đặt"
