@@ -48,6 +48,11 @@ npm run dev
 
 Sau khi thay đổi `.env` hoặc mã backend, dừng ứng dụng bằng **Ctrl+C** và chạy lại `npm run dev`.
 
+## Tìm đồng đội và đội nhóm
+
+- Đăng nhập bằng tài khoản khách và mở **Tìm đồng đội** (`/community`) để đăng bài tìm người chơi, lọc theo môn và khu vực, tham gia hoặc rời trận và bình luận.
+- Vào **Tài khoản → Đội nhóm** (`/teams`) để tạo nhóm, thêm thành viên bằng email hoặc số điện thoại, trò chuyện, xem thông báo và chia đều chi phí. Thành viên báo đã chuyển tiền và người tạo nhóm xác nhận trong ứng dụng. Việc chuyển tiền diễn ra bên ngoài ứng dụng.
+
 ## Cấu hình chức năng cần thiết
 
 - **Xác thực email và quên mật khẩu:** điền `SMTP_USER` bằng Gmail gửi thư và `SMTP_PASSWORD` bằng [mật khẩu ứng dụng Google](https://myaccount.google.com/apppasswords). Khách cần xác thực email hoặc số điện thoại trước khi đặt sân.

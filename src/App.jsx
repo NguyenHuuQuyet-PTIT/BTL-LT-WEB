@@ -17,6 +17,8 @@ const Auth = lazy(() => import("./pages/Auth"));
 const Cart = lazy(() => import("./pages/Cart"));
 const Bookings = lazy(() => import("./pages/Bookings"));
 const Account = lazy(() => import("./pages/Account"));
+const Community = lazy(() => import("./pages/Community"));
+const Teams = lazy(() => import("./pages/Teams"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const OwnerCourts = lazy(() =>
   import("./pages/Owner").then((module) => ({ default: module.OwnerCourts })),
@@ -141,6 +143,8 @@ export default function App() {
           <Route element={<Protected />}>
             <Route path="bookings" element={<Bookings />} />
             <Route path="account" element={<Account />} />
+            <Route path="community" element={<Community />} />
+            <Route path="teams" element={<Teams />} />
           </Route>
           <Route
             path="*"
