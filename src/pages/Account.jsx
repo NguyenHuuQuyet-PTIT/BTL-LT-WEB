@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Eye, EyeOff, KeyRound } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound, UsersRound } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { api } from "../lib/api";
 import { ErrorNotice } from "../components/Common";
 import { VerificationPrompt } from "../components/VerificationPrompt";
+import "../social.css";
 
 export default function Account({ management = false }) {
   const { user, updateProfile, verify } = useAuth();
@@ -91,6 +92,18 @@ export default function Account({ management = false }) {
         <h1>Tài khoản của bạn</h1>
         <p>Cập nhật thông tin liên hệ và phương thức đăng nhập.</p>
       </div>
+      {!management && (
+        <section className="panel team-account-entry">
+          <div>
+            <UsersRound size={20} />
+            <span>
+              <strong>Đội nhóm</strong>
+              <small>Thêm bạn chơi, trò chuyện và theo dõi chi phí chung.</small>
+            </span>
+          </div>
+          <Link className="button button-secondary" to="/teams">Mở đội nhóm</Link>
+        </section>
+      )}
       <form className="panel form-stack" onSubmit={submit}>
         {error && <ErrorNotice message={error} />}
         {success && (

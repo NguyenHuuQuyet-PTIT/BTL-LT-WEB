@@ -20,6 +20,7 @@ import {
   Search,
   ShoppingBag,
   UserRound,
+  UsersRound,
   X,
 } from "lucide-react";
 import { useAuth } from "../AuthContext";
@@ -142,6 +143,9 @@ export function Layout() {
             >
               <Search size={17} /> Tìm sân
             </NavLink>
+            <NavLink to="/community" onClick={() => setMenuOpen(false)}>
+              <UsersRound size={17} /> Tìm đồng đội
+            </NavLink>
             <NavLink to="/bookings" onClick={() => setMenuOpen(false)}>
               <CalendarDays size={17} /> Lịch đặt
             </NavLink>
@@ -183,6 +187,9 @@ export function Layout() {
                   <div className="account-dropdown">
                     <Link to="/account" onClick={() => setAccountOpen(false)}>
                       <UserRound size={16} /> Tài khoản
+                    </Link>
+                    <Link to="/teams" onClick={() => setAccountOpen(false)}>
+                      <UsersRound size={16} /> Đội nhóm
                     </Link>
                     <button onClick={handleLogout}>
                       <LogOut size={16} /> Đăng xuất
@@ -233,6 +240,7 @@ export function Layout() {
               <Link to="/" state={{ restoreHome: true }}>Tìm sân</Link>
               <Link to="/cart">Giỏ đặt sân</Link>
               <Link to="/bookings">Lịch đặt của bạn</Link>
+              <Link to="/community">Tìm đồng đội</Link>
             </nav>
             <nav className="footer-links" aria-label="Tài khoản">
               <h3>Tài khoản</h3>
