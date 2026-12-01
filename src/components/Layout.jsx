@@ -27,6 +27,7 @@ import { api } from "../lib/api";
 import { cartFingerprint } from "../lib/pendingCheckout";
 import { clearCart, refreshCartScope, store } from "../store";
 import BrandIcon from "./BrandIcon";
+import AIChatWidget from "./AIChatWidget";
 
 export function Layout() {
   const { user, logout } = useAuth();
@@ -209,6 +210,7 @@ export function Layout() {
       <main>
         <Outlet />
       </main>
+      <AIChatWidget />
       <footer className="site-footer">
         <div className="container footer-content">
           <div className="footer-invitation">

@@ -36,6 +36,12 @@ Mở `.env` và điền:
 
 Giữ `PORT=4000` và để trống `VITE_CUSTOMER_ORIGIN`, `VITE_MANAGEMENT_ORIGIN` khi chạy trên máy. Không đưa tệp `.env` lên Git hoặc chia sẻ mật khẩu.
 
+#### Chatbot AI
+
+Chatbot nổi ở góc phải dưới trang khách. Người dùng bấm logo Mân Đàn.FC để mở khung chat. Để bật câu trả lời AI, thêm `OPENAI_API_KEY` vào `.env` trên máy và khởi động lại server; có thể đổi `OPENAI_MODEL` nếu cần. Khóa chỉ dùng ở backend. Nội dung người dùng gửi trong khung chat được chuyển tới OpenAI để tạo câu trả lời; không gửi mật khẩu, OTP, API key hoặc thông tin thanh toán.
+
+Chạy `node --test test-chatbot` để kiểm tra API chatbot với MongoDB và OpenAI mô phỏng.
+
 ## Chạy dự án
 
 ```bash
