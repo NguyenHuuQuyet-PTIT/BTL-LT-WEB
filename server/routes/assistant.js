@@ -3,16 +3,9 @@ import { rateLimit } from "express-rate-limit";
 import { Court } from "../models/Court.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 
-export const assistantRouter = Router();
 const defaultModel = "gpt-6-luna";
-
-const chatLimit = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  limit: 18,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
-  message: { message: "Bạn gửi tin nhắn quá nhanh. Vui lòng chờ một lát rồi thử lại." },
-});
+const stripControlChars = (value) => value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
+const validModelPattern = /^[a-zA-Z0-9._:-]{1,80}$/;
 
 const instructions = [
   "Bạn là trợ lý thể thao của Mân Đàn.FC, một website tìm và đặt sân tại Việt Nam.",
@@ -41,108 +34,149 @@ function providerError(status, error) {
   return httpError(502, "Dịch vụ AI tạm thời gặp lỗi. Vui lòng thử lại sau.");
 }
 
-assistantRouter.post("/chat", chatLimit, async (req, res) => {
-  const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
-  if (!message || message.length > 1200) {
-    throw httpError(400, "Tin nhắn cần có từ 1 đến 1.200 ký tự.");
-  }
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!apiKey) {
-    throw httpError(503, "Chatbot chưa được cấu hình. Vui lòng liên hệ hỗ trợ.");
-  }
+export function createAssistantRouter() {
+  const router = Router();
+  const inFlightByIp = new Map();
+  const maxConcurrentPerIp = 2;
 
-  const history = Array.isArray(req.body?.history)
-    ? req.body.history.slice(-8).flatMap((item) => {
-      if (!["user", "assistant"].includes(item?.role) || typeof item.content !== "string") return [];
-      const content = item.content.trim().slice(0, 1200);
-      return content ? [{ role: item.role, content }] : [];
-    })
-    : [];
+  const chatLimit = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    limit: 18,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { message: "Bạn gửi tin nhắn quá nhanh. Vui lòng chờ một lát rồi thử lại." },
+  });
 
-  let courtContext = "Không có trang sân cụ thể đang mở.";
-  if (typeof req.body?.courtId === "string" && validateObjectId(req.body.courtId)) {
-    const court = await Court.findOne({ _id: req.body.courtId, active: true })
-      .select("name sport city district address pricePerHour priceRules description")
-      .lean();
-    if (court) {
-      courtContext = JSON.stringify({
-        name: court.name,
-        sport: court.sport,
-        city: court.city,
-        district: court.district,
-        address: court.address,
-        pricePerHour: court.pricePerHour,
-        priceRules: (court.priceRules || []).slice(0, 10),
-        description: (court.description || "").slice(0, 400),
-      });
+  router.post("/chat", chatLimit, async (req, res) => {
+    if (req.get("X-SanNha-Portal") === "management") {
+      throw httpError(403, "Chức năng này chỉ dành cho cổng khách hàng.");
     }
-  } else {
-    const courts = await Court.find({ active: true })
-      .sort({ ratingAverage: -1, createdAt: -1 })
-      .limit(15)
-      .select("name sport city district pricePerHour ratingAverage")
-      .lean();
-    courtContext = JSON.stringify(courts.map(({ name, sport, city, district, pricePerHour, ratingAverage }) => ({
-      name, sport, city, district, pricePerHour, ratingAverage,
-    })));
-  }
-
-  const model = process.env.OPENAI_MODEL?.trim() || defaultModel;
-  const signal = AbortSignal.timeout(25000);
-  let upstream, payload;
-  try {
-    upstream = await fetch("https://api.openai.com/v1/responses", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        instructions,
-        input: [
-          { role: "user", content: `Thông tin sân công khai: ${courtContext}` },
-          ...history,
-          { role: "user", content: message },
-        ],
-        ...(model === defaultModel ? { reasoning: { effort: "none" } } : {}),
-        max_output_tokens: 450,
-        store: false,
-      }),
-      signal,
-    });
-    payload = await upstream.json();
-  } catch (error) {
-    if (signal.aborted || error?.name === "TimeoutError") {
-      throw httpError(504, "Dịch vụ AI phản hồi quá lâu. Vui lòng thử lại.");
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    const message = typeof body.message === "string" ? stripControlChars(body.message).trim() : "";
+    if (!message || message.length > 1200) {
+      throw httpError(400, "Tin nhắn cần có từ 1 đến 1.200 ký tự.");
     }
-    if (!upstream) {
-      throw httpError(502, "Chưa kết nối được dịch vụ AI. Vui lòng thử lại sau.");
+    const apiKey = process.env.OPENAI_API_KEY?.trim();
+    if (!apiKey) {
+      throw httpError(503, "Chatbot chưa được cấu hình. Vui lòng liên hệ hỗ trợ.");
     }
-    if (upstream.ok) {
-      throw httpError(502, "Dịch vụ AI trả về phản hồi không hợp lệ. Vui lòng thử lại.");
+    const model = process.env.OPENAI_MODEL?.trim() || defaultModel;
+    if (!validModelPattern.test(model)) {
+      throw httpError(502, "Mô hình AI đang được cấu hình không khả dụng. Vui lòng liên hệ hỗ trợ.");
     }
-  }
 
-  if (!upstream.ok) {
-    console.error("OpenAI Responses HTTP status:", upstream.status);
-    throw providerError(upstream.status, payload?.error);
-  }
-  if (payload?.status === "incomplete") {
-    throw httpError(502, "Trợ lý chưa trả lời trọn vẹn. Bạn thử hỏi ngắn hơn hoặc diễn đạt lại nhé.");
-  }
-  if (payload?.status !== "completed" || !Array.isArray(payload.output)) {
-    throw httpError(502, "Dịch vụ AI trả về phản hồi không hợp lệ. Vui lòng thử lại.");
-  }
+    const history = Array.isArray(body.history)
+      ? body.history.slice(-8).flatMap((item) => {
+        if (!["user", "assistant"].includes(item?.role) || typeof item.content !== "string") return [];
+        const content = stripControlChars(item.content).trim().slice(0, 1200);
+        return content ? [{ role: item.role, content }] : [];
+      })
+      : [];
 
-  const content = payload.output
-    .filter((item) => item?.type === "message")
-    .flatMap((item) => Array.isArray(item.content) ? item.content : []);
-  const reply = content
-    .filter((item) => item?.type === "output_text" && typeof item.text === "string")
-    .map((item) => item.text)
-    .join("\n")
-    .trim();
-  if (!reply && content.some((item) => item?.type === "refusal")) {
-    return res.json({ reply: "Mình chưa thể trả lời câu này. Bạn có thể hỏi về sân thể thao hoặc cách đặt lịch nhé." });
-  }
-  if (!reply) throw httpError(502, "Trợ lý chưa tạo được câu trả lời. Bạn thử lại nhé.");
-  res.json({ reply });
-});
+    const ipKey = req.ip || "unknown";
+    const activeCount = inFlightByIp.get(ipKey) || 0;
+    if (activeCount >= maxConcurrentPerIp) {
+      throw httpError(429, "Bạn đang có câu hỏi chờ xử lý. Vui lòng đợi phản hồi xong rồi gửi tiếp.");
+    }
+    inFlightByIp.set(ipKey, activeCount + 1);
+
+    try {
+      let courtContext = "Không có trang sân cụ thể đang mở.";
+      if (typeof body.courtId === "string" && validateObjectId(body.courtId)) {
+        const court = await Court.findOne({ _id: body.courtId, active: true })
+          .select("name sport city district address pricePerHour priceRules description")
+          .lean();
+        if (court) {
+          courtContext = stripControlChars(JSON.stringify({
+            name: court.name,
+            sport: court.sport,
+            city: court.city,
+            district: court.district,
+            address: court.address,
+            pricePerHour: court.pricePerHour,
+            priceRules: (court.priceRules || []).slice(0, 10),
+            description: (court.description || "").slice(0, 400),
+          }));
+        }
+      } else {
+        const courts = await Court.find({ active: true })
+          .sort({ ratingAverage: -1, createdAt: -1 })
+          .limit(15)
+          .select("name sport city district pricePerHour ratingAverage")
+          .lean();
+        courtContext = stripControlChars(JSON.stringify(courts.map(({ name, sport, city, district, pricePerHour, ratingAverage }) => ({
+          name, sport, city, district, pricePerHour, ratingAverage,
+        }))));
+      }
+
+      const signal = AbortSignal.timeout(25000);
+      let upstream, payload;
+      try {
+        upstream = await fetch("https://api.openai.com/v1/responses", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            instructions,
+            input: [
+              { role: "user", content: `Thông tin sân công khai: ${courtContext}` },
+              ...history,
+              { role: "user", content: message },
+            ],
+            ...(model === defaultModel ? { reasoning: { effort: "none" } } : {}),
+            max_output_tokens: 450,
+            store: false,
+          }),
+          redirect: "error",
+          signal,
+        });
+        payload = await upstream.json();
+      } catch (error) {
+        if (signal.aborted || error?.name === "TimeoutError") {
+          throw httpError(504, "Dịch vụ AI phản hồi quá lâu. Vui lòng thử lại.");
+        }
+        if (!upstream) {
+          throw httpError(502, "Chưa kết nối được dịch vụ AI. Vui lòng thử lại sau.");
+        }
+        if (upstream.ok) {
+          throw httpError(502, "Dịch vụ AI trả về phản hồi không hợp lệ. Vui lòng thử lại.");
+        }
+      }
+
+      if (!upstream.ok) {
+        console.error("OpenAI Responses HTTP status:", upstream.status);
+        throw providerError(upstream.status, payload?.error);
+      }
+      if (payload?.status === "incomplete") {
+        throw httpError(502, "Trợ lý chưa trả lời trọn vẹn. Bạn thử hỏi ngắn hơn hoặc diễn đạt lại nhé.");
+      }
+      if (payload?.status !== "completed" || !Array.isArray(payload.output)) {
+        throw httpError(502, "Dịch vụ AI trả về phản hồi không hợp lệ. Vui lòng thử lại.");
+      }
+
+      const content = payload.output
+        .filter((item) => item?.type === "message")
+        .flatMap((item) => Array.isArray(item.content) ? item.content : []);
+      const reply = content
+        .filter((item) => item?.type === "output_text" && typeof item.text === "string")
+        .map((item) => item.text)
+        .join("\n")
+        .trim();
+      if (!reply && content.some((item) => item?.type === "refusal")) {
+        res.set("Cache-Control", "no-store");
+        return res.json({ reply: "Mình chưa thể trả lời câu này. Bạn có thể hỏi về sân thể thao hoặc cách đặt lịch nhé." });
+      }
+      if (!reply) throw httpError(502, "Trợ lý chưa tạo được câu trả lời. Bạn thử lại nhé.");
+      res.set("Cache-Control", "no-store");
+      res.json({ reply });
+    } finally {
+      const next = (inFlightByIp.get(ipKey) || 1) - 1;
+      if (next <= 0) inFlightByIp.delete(ipKey);
+      else inFlightByIp.set(ipKey, next);
+    }
+  });
+
+  return router;
+}
+
+export const assistantRouter = createAssistantRouter();

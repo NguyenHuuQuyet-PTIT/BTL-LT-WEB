@@ -6,12 +6,16 @@ import { vietnamNowParts } from "../lib/slots.js";
 const geocodingUrl = "https://geocoding-api.open-meteo.com/v1/search";
 const forecastUrl = "https://api.open-meteo.com/v1/forecast";
 const ensembleUrl = "https://ensemble-api.open-meteo.com/v1/ensemble";
-const forecastCache = new Map();
 const cacheDuration = 10 * 60 * 1000;
+const negativeCacheDuration = 2 * 60 * 1000;
+const maxCacheEntries = 128;
+const maxInFlightFetches = 15;
 const shortForecastDays = 16;
 const totalForecastDays = 30;
 const minimumEnsembleMembers = 16;
 const measurableRainMm = 1;
+const validLocationChars = /^[\p{L}\p{N}\s.,'/-]+$/u;
+const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
 const aliases = { hcm: "hochiminh", saigon: "hochiminh", playcu: "pleiku" };
 const placeNames = {
   hochiminh: "Hồ Chí Minh",
@@ -21,7 +25,8 @@ const placeNames = {
   kiengiang: "Rạch Giá",
 };
 
-function placeKey(value = "") {
+function placeKey(value) {
+  if (typeof value !== "string") return "";
   const key = value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
     .replace(/đ/g, "d").replace(/[^a-z0-9 ]/g, " ").trim()
     .replace(/^(?:thanh pho|tp|tinh|thi xa|huyen|quan|phuong|xa)\s+/, "")
@@ -30,7 +35,7 @@ function placeKey(value = "") {
 }
 
 async function fetchWeather(url, params, signal) {
-  const response = await fetch(`${url}?${new URLSearchParams(params)}`, { signal });
+  const response = await fetch(`${url}?${new URLSearchParams(params)}`, { signal, redirect: "error" });
   if (!response.ok) throw new Error(`Open-Meteo HTTP ${response.status}`);
   return response.json();
 }
@@ -69,7 +74,7 @@ function addEnsembleDays(days, daily) {
     .map((key) => key.slice("rain_sum".length));
 
   daily.time.forEach((date, index) => {
-    if (Object.hasOwn(days, date)) return;
+    if (typeof date !== "string" || !isoDatePattern.test(date) || Object.hasOwn(days, date)) return;
     const samples = members.map((member) => ({
       min: daily[`temperature_2m_min${member}`]?.[index],
       max: daily[`temperature_2m_max${member}`]?.[index],
@@ -95,72 +100,121 @@ async function loadForecast(city, district, today) {
   let ensemble;
   try {
     place = await resolvePlace(city, district, signal);
-    if (place) {
-      const coordinates = {
-        latitude: place.latitude,
-        longitude: place.longitude,
-        timezone: "Asia/Ho_Chi_Minh",
-      };
-      [forecast, ensemble] = await Promise.all([
-        fetchWeather(forecastUrl, {
-          ...coordinates,
-          forecast_days: shortForecastDays,
-          daily: "weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max",
-        }, signal),
-        fetchWeather(ensembleUrl, {
-          ...coordinates,
-          models: "gfs05",
-          start_date: offsetDate(today, shortForecastDays),
-          end_date: offsetDate(today, totalForecastDays - 1),
-          daily: "temperature_2m_min,temperature_2m_max,rain_sum,cloud_cover_mean",
-        }, signal).catch(() => null),
-      ]);
-    }
   } catch {
     throw httpError(503, "Chưa tải được dự báo thời tiết.", "WEATHER_UNAVAILABLE");
   }
   if (!place) throw httpError(404, "Không tìm thấy địa điểm dự báo.", "WEATHER_LOCATION_NOT_FOUND");
+  if (!Number.isFinite(place.latitude) || place.latitude < -90 || place.latitude > 90 ||
+      !Number.isFinite(place.longitude) || place.longitude < -180 || place.longitude > 180) {
+    throw httpError(503, "Chưa tải được dự báo thời tiết.", "WEATHER_UNAVAILABLE");
+  }
+  const coordinates = {
+    latitude: place.latitude,
+    longitude: place.longitude,
+    timezone: "Asia/Ho_Chi_Minh",
+  };
+  try {
+    [forecast, ensemble] = await Promise.all([
+      fetchWeather(forecastUrl, {
+        ...coordinates,
+        forecast_days: shortForecastDays,
+        daily: "weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max",
+      }, signal),
+      fetchWeather(ensembleUrl, {
+        ...coordinates,
+        models: "gfs05",
+        start_date: offsetDate(today, shortForecastDays),
+        end_date: offsetDate(today, totalForecastDays - 1),
+        daily: "temperature_2m_min,temperature_2m_max,rain_sum,cloud_cover_mean",
+      }, signal).catch(() => null),
+    ]);
+  } catch {
+    throw httpError(503, "Chưa tải được dự báo thời tiết.", "WEATHER_UNAVAILABLE");
+  }
   const daily = forecast?.daily;
   if (!Array.isArray(daily?.time) || !daily.time.length)
     throw httpError(503, "Chưa tải được dự báo thời tiết.", "WEATHER_UNAVAILABLE");
 
-  const days = Object.fromEntries(daily.time.map((date, index) => [date, {
-    code: daily.weather_code?.[index],
-    min: daily.temperature_2m_min?.[index],
-    max: daily.temperature_2m_max?.[index],
-    rain: daily.precipitation_probability_max?.[index],
-  }]).filter(([, day]) => Object.values(day).every(Number.isFinite)));
+  const days = Object.create(null);
+  daily.time.forEach((date, index) => {
+    if (typeof date !== "string" || !isoDatePattern.test(date)) return;
+    const day = {
+      code: daily.weather_code?.[index],
+      min: daily.temperature_2m_min?.[index],
+      max: daily.temperature_2m_max?.[index],
+      rain: daily.precipitation_probability_max?.[index],
+    };
+    if (Object.values(day).every(Number.isFinite)) days[date] = day;
+  });
   addEnsembleDays(days, ensemble?.daily);
   return { location: place.name, days };
 }
 
-export const weatherRouter = Router();
+export function createWeatherRouter() {
+  const router = Router();
+  const forecastCache = new Map();
+  let inFlight = 0;
 
-weatherRouter.get("/", rateLimit({
-  windowMs: 60_000,
-  limit: 60,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
-  message: { message: "Chưa tải được dự báo thời tiết." },
-}), async (req, res) => {
-  const { city, district = "" } = req.query;
-  if (typeof city !== "string" || !placeKey(city) || city.length > 80 ||
-      typeof district !== "string" || district.length > 80) {
-    throw httpError(400, "Địa điểm dự báo không hợp lệ.", "WEATHER_LOCATION_INVALID");
-  }
+  router.get("/", rateLimit({
+    windowMs: 60_000,
+    limit: 30,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { message: "Chưa tải được dự báo thời tiết." },
+  }), async (req, res) => {
+    if (req.get("Sec-Fetch-Site") === "cross-site") {
+      throw httpError(403, "Yêu cầu không hợp lệ.");
+    }
+    const { city, district = "" } = req.query;
+    const trimmedCity = typeof city === "string" ? city.trim() : "";
+    const trimmedDistrict = typeof district === "string" ? district.trim() : "";
+    if (!trimmedCity || city.length > 80 || !validLocationChars.test(trimmedCity) || !placeKey(trimmedCity) ||
+        typeof district !== "string" || district.length > 80 ||
+        (trimmedDistrict && !validLocationChars.test(trimmedDistrict))) {
+      throw httpError(400, "Địa điểm dự báo không hợp lệ.", "WEATHER_LOCATION_INVALID");
+    }
 
-  const { today } = vietnamNowParts();
-  const key = `${today}:${placeKey(city)}:${placeKey(district)}`;
-  let entry = forecastCache.get(key);
-  if (!entry || entry.expires <= Date.now()) {
-    if (forecastCache.size >= 128) forecastCache.delete(forecastCache.keys().next().value);
-    entry = { expires: Date.now() + cacheDuration, forecast: loadForecast(city.trim(), district.trim(), today) };
-    forecastCache.set(key, entry);
-  }
-  try {
-    res.json(await entry.forecast);
-  } catch (error) {
-    if (forecastCache.get(key) === entry) forecastCache.delete(key);
-    throw error;
-  }
-});
+    const { today } = vietnamNowParts();
+    const key = `${today}:${placeKey(trimmedCity)}:${placeKey(trimmedDistrict)}`;
+    const now = Date.now();
+    let entry = forecastCache.get(key);
+    if (!entry || entry.expires <= now) {
+      for (const [cachedKey, cached] of forecastCache) {
+        if (cached.expires <= now) forecastCache.delete(cachedKey);
+      }
+      if (forecastCache.size >= maxCacheEntries) {
+        forecastCache.delete(forecastCache.keys().next().value);
+      }
+      if (inFlight >= maxInFlightFetches) {
+        throw httpError(503, "Chưa tải được dự báo thời tiết.", "WEATHER_UNAVAILABLE");
+      }
+      inFlight += 1;
+      const promise = loadForecast(trimmedCity, trimmedDistrict, today).finally(() => {
+        inFlight -= 1;
+      });
+      entry = { expires: now + cacheDuration, forecast: promise };
+      forecastCache.set(key, entry);
+    }
+    if (entry.notFound) {
+      throw httpError(404, "Không tìm thấy địa điểm dự báo.", "WEATHER_LOCATION_NOT_FOUND");
+    }
+    try {
+      const data = await entry.forecast;
+      res.set("Cache-Control", "private, max-age=300");
+      res.json(data);
+    } catch (error) {
+      if (forecastCache.get(key) === entry) {
+        if (error?.code === "WEATHER_LOCATION_NOT_FOUND") {
+          forecastCache.set(key, { expires: Date.now() + negativeCacheDuration, notFound: true });
+        } else {
+          forecastCache.delete(key);
+        }
+      }
+      throw error;
+    }
+  });
+
+  return router;
+}
+
+export const weatherRouter = createWeatherRouter();

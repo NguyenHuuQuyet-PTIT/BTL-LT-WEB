@@ -63,10 +63,10 @@ function isValidImageUrl(url) {
   if (!url) return true;
   if (/^\/images\/(?:courts\/)?[a-z0-9-]+\.(png|jpe?g|webp)$/i.test(url)) return true;
   if (/^\/api\/courts\/uploads\/[a-f0-9]{24}$/i.test(url)) return true;
-  if (!/^https?:\/\//i.test(url)) return false;
+  if (!/^https:\/\//i.test(url)) return false;
   try {
     const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
   } catch {
     return false;
   }
@@ -427,8 +427,8 @@ courtsRouter.get("/:id", async (req, res) => {
     court: {
       ...detail,
       priceTable,
-      minPricePerHour: Math.min(...hourlyPrices),
-      maxPricePerHour: Math.max(...hourlyPrices),
+      minPricePerHour: hourlyPrices.length ? Math.min(...hourlyPrices) : detail.pricePerHour,
+      maxPricePerHour: hourlyPrices.length ? Math.max(...hourlyPrices) : detail.pricePerHour,
     },
   });
 });
@@ -621,7 +621,13 @@ courtsRouter.put("/:id", requireAuth, requireManager, async (req, res) => {
         "Giờ mở cửa hoặc danh sách sân con mới xung đột với lịch đã đặt.",
       );
   }
-  const previousImage = court.imageUrl;
+  const previousUrls = new Set(
+    [
+      court.imageUrl,
+      ...(court.gallery || []),
+      ...(court.subCourtPhotos || []).map((photo) => photo.imageUrl),
+    ].filter(Boolean),
+  );
   Object.assign(court, updates);
   if (req.user.role !== "admin") court.$where = { owner: req.user._id, active: true };
   try {
@@ -630,11 +636,22 @@ courtsRouter.put("/:id", requireAuth, requireManager, async (req, res) => {
     if (error.name === "DocumentNotFoundError") throw httpError(404, "Sân không còn thuộc quyền quản lý của bạn.");
     throw error;
   }
-  if (previousImage && previousImage !== court.imageUrl) {
-    const match = /^\/api\/courts\/uploads\/([a-f0-9]{24})$/i.exec(previousImage);
-    if (match && !(await Court.exists({
-      $or: [{ imageUrl: previousImage }, { gallery: previousImage }, { "subCourtPhotos.imageUrl": previousImage }],
-    }))) {
+  const activeUrls = new Set(
+    [
+      court.imageUrl,
+      ...(court.gallery || []),
+      ...(court.subCourtPhotos || []).map((photo) => photo.imageUrl),
+    ].filter(Boolean),
+  );
+  for (const prevUrl of previousUrls) {
+    if (activeUrls.has(prevUrl)) continue;
+    const match = /^\/api\/courts\/uploads\/([a-f0-9]{24})$/i.exec(prevUrl);
+    if (
+      match &&
+      !(await Court.exists({
+        $or: [{ imageUrl: prevUrl }, { gallery: prevUrl }, { "subCourtPhotos.imageUrl": prevUrl }],
+      }))
+    ) {
       await Upload.deleteOne({ _id: match[1] });
     }
   }
