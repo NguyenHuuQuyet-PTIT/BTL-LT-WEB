@@ -442,8 +442,7 @@ main {
   margin: 0 0 6px;
 }
 .section-heading p,
-.page-heading > p:not(.section-kicker),
-.schedule-header p {
+.page-heading > p:not(.section-kicker) {
   font-size: 13px;
   color: var(--muted);
   margin: 0;

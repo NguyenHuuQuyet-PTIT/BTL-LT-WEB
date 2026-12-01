@@ -12,6 +12,7 @@ import { googleRouter } from "./routes/google.js";
 import { paymentsRouter } from "./routes/payments.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { cartRouter } from "./routes/cart.js";
+import { weatherRouter } from "./routes/weather.js";
 
 export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendVerificationSms, checkVerificationSms, googleAuthClient } = {}) {
   const app = express();
@@ -70,6 +71,7 @@ export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendV
   app.use("/api/auth", authRouter);
   app.use("/api/auth", googleRouter);
   app.use("/api/courts", courtsRouter);
+  app.use("/api/weather", weatherRouter);
   app.use("/api/bookings", bookingsRouter);
   app.use("/api/cart", cartRouter);
   app.use("/api/payments", paymentsRouter);

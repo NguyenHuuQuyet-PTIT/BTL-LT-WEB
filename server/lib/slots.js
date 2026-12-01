@@ -66,29 +66,57 @@ export function isWeekendDate(date) {
   return weekday === 0 || weekday === 6;
 }
 
+function findPriceRule(rules, dayType, startMinute) {
+  const appliesAtTime = (rule) =>
+    startMinute >= rule.startMinute && startMinute < rule.endMinute;
+  return (
+    rules.find((rule) => rule.dayType === dayType && appliesAtTime(rule)) ||
+    rules.find((rule) => rule.dayType === "all" && appliesAtTime(rule))
+  );
+}
+
 export function getSlotPricePerHour(court, date, startMinute) {
   const rules = Array.isArray(court?.priceRules) ? court.priceRules : [];
   if (!rules.length) return Number(court?.pricePerHour || 0);
-  const weekend = isWeekendDate(date);
-  const specificDayType = weekend ? "weekend" : "weekday";
-  const matchRule =
-    rules.find(
-      (rule) =>
-        rule.dayType === specificDayType &&
-        startMinute >= rule.startMinute &&
-        startMinute < rule.endMinute,
-    ) ||
-    rules.find(
-      (rule) =>
-        rule.dayType === "all" &&
-        startMinute >= rule.startMinute &&
-        startMinute < rule.endMinute,
-    );
+  const dayType = isWeekendDate(date) ? "weekend" : "weekday";
+  const matchRule = findPriceRule(rules, dayType, startMinute);
   return Number(matchRule ? matchRule.pricePerHour : court?.pricePerHour || 0);
 }
 
 export function getSlotPrice(court, date, startMinute) {
   return Math.round(getSlotPricePerHour(court, date, startMinute) / 2);
+}
+
+export function buildCourtPriceTable(court) {
+  const starts = buildSlots(court.openMinute, court.closeMinute);
+  const rules = Array.isArray(court.priceRules) ? court.priceRules : [];
+  const dayTypes = rules.some((rule) => rule.dayType !== "all")
+    ? ["weekday", "weekend"]
+    : ["all"];
+
+  return dayTypes.flatMap((dayType) => {
+    const rows = [];
+    for (const startMinute of starts) {
+      const rule = findPriceRule(rules, dayType, startMinute);
+      const pricePerHour = Number(rule?.pricePerHour ?? court.pricePerHour);
+      const label = rule ? rule.label || "Khung giá" : "Giá tiêu chuẩn";
+      const endMinute = startMinute + 30;
+      const previous = rows.at(-1);
+      if (previous?.pricePerHour === pricePerHour && previous.label === label) {
+        previous.endMinute = endMinute;
+      } else {
+        rows.push({
+          dayType,
+          label,
+          startMinute,
+          endMinute,
+          pricePerHour,
+          pricePerSlot: Math.round(pricePerHour / 2),
+        });
+      }
+    }
+    return rows;
+  });
 }
 
 export function validatePriceRules(rules = []) {

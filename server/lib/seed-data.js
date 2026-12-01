@@ -1,5 +1,7 @@
 import { Court } from "../models/Court.js";
 import { User } from "../models/User.js";
+import { buildSlots } from "./slots.js";
+import venueCatalog from "../data/venue-catalog.json" with { type: "json" };
 
 const LEGACY_DEMO_EMAILS = [
   "owner-hn@mandan.fc",
@@ -218,6 +220,70 @@ async function resolveOwner({ ownerId, ownerEmail } = {}) {
   );
 }
 
+export async function seedVenueCatalog(options = {}) {
+  const owner = await resolveOwner(options);
+  const stockImages = new Set(Object.values(IMAGES_BY_SPORT).flat());
+  let added = 0;
+  let updated = 0;
+
+  for (const venue of venueCatalog) {
+    const seedKey = venue.legacySeedKey || `reference-${venue.key}`;
+    const existing = await Court.findOne({ seedKey }).lean();
+    if (existing?.catalogImported) continue;
+
+    const metadata = {
+      address: venue.address,
+      city: venue.city,
+      district: venue.district,
+      catalogImported: true,
+      referencePrice: venue.referencePrice || "",
+      referenceReview: venue.referenceReview || "",
+    };
+    if (venue.contactPhone) metadata.contactPhone = venue.contactPhone;
+
+    if (existing) {
+      const gallery = (existing.gallery || []).filter((url) => !stockImages.has(url));
+      const keepCover = existing.imageUrl && !stockImages.has(existing.imageUrl);
+      const imageUrl = keepCover ? existing.imageUrl : venue.imageUrl;
+      const amenities = existing.amenities || [];
+      const stockAmenities = AMENITIES_BY_SPORT[existing.sport] || [];
+      const usesStockAmenities = amenities.length === stockAmenities.length &&
+        amenities.every((amenity, index) => amenity === stockAmenities[index]);
+      const result = await Court.updateOne({ _id: existing._id, catalogImported: { $ne: true } }, {
+        $set: {
+          ...metadata,
+          imageUrl,
+          gallery: [...new Set([imageUrl, ...gallery, venue.imageUrl])].slice(0, 8),
+          amenities: [...new Set([...(usesStockAmenities ? [] : amenities), ...venue.amenities])].slice(0, 16),
+        },
+      }, { runValidators: true });
+      updated += result.modifiedCount;
+      continue;
+    }
+
+    buildSlots(venue.openMinute, venue.closeMinute);
+    const document = {
+      ...metadata,
+      seedKey,
+      owner: owner._id,
+      name: venue.name,
+      sport: venue.sport,
+      imageUrl: venue.imageUrl,
+      gallery: [venue.imageUrl],
+      amenities: venue.amenities,
+      pricePerHour: venue.pricePerHour,
+      openMinute: venue.openMinute,
+      closeMinute: venue.closeMinute,
+      subCourts: Array.from({ length: venue.courtCount || 1 }, (_, index) => `Sân ${index + 1}`),
+    };
+    await new Court(document).validate();
+    const result = await Court.updateOne({ seedKey }, { $setOnInsert: document }, { upsert: true });
+    added += result.upsertedCount;
+  }
+
+  return { added, updated, total: venueCatalog.length };
+}
+
 export async function seedCourts(options = {}) {
   const removedDemoOwners =
     (await User.deleteMany({ email: { $in: LEGACY_DEMO_EMAILS } })).deletedCount || 0;
@@ -270,6 +336,7 @@ export async function seedCourts(options = {}) {
       ],
     });
 
+    if (existing?.catalogImported) continue;
     if (existing) {
       await Court.collection.updateOne(
         { _id: existing._id },

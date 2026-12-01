@@ -54,7 +54,7 @@ export function CourtVisual({ court, className = "", thumbnail = false }) {
 }
 
 export function CourtCard({ court, date }) {
-  const locationText = [court.address, court.district, court.city]
+  const locationText = court.catalogImported ? court.address : [court.address, court.district, court.city]
     .filter(Boolean)
     .join(", ");
   const subCount = court.subCourts?.length || 1;
@@ -71,7 +71,7 @@ export function CourtCard({ court, date }) {
       >
         <CourtVisual court={court} thumbnail />
         <span className="sport-label">{court.sport}</span>
-        <span className="court-online-badge">Đặt online</span>
+        <span className="court-online-badge">{court.catalogImported ? "Lịch tham khảo" : "Đặt online"}</span>
       </Link>
       <div className="court-card-content">
         <h3>
@@ -102,7 +102,7 @@ export function CourtCard({ court, date }) {
             className="court-link"
             to={`/courts/${court._id}${date ? `?date=${date}` : ""}`}
           >
-            Xem chi tiết <ArrowRight size={16} />
+            {court.catalogImported ? "Xem và chọn sân" : "Xem chi tiết"} <ArrowRight size={16} />
           </Link>
         </div>
       </div>
