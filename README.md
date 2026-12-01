@@ -38,9 +38,13 @@ Giữ `PORT=4000` và để trống `VITE_CUSTOMER_ORIGIN`, `VITE_MANAGEMENT_ORI
 
 #### Chatbot AI
 
-Chatbot nổi ở góc phải dưới trang khách. Người dùng bấm logo Mân Đàn.FC để mở khung chat. Để bật câu trả lời AI, thêm `OPENAI_API_KEY` vào `.env` trên máy và khởi động lại server; có thể đổi `OPENAI_MODEL` nếu cần. Khóa chỉ dùng ở backend. Nội dung người dùng gửi trong khung chat được chuyển tới OpenAI để tạo câu trả lời; không gửi mật khẩu, OTP, API key hoặc thông tin thanh toán.
+1. Trong `.env` ở thư mục dự án, điền `OPENAI_API_KEY` bằng khóa của project OpenAI API có hạn mức sử dụng. `OPENAI_MODEL` mặc định là `gpt-6-luna`. Nếu đổi model, chọn model hỗ trợ Responses API và có trong quyền truy cập của project. Khóa chỉ dùng ở backend. [Trang quản lý API key](https://platform.openai.com/api-keys) · [GPT-6 Luna trong OpenAI Docs](https://developers.openai.com/api/docs/models/gpt-6-luna)
+2. Chạy `npm run dev` hoặc khởi động lại nếu đang chạy. Mở [trang khách](http://127.0.0.1:5173), bấm **Hỗ trợ** ở góc phải dưới và gửi thử “Làm sao để đặt sân?”. Trên trang chi tiết sân, thử hỏi thêm “Sân này ở đâu?”. Khách có thể dùng chat trước khi đăng nhập.
+3. Để thử lỗi cấu hình, đặt `OPENAI_API_KEY=` rồi khởi động lại. Widget sẽ báo chatbot chưa được cấu hình và giữ nội dung người dùng vừa nhập. Nếu gặp lỗi xác thực, model hoặc hạn mức khi đã điền khóa, kiểm tra lại project OpenAI, quyền truy cập model và hạn mức trước khi khởi động lại. [Mã lỗi trong OpenAI Docs](https://developers.openai.com/api/docs/guides/error-codes)
 
-Chạy `node --test test-chatbot` để kiểm tra API chatbot với MongoDB và OpenAI mô phỏng.
+Yêu cầu chat gửi câu hỏi, tối đa tám tin nhắn gần nhất và thông tin sân công khai tới OpenAI để tạo câu trả lời. Tránh gửi mật khẩu, OTP, API key và thông tin thanh toán.
+
+Chạy `node --test test-chatbot` hoặc `node --test server/tests/assistant.test.js` để kiểm tra API chat với OpenAI giả lập. Bài kiểm thử này chạy được khi chưa cấu hình Atlas hoặc OpenAI.
 
 ## Chạy dự án
 
