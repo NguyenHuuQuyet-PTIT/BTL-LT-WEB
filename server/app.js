@@ -15,6 +15,7 @@ import { cartRouter } from "./routes/cart.js";
 import { createAssistantRouter } from "./routes/assistant.js";
 import { createWeatherRouter } from "./routes/weather.js";
 import { tournamentsRouter } from "./routes/tournaments.js";
+import { communityRouter } from "./routes/community.js";
 
 export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendVerificationSms, checkVerificationSms, googleAuthClient } = {}) {
   const app = express();
@@ -77,6 +78,7 @@ export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendV
   app.use("/api/courts", courtsRouter);
   app.use("/api/weather", createWeatherRouter());
   app.use("/api/tournaments", tournamentsRouter);
+  app.use("/api/community", communityRouter);
   app.use("/api/bookings", bookingsRouter);
   app.use("/api/cart", cartRouter);
   app.use("/api/payments", paymentsRouter);

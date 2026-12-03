@@ -10,6 +10,7 @@ import { footballPositions, maxTournamentPlayers } from "../../shared/tournament
 import { drawBracket, reserveMatchSlots, updateMatchResult, validateMatchSchedule, validateScheduleOrder, validateTournamentDate, withTournamentTransaction } from "../lib/tournament-ops.js";
 
 const publicProjection = "name sport venueName venueAddress court startDate registrationDeadline maxTeams teamSize status champion teams.status";
+const publicDetailProjection = `${publicProjection} rules penaltyShootout matches teams._id teams.name teams.captain`;
 const listedTournamentFilter = { status: { $ne: "cancelled" } };
 const approvedTeams = (tournament) => tournament.teams.filter((team) => team.status === "approved");
 const canRegister = (tournament) => tournament.status === "registration" &&
@@ -54,18 +55,38 @@ function readRoster(players, tournament) {
   return { players: playerDetails.map(({ name }) => name), playerDetails };
 }
 
-async function loadTournament(id, session = null) {
+async function loadTournament(id, session = null, projection = null) {
   if (!validateObjectId(id)) throw httpError(404, "Không tìm thấy giải đấu.");
-  const tournament = await Tournament.findById(id).session(session);
+  const tournament = await Tournament.findById(id).select(projection).session(session);
   if (!tournament) throw httpError(404, "Không tìm thấy giải đấu.");
   return tournament;
 }
 
+function findManagedCourt(filter, session) {
+  // Write to the same court document as ownership transfers so a transaction retries after a concurrent change.
+  const query = session
+    ? Court.findOneAndUpdate(filter, { $inc: { __v: 1 } }, { session, timestamps: false })
+    : Court.findOne(filter);
+  return query.select("name active sport subCourts openMinute closeMinute address city").lean();
+}
+
+function managedCourtScope(req) {
+  return req.user.role === "admin" ? {} : { owner: req.user._id };
+}
+
 async function getManagedTournament(req, session = null) {
   const tournament = await loadTournament(req.params.id, session);
-  const court = await Court.findOne({ _id: tournament.court, owner: req.user._id }).session(session).lean();
-  if (!court) throw httpError(404, "Không tìm thấy giải thuộc sân bạn quản lý.");
+  const court = await findManagedCourt({ _id: tournament.court, ...managedCourtScope(req) }, session);
+  if (!court) throw httpError(404, "Không tìm thấy giải đấu.");
   return { tournament, court };
+}
+
+function mutateManagedTournament(req, mutate) {
+  return withTournamentTransaction(async (session) => {
+    const { tournament, court } = await getManagedTournament(req, session);
+    await mutate(tournament, court, session);
+    return tournament;
+  });
 }
 
 function getMatch(tournament, key) {
@@ -76,10 +97,13 @@ function getMatch(tournament, key) {
 
 export const tournamentsRouter = Router();
 const manage = Router();
-tournamentsRouter.use("/manage", requireAuth, requireManager, manage);
+tournamentsRouter.use("/manage", (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+}, requireAuth, requireManager, manage);
 
 manage.get("/", async (req, res) => {
-  const courts = await Court.find({ owner: req.user._id }).select("name active sport subCourts openMinute closeMinute").sort({ name: 1 }).lean();
+  const courts = await Court.find(managedCourtScope(req)).select("name active sport subCourts openMinute closeMinute").sort({ name: 1 }).lean();
   const tournaments = await Tournament.find({ ...listedTournamentFilter, court: { $in: courts.map((court) => court._id) } })
     .select(publicProjection).sort({ startDate: -1, _id: -1 }).lean();
   res.json({ tournaments: tournaments.map(summary), courts });
@@ -88,19 +112,23 @@ manage.get("/", async (req, res) => {
 manage.post("/", async (req, res) => {
   const { courtId, startDate, registrationDeadline, maxTeams, teamSize, penaltyShootout } = req.body ?? {};
   if (!validateObjectId(courtId)) throw httpError(400, "Vui lòng chọn sân.");
-  const court = await Court.findOne({ _id: courtId, owner: req.user._id, active: true }).lean();
-  if (!court) throw httpError(404, "Không tìm thấy sân đang hoạt động thuộc quyền quản lý của bạn.");
   validateTournamentDate(startDate);
   validateTournamentDate(registrationDeadline);
   if (registrationDeadline < vietnamNowParts().today || registrationDeadline > startDate)
     throw httpError(400, "Hạn đăng ký phải từ hôm nay đến ngày bắt đầu giải.");
   if (![2, 4, 8, 16, 32].includes(maxTeams) || !Number.isInteger(teamSize) || teamSize < 1 || teamSize > 25)
     throw httpError(400, "Chọn 2, 4, 8, 16 hoặc 32 đội và từ 1 đến 25 cầu thủ thi đấu mỗi đội.");
-  const tournament = await Tournament.create({
-    court: court._id, sport: court.sport, venueName: court.name,
-    venueAddress: [court.address, court.address?.includes(court.city) ? "" : court.city].filter(Boolean).join(", "),
-    name: textField(req.body.name, "Tên giải", 100), rules: textField(req.body.rules, "Điều lệ", 4000),
-    startDate, registrationDeadline, maxTeams, teamSize, penaltyShootout: penaltyShootout === true,
+  const name = textField(req.body.name, "Tên giải", 100);
+  const rules = textField(req.body.rules, "Điều lệ", 4000);
+  const tournament = await withTournamentTransaction(async (session) => {
+    const court = await findManagedCourt({ _id: courtId, active: true, ...managedCourtScope(req) }, session);
+    if (!court) throw httpError(404, "Không tìm thấy sân đang hoạt động thuộc quyền quản lý của bạn.");
+    const [created] = await Tournament.create([{
+      court: court._id, sport: court.sport, venueName: court.name,
+      venueAddress: [court.address, court.address?.includes(court.city) ? "" : court.city].filter(Boolean).join(", "),
+      name, rules, startDate, registrationDeadline, maxTeams, teamSize, penaltyShootout: penaltyShootout === true,
+    }], { session });
+    return created;
   });
   res.status(201).json({ tournament });
 });
@@ -112,36 +140,37 @@ manage.get("/:id", async (req, res) => {
 });
 
 manage.patch("/:id/teams/:teamId", async (req, res) => {
-  const { tournament } = await getManagedTournament(req);
-  if (tournament.status !== "registration") throw httpError(409, "Giải đã chốt danh sách đội.");
-  const team = validateObjectId(req.params.teamId) && tournament.teams.id(req.params.teamId);
-  if (!team) throw httpError(404, "Không tìm thấy đơn đăng ký.");
-  const status = req.body?.status;
-  if (!["approved", "rejected"].includes(status)) throw httpError(400, "Trạng thái duyệt không hợp lệ.");
-  if (team.status === status) return res.json({ tournament });
-  if (team.status !== "pending") throw httpError(409, "Đơn đăng ký này đã được xử lý.");
-  if (status === "approved" && approvedTeams(tournament).length >= tournament.maxTeams)
-    throw httpError(409, "Giải đã đủ số đội được duyệt.");
-  team.status = status;
-  await tournament.save();
+  const tournament = await mutateManagedTournament(req, async (tournament, _court, session) => {
+    if (tournament.status !== "registration") throw httpError(409, "Giải đã chốt danh sách đội.");
+    const team = validateObjectId(req.params.teamId) && tournament.teams.id(req.params.teamId);
+    if (!team) throw httpError(404, "Không tìm thấy đơn đăng ký.");
+    const status = req.body?.status;
+    if (!["approved", "rejected"].includes(status)) throw httpError(400, "Trạng thái duyệt không hợp lệ.");
+    if (team.status === status) return;
+    if (team.status !== "pending") throw httpError(409, "Đơn đăng ký này đã được xử lý.");
+    if (status === "approved" && approvedTeams(tournament).length >= tournament.maxTeams)
+      throw httpError(409, "Giải đã đủ số đội được duyệt.");
+    team.status = status;
+    await tournament.save({ session });
+  });
   res.json({ tournament });
 });
 
 manage.post("/:id/draw", async (req, res) => {
-  const { tournament } = await getManagedTournament(req);
-  if (tournament.status !== "registration") throw httpError(409, "Giải đã bốc thăm.");
-  const approved = approvedTeams(tournament);
-  if (approved.length !== tournament.maxTeams) throw httpError(409, "Giải cần đủ số đội được duyệt mới có thể bốc thăm.");
-  tournament.matches = drawBracket(approved.map((team) => team._id));
-  for (const team of tournament.teams) if (team.status === "pending") team.status = "rejected";
-  tournament.status = "drafting";
-  await tournament.save();
+  const tournament = await mutateManagedTournament(req, async (tournament, _court, session) => {
+    if (tournament.status !== "registration") throw httpError(409, "Giải đã bốc thăm.");
+    const approved = approvedTeams(tournament);
+    if (approved.length !== tournament.maxTeams) throw httpError(409, "Giải cần đủ số đội được duyệt mới có thể bốc thăm.");
+    tournament.matches = drawBracket(approved.map((team) => team._id));
+    for (const team of tournament.teams) if (team.status === "pending") team.status = "rejected";
+    tournament.status = "drafting";
+    await tournament.save({ session });
+  });
   res.json({ tournament });
 });
 
 manage.patch("/:id/matches/:key/schedule", async (req, res) => {
-  const tournament = await withTournamentTransaction(async (session) => {
-    const { tournament, court } = await getManagedTournament(req, session);
+  const tournament = await mutateManagedTournament(req, async (tournament, court, session) => {
     if (!court.active) throw httpError(409, "Sân đang ẩn. Hãy mở lại sân trước khi xếp lịch.");
     if (!["drafting", "scheduled"].includes(tournament.status)) throw httpError(409, "Chưa thể chỉnh lịch giải ở trạng thái hiện tại.");
     const match = getMatch(tournament, req.params.key);
@@ -150,15 +179,13 @@ manage.patch("/:id/matches/:key/schedule", async (req, res) => {
     validateScheduleOrder(tournament.matches);
     if (tournament.status === "scheduled") await reserveMatchSlots(tournament, [match], req.user._id, session);
     await tournament.save({ session });
-    return tournament;
   });
   res.json({ tournament });
 });
 
 manage.post("/:id/publish", async (req, res) => {
-  const tournament = await withTournamentTransaction(async (session) => {
-    const { tournament, court } = await getManagedTournament(req, session);
-    if (tournament.status === "scheduled") return tournament;
+  const tournament = await mutateManagedTournament(req, async (tournament, court, session) => {
+    if (tournament.status === "scheduled") return;
     if (tournament.status !== "drafting" || !tournament.matches.length || tournament.matches.some((match) => !match.schedule))
       throw httpError(409, "Hãy xếp sân và giờ cho tất cả các trận trước khi công bố.");
     if (!court.active) throw httpError(409, "Sân đang ẩn. Hãy mở lại sân trước khi công bố lịch.");
@@ -178,14 +205,12 @@ manage.post("/:id/publish", async (req, res) => {
     await reserveMatchSlots(tournament, tournament.matches, req.user._id, session);
     tournament.status = "scheduled";
     await tournament.save({ session });
-    return tournament;
   });
   res.json({ tournament });
 });
 
 manage.post("/:id/cancel", async (req, res) => {
-  await withTournamentTransaction(async (session) => {
-    const { tournament } = await getManagedTournament(req, session);
+  await mutateManagedTournament(req, async (tournament, _court, session) => {
     if (tournament.status === "completed") throw httpError(409, "Giải đã kết thúc.");
     await tournament.deleteOne({ session });
     await Booking.deleteMany({ tournament: tournament._id, source: "tournament" }, { session });
@@ -194,20 +219,21 @@ manage.post("/:id/cancel", async (req, res) => {
 });
 
 const saveResult = (editing) => async (req, res) => {
-  const { tournament } = await getManagedTournament(req);
-  const draft = tournament.status === "drafting";
-  if (!draft && tournament.status !== "scheduled" && !(editing && tournament.status === "completed"))
-    throw httpError(409, "Hãy bốc thăm cặp đấu trước khi cập nhật kết quả.");
-  if (req.body?.expectedVersion !== undefined && req.body.expectedVersion !== tournament.__v)
-    throw httpError(409, "Giải đấu vừa được cập nhật. Hãy kiểm tra lại trận đấu rồi thử lại.", "TOURNAMENT_VERSION_CONFLICT");
-  const match = getMatch(tournament, req.params.key);
-  if (!match.homeTeam || !match.awayTeam) throw httpError(409, "Trận chưa xác định đủ hai đội.");
-  if (Boolean(match.winner) !== editing)
-    throw httpError(409, editing ? "Trận chưa có kết quả để sửa." : "Trận đã có kết quả.");
-  if (!draft && !editing && (!match.schedule || isFutureSlot(match.schedule.date, match.schedule.endMinute)))
-    throw httpError(409, "Chỉ xác nhận kết quả sau khi trận đấu kết thúc.");
-  updateMatchResult(tournament, match, req.body);
-  await tournament.save();
+  const tournament = await mutateManagedTournament(req, async (tournament, _court, session) => {
+    const draft = tournament.status === "drafting";
+    if (!draft && tournament.status !== "scheduled" && !(editing && tournament.status === "completed"))
+      throw httpError(409, "Hãy bốc thăm cặp đấu trước khi cập nhật kết quả.");
+    if (req.body?.expectedVersion !== undefined && req.body.expectedVersion !== tournament.__v)
+      throw httpError(409, "Giải đấu vừa được cập nhật. Hãy kiểm tra lại trận đấu rồi thử lại.", "TOURNAMENT_VERSION_CONFLICT");
+    const match = getMatch(tournament, req.params.key);
+    if (!match.homeTeam || !match.awayTeam) throw httpError(409, "Trận chưa xác định đủ hai đội.");
+    if (Boolean(match.winner) !== editing)
+      throw httpError(409, editing ? "Trận chưa có kết quả để sửa." : "Trận đã có kết quả.");
+    if (!draft && !editing && (!match.schedule || isFutureSlot(match.schedule.date, match.schedule.endMinute)))
+      throw httpError(409, "Chỉ xác nhận kết quả sau khi trận đấu kết thúc.");
+    updateMatchResult(tournament, match, req.body);
+    await tournament.save({ session });
+  });
   res.json({ tournament });
 };
 
@@ -225,17 +251,19 @@ tournamentsRouter.get("/", async (req, res) => {
 });
 
 tournamentsRouter.get("/:id", async (req, res) => {
-  const [tournament, { user, portal }] = await Promise.all([loadTournament(req.params.id), resolveAuthUser(req)]);
+  const [tournament, { user, portal }] = await Promise.all([
+    loadTournament(req.params.id, null, publicDetailProjection), resolveAuthUser(req),
+  ]);
   if (tournament.status === "cancelled") throw httpError(404, "Không tìm thấy giải đấu.");
   const draft = tournament.status === "drafting";
-  let matches = [];
-  if (draft) {
-    matches = tournament.matches.map(({ key, round, label, homeFrom, awayFrom, homeTeam, awayTeam, winner, score }) => ({
-      key, round, label, homeFrom, awayFrom, homeTeam, awayTeam, winner, score,
-    }));
-  } else if (["scheduled", "completed"].includes(tournament.status)) {
-    matches = tournament.matches;
-  }
+  const published = ["scheduled", "completed"].includes(tournament.status);
+  const matches = draft || published ? tournament.matches.map((match) => {
+    const { key, round, label, homeFrom, awayFrom, homeTeam, awayTeam, winner, score, schedule } = match;
+    return { key, round, label, homeFrom, awayFrom, homeTeam, awayTeam, winner,
+      score: score && { home: score.home, away: score.away, penaltyHome: score.penaltyHome, penaltyAway: score.penaltyAway },
+      schedule: published && schedule ? { date: schedule.date, subCourt: schedule.subCourt, startMinute: schedule.startMinute, endMinute: schedule.endMinute } : undefined,
+    };
+  }) : [];
   const own = portal === "customer" && tournament.teams.find((team) => team.captain.equals(user._id));
   res.set("Cache-Control", "private, no-store").json({ tournament: {
     ...summary(tournament), rules: tournament.rules, penaltyShootout: tournament.penaltyShootout, canRegister: canRegister(tournament),
