@@ -2598,6 +2598,18 @@ h1, h2 {
   border-color: #fca5a5;
 }
 
+.slot.matrix-cell.tournament-reserved,
+.slot-legend i.tournament-reserved {
+  background: #eee9fc;
+  border-color: #baa8e6;
+  color: #56378c;
+}
+
+.court-detail-page .matrix-cell.tournament-reserved {
+  white-space: normal;
+  line-height: 1.2;
+}
+
 .matrix-scroll {
   overflow-x: auto;
   border: 1px solid #d9eae7;

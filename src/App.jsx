@@ -18,6 +18,11 @@ const Cart = lazy(() => import("./pages/Cart"));
 const Bookings = lazy(() => import("./pages/Bookings"));
 const Account = lazy(() => import("./pages/Account"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const TournamentList = lazy(() => import("./pages/Tournaments").then((module) => ({ default: module.TournamentList })));
+const TournamentDetail = lazy(() => import("./pages/Tournaments").then((module) => ({ default: module.TournamentDetail })));
+const ManageTournamentList = lazy(() => import("./pages/ManageTournaments").then((module) => ({ default: module.ManageTournamentList })));
+const ManageTournamentCreate = lazy(() => import("./pages/ManageTournaments").then((module) => ({ default: module.ManageTournamentCreate })));
+const ManageTournamentDetail = lazy(() => import("./pages/ManageTournaments").then((module) => ({ default: module.ManageTournamentDetail })));
 const OwnerCourts = lazy(() =>
   import("./pages/Owner").then((module) => ({ default: module.OwnerCourts })),
 );
@@ -114,6 +119,11 @@ export default function App() {
               <Route path="owner/stats" element={<OwnerStats />} />
               <Route path="owner/revenue" element={<OwnerRevenue />} />
               <Route path="owner/bookings" element={<OwnerBookings />} />
+              <Route path="owner/tournaments" element={<ManageTournamentList />} />
+              <Route path="owner/tournaments/new" element={<ManageTournamentCreate />} />
+              <Route path="owner/tournaments/:id" element={<ManageTournamentDetail />} />
+              <Route path="owner/tournaments/:id/bracket" element={<ManageTournamentDetail view="bracket" />} />
+              <Route path="owner/tournaments/:id/schedule" element={<ManageTournamentDetail view="schedule" />} />
               <Route path="owner/account" element={<Account management />} />
             </Route>
             <Route element={<Protected management roles={["admin"]} />}>
@@ -124,6 +134,11 @@ export default function App() {
               <Route path="admin/courts/:id/edit" element={<CourtForm admin />} />
               <Route path="admin/schedule" element={<OwnerSchedule admin />} />
               <Route path="admin/bookings" element={<AdminBookings />} />
+              <Route path="admin/tournaments" element={<ManageTournamentList admin />} />
+              <Route path="admin/tournaments/new" element={<ManageTournamentCreate admin />} />
+              <Route path="admin/tournaments/:id" element={<ManageTournamentDetail admin />} />
+              <Route path="admin/tournaments/:id/bracket" element={<ManageTournamentDetail admin view="bracket" />} />
+              <Route path="admin/tournaments/:id/schedule" element={<ManageTournamentDetail admin view="schedule" />} />
               <Route path="admin/users" element={<AdminUsers />} />
               <Route path="admin/account" element={<Account management />} />
             </Route>
@@ -134,6 +149,9 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="courts/:id" element={<CourtDetail />} />
+          <Route path="tournaments" element={<TournamentList />} />
+          <Route path="tournaments/:id" element={<TournamentDetail />} />
+          <Route path="tournaments/:id/bracket" element={<TournamentDetail bracket />} />
           <Route path="login" element={<Auth />} />
           <Route path="register" element={<Auth register />} />
           <Route path="forgot-password" element={<ForgotPassword />} />

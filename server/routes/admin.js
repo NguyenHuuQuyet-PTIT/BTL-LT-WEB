@@ -2,7 +2,7 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { User } from "../models/User.js";
 import { Court } from "../models/Court.js";
-import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
+import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { requireAdmin, requireAuth } from "../middleware/auth.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 import { createPasswordUser, publicUser } from "./auth.js";
@@ -26,7 +26,7 @@ adminRouter.get("/overview", async (req, res) => {
     Court.find({ active: true }).select("_id").lean(),
     Booking.countDocuments({
       status: { $ne: "pending_payment" },
-      source: { $ne: "owner_lock" },
+      source: customerBookingSource,
     }),
   ]);
   const range = ["7d", "30d", "month", "all"].includes(req.query.range)
@@ -184,7 +184,7 @@ adminRouter.get("/bookings", async (req, res) => {
   await releaseExpiredPendingBookings();
   const { page, limit } = pageOptions(req.query);
   const filter = {
-    source: { $ne: "owner_lock" },
+    source: customerBookingSource,
   };
   const scopedFilter = await restrictToBookingGroup(filter, typeof req.query.booking === "string" ? req.query.booking : "");
   res.json(await listBookingGroups(scopedFilter, page, limit));
@@ -192,7 +192,7 @@ adminRouter.get("/bookings", async (req, res) => {
 
 adminRouter.put("/bookings/:id", async (req, res) => {
   if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy lịch đặt.");
-  const booking = await Booking.findOne({ _id: req.params.id, source: { $ne: "owner_lock" } }).lean();
+  const booking = await Booking.findOne({ _id: req.params.id, source: customerBookingSource }).lean();
   if (!booking) throw httpError(404, "Không tìm thấy lịch đặt.");
   if (booking.status !== "confirmed") throw httpError(409, "Chỉ có thể đổi giờ lịch đã xác nhận.");
   if (booking.cancellationRequestedAt) throw httpError(409, "Lịch đang chờ xác nhận hủy.");

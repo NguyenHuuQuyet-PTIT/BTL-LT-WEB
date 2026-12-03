@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
+import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { Court } from "../models/Court.js";
 import { httpError, validateObjectId } from "./http.js";
 import {
@@ -44,14 +44,12 @@ export async function getScheduleData({ court, date }) {
     subCourt,
     slots: times.map((startMinute) => {
       const booking = cellMap.get(`${subCourt}:${startMinute}`);
-      const status = booking
-        ? booking.source === "owner_lock"
-          ? "locked"
-          : "booked"
-        : "free";
+      const status = booking?.source === "tournament" ? "tournament" :
+        booking?.source === "owner_lock" ? "locked" : booking ? "booked" : "free";
       return {
         startMinute,
         status,
+        tournamentId: booking?.tournament || null,
         bookingId: booking?._id || null,
         bookingCode: booking?.bookingCode || "",
         bookingStatus: booking?.status || "",
@@ -166,7 +164,7 @@ export async function approveBookingDeposit({
   const booking = await Booking.findOne({
     _id: bookingId,
     status: { $in: ["confirmed", "pending_payment"] },
-    source: { $ne: "owner_lock" },
+    source: customerBookingSource,
     ...(allowedCourtIds ? { court: { $in: allowedCourtIds } } : {}),
   });
   if (!booking) throw httpError(404, "Không tìm thấy lịch đặt hợp lệ.");
@@ -178,7 +176,7 @@ export async function approveBookingDeposit({
         user: booking.user,
         bookingCode: booking.bookingCode,
         status: { $in: ["confirmed", "pending_payment"] },
-        source: { $ne: "owner_lock" },
+        source: customerBookingSource,
       },
       [{ $set: {
         status: "confirmed",
@@ -208,7 +206,7 @@ export async function cancelManagedBooking({
   const booking = await Booking.findOne({
     _id: bookingId,
     status: { $in: ["confirmed", "pending_payment"] },
-    source: { $ne: "owner_lock" },
+    source: customerBookingSource,
     ...(allowedCourtIds ? { court: { $in: allowedCourtIds } } : {}),
   }).lean();
   if (!booking) throw httpError(404, "Không tìm thấy lịch đặt hợp lệ.");
@@ -220,7 +218,7 @@ export async function cancelManagedBooking({
       ? { court: booking.court, user: booking.user, bookingCode: booking.bookingCode }
       : { _id: booking._id }),
     status: { $in: ["confirmed", "pending_payment"] },
-    source: { $ne: "owner_lock" },
+    source: customerBookingSource,
     cancellationRequestedAt: { $ne: null },
   };
   const result = await Booking.updateMany(filter, {
@@ -252,7 +250,7 @@ export async function buildRevenueStats({
   const match = {
     court: { $in: targetIds },
     status: "confirmed",
-    source: { $ne: "owner_lock" },
+    source: customerBookingSource,
     ...(minDate ? { date: { $gte: minDate } } : {}),
   };
 
