@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplet, MapPin, Snowflake, Sun, Wind, X } from "lucide-react";
 import CityPicker from "./CityPicker";
 import { useWeatherContext } from "./WeatherContext";
@@ -37,6 +37,9 @@ export default function WeatherForecast() {
   const [result, setResult] = useState(null);
   const [retry, setRetry] = useState(0);
   const [opened, setOpened] = useState(false);
+  const [clock, setClock] = useState(() => new Date());
+  const [hourScroll, setHourScroll] = useState({ previous: false, next: false });
+  const hoursRef = useRef(null);
   const city = selection?.basis === context.city ? selection.city : context.city;
   const district = city === context.city ? context.district : "";
   const coordinates = city === context.city ? context.coordinates : null;
@@ -52,13 +55,14 @@ export default function WeatherForecast() {
   const selectedIndex = Math.max(0, days.findIndex(([day]) => day === date));
   const start = Math.min(Math.floor(selectedIndex / 7) * 7, Math.max(0, days.length - 7));
   const week = days.slice(start, start + 7);
-  const todayDate = today();
-  const currentTime = date === todayDate ? currentTimeLabel() : "";
+  const todayDate = today(clock);
+  const currentTime = date === todayDate ? currentTimeLabel(clock) : "";
+  const currentHour = currentTime ? `${currentTime.slice(0, 2)}:00` : "";
   const nextDate = new Date(`${date}T00:00:00Z`);
   nextDate.setUTCDate(nextDate.getUTCDate() + 1);
   const tomorrow = Number.isNaN(nextDate.getTime()) ? "" : nextDate.toISOString().slice(0, 10);
   const hours = (data?.hours || []).filter((hour) =>
-    (hour.time.startsWith(`${date}T`) && (!currentTime || hour.time.slice(11, 16) >= currentTime)) ||
+    (hour.time.startsWith(`${date}T`) && (!currentHour || hour.time.slice(11, 16) >= currentHour)) ||
     (currentTime && hour.time.startsWith(`${tomorrow}T`)),
   ).slice(0, 24);
 
@@ -70,6 +74,26 @@ export default function WeatherForecast() {
       .catch((err) => { if (!controller.signal.aborted) setResult({ key, error: err.message || "Chưa tải được dự báo." }); });
     return () => controller.abort();
   }, [city, district, coordinates, key, retry, opened]);
+
+  useEffect(() => {
+    if (!opened) return undefined;
+    const updateClock = () => setClock(new Date());
+    updateClock();
+    const clockTimer = window.setInterval(updateClock, 30 * 1000);
+    window.addEventListener("focus", updateClock);
+    return () => { window.clearInterval(clockTimer); window.removeEventListener("focus", updateClock); };
+  }, [opened]);
+
+  useEffect(() => {
+    const element = hoursRef.current;
+    if (!opened || !element) return undefined;
+    const update = () => setHourScroll({ previous: element.scrollLeft > 3, next: element.scrollLeft + element.clientWidth < element.scrollWidth - 3 });
+    update();
+    element.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => { element.removeEventListener("scroll", update); observer.disconnect(); };
+  }, [opened, data, date, currentTime, hours.length]);
 
   useEffect(() => {
     if (!opened) return undefined;
@@ -88,6 +112,10 @@ export default function WeatherForecast() {
   }
   function chooseDate(next) { setPreview({ basis: context.date, date: next }); }
   function moveWeek(next) { if (days[next]) chooseDate(days[next][0]); }
+  function moveHours(direction) {
+    const element = hoursRef.current;
+    if (element) element.scrollBy({ left: direction * Math.max(80, element.clientWidth * .8), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
 
   return (
     <div className="weather-nav">
@@ -118,7 +146,7 @@ export default function WeatherForecast() {
               <div className="weather-overview-details">
               <div className="weather-current" data-tone={tone}>
                 <div className="weather-current-place"><span><MapPin size={15} /> {usingLocation ? `${context.locationLabel || city || "Khu vực của bạn"} · ${context.locationSource === "device" ? "vị trí thiết bị" : "ước tính theo IP"}` : data.location || city}</span><time dateTime={date}><CalendarDays size={15} /> {formatDate(date)}</time></div>
-                {data.current && <p className="weather-footnote">Hiện tại: {rounded(data.current.temperature)}°C · {data.current.code <= 1 ? "Trời quang" : conditionFor(data.current)[1]} · Ước tính theo mô hình</p>}
+                {data.current && <p className="weather-footnote">Hiện tại: {rounded(data.current.temperature)}°C · {data.current.code <= 1 ? "Trời quang" : conditionFor(data.current)[1]} · Ước tính theo mô hình{data.current.time ? ` lúc ${data.current.time.slice(11, 16)}` : ""}</p>}
                 {forecast ? <div className="weather-current-reading"><Icon size={48} aria-hidden="true" /><div><strong>{rounded(forecast.min)}–{rounded(forecast.max)}°</strong><p>{condition} <span>·</span> <Droplet size={14} /> Mưa {rounded(forecast.rain)}%</p></div></div> : <p className="weather-no-day">Chưa có dự báo cho ngày này.</p>}
                 {forecast?.extended && <p className="weather-footnote">Dự báo xa mang tính tham khảo, hãy kiểm tra lại gần ngày chơi.</p>}
               </div>
@@ -127,7 +155,7 @@ export default function WeatherForecast() {
               </div>}
               </div>
               </div>
-              {hours.length > 0 && <div className="weather-hours-section"><div className="weather-section-heading"><div><span>CHI TIẾT</span><h3>Dự báo theo giờ</h3></div><small>Giờ Việt Nam · Vuốt để xem</small></div><div className="weather-hours" role="region" aria-label="Dự báo từng giờ" tabIndex={0}>{hours.map((hour) => { const [HourIcon, label, hourTone] = conditionFor(hour); return <div className="weather-hour" data-tone={hourTone} key={hour.time} title={`${label}, mưa ${rounded(hour.rain)}%`}><time dateTime={hour.time}>{hour.time.slice(0, 10) !== date && <small>{shortDay(hour.time.slice(0, 10))}</small>}{hour.time.slice(11, 16)}</time><HourIcon size={21} aria-label={label} /><strong>{rounded(hour.temperature)}°</strong><span><Droplet size={11} />{rounded(hour.rain)}%</span></div>; })}</div><p className="weather-hour-note"><Wind size={14} /> Xác suất mưa phản ánh khoảng một giờ trước mốc hiển thị.</p></div>}
+              {hours.length > 0 && <div className="weather-hours-section"><div className="weather-section-heading"><div><span>CHI TIẾT</span><h3>Dự báo theo giờ</h3></div><div className="weather-hours-controls"><small>Giờ Việt Nam</small><div className="weather-navigation"><button type="button" aria-label="Các giờ trước" disabled={!hourScroll.previous} onClick={() => moveHours(-1)}><ChevronLeft size={17} /></button><button type="button" aria-label="Các giờ tiếp theo" disabled={!hourScroll.next} onClick={() => moveHours(1)}><ChevronRight size={17} /></button></div></div></div><div ref={hoursRef} className="weather-hours" role="region" aria-label="Dự báo từng giờ" tabIndex={0}>{hours.map((hour) => { const [HourIcon, label, hourTone] = conditionFor(hour); return <div className="weather-hour" data-tone={hourTone} key={hour.time} title={`${label}, mưa ${rounded(hour.rain)}%`}><time dateTime={hour.time}>{hour.time.slice(0, 10) !== date && <small>{shortDay(hour.time.slice(0, 10))}</small>}{hour.time.slice(11, 16)}</time><HourIcon size={21} aria-label={label} /><strong>{rounded(hour.temperature)}°</strong><span><Droplet size={11} />{rounded(hour.rain)}%</span></div>; })}</div><p className="weather-hour-note"><Wind size={14} /> Xác suất mưa phản ánh khoảng một giờ trước mốc hiển thị.</p></div>}
               {!hours.length && <p className="weather-no-day">Chưa có dự báo theo giờ cho ngày này.</p>}
               <p className="weather-source">Dữ liệu Open-Meteo{data.updatedAt ? ` · Cập nhật ${formatDateTime(data.updatedAt)}` : ""}</p>
               {landmark && <details className="weather-photo-credit"><summary>Thông tin ảnh</summary><span>Ảnh: <a href={landmark.source} target="_blank" rel="noreferrer">{landmark.author}</a> · <a href={landmark.licenseUrl} target="_blank" rel="noreferrer">{landmark.license}</a></span></details>}

@@ -11,6 +11,20 @@
   font-family: inherit;
 }
 .ai-chat-widget.is-left { left: max(22px, env(safe-area-inset-left)); right: auto; align-items: flex-start; }
+.ai-chat-widget.is-management .ai-chat-panel { background: #fffaf7; border-color: #f3d6c7; box-shadow: 0 20px 55px #833b2638; }
+.ai-chat-widget.is-management .ai-chat-header { background: linear-gradient(115deg, #fff8f2, #ffe9db, #fff6ed); border-color: #f5dfd4; }
+.ai-chat-widget.is-management .ai-chat-heading { color: #713123; }
+.ai-chat-widget.is-management .ai-chat-heading span { color: #9d6b5a; }
+.ai-chat-widget.is-management .ai-chat-message.is-user p, .ai-chat-widget.is-management .ai-chat-composer button { background: #bb492f; color: #fff; }
+.ai-chat-widget.is-management .ai-chat-message-icon { background: #ffeadf; color: #b8492e; }
+.ai-chat-widget.is-management .ai-chat-message:not(.is-user) p, .ai-chat-widget.is-management .ai-chat-thinking { background: #fff0e8; color: #684538; }
+.ai-chat-widget.is-management .ai-chat-composer { border-color: #f5dfd4; }
+.ai-chat-widget.is-management .ai-chat-composer textarea:focus { border-color: #d87b59; outline-color: #f0b49c66; }
+.ai-chat-widget.is-management .ai-chat-launcher { border-color: #ffdac9; box-shadow: 0 9px 28px #a84c2b45, 0 0 0 5px #f4a87933; }
+.ai-chat-widget.is-management .ai-chat-launcher::after { border-color: #e99a77; }
+.ai-chat-widget.is-management .ai-chat-thinking > span:not(.sr-only) { background: #c45b3d; }
+.ai-chat-widget.is-management .ai-chat-header { background-size: 180% 180%; animation: ai-management-glow 9s ease-in-out infinite alternate; }
+@keyframes ai-management-glow { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
 .ai-chat-widget.is-dragging { align-items: flex-end; }
 .ai-chat-widget.is-snapping { transition: right .9s cubic-bezier(.22, .7, .2, 1), bottom .9s cubic-bezier(.22, .7, .2, 1); }
 .ai-chat-trail { position: fixed; z-index: 999; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; animation: ai-trail-fade 1s ease-out forwards; }
@@ -141,6 +155,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ai-chat-widget.is-management .ai-chat-header { animation: none; }
   .ai-chat-widget.is-snapping, .ai-chat-launcher, .ai-chat-launcher::before, .ai-chat-launcher::after, .ai-chat-launcher .brand-icon, .ai-chat-panel, .ai-chat-weather { animation: none; transition: none; }
   .ai-chat-trail { display: none; }
   .ai-chat-launcher:hover, .ai-chat-launcher:hover .brand-icon { transform: none; }

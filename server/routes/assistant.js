@@ -6,6 +6,7 @@ import { assistantQuota } from "../lib/assistant-quota.js";
 import { resolveAuthUser } from "../middleware/auth.js";
 import { forecastForAssistant } from "./weather.js";
 import { recommendCourts } from "../lib/recommendations.js";
+import { isClearlyOutsideWebsite, normalizeMessage } from "../lib/assistant-topics.js";
 
 const defaultModel = "gpt-6-luna";
 const stripControlChars = (value) => value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
@@ -87,13 +88,17 @@ export function createAssistantRouter({ getRecommendations = recommendCourts } =
     if (!message || message.length > 1200) {
       throw httpError(400, "Tin nhắn cần có từ 1 đến 1.200 ký tự.");
     }
-    const normalized = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase();
-    const outsideTopic = /\b(?:lam tho|viet tho|giai bai tap|giai toan|viet code|lap trinh|python|javascript|dich tieng)\b/.test(normalized);
+    const normalized = normalizeMessage(message);
+    const outsideTopic = isClearlyOutsideWebsite(message);
     const weatherTopic = /\b(?:thoi tiet|du bao|mua|nang|gio dep|gio choi|nhiet do)\b/.test(normalized);
-    const recommendationTopic = /\b(?:goi y|san nao|gio nao|gio dep|gio choi|tim san)\b/.test(normalized);
+    const previousUser = Array.isArray(body.history) ? [...body.history].reverse().find((item) => item?.role === "user" && typeof item.content === "string")?.content || "" : "";
+    const previous = normalizeMessage(previousUser);
+    const followup = /\b(?:kiem tra|ktra|xem|goi y|duoc khong|dc k|di|nua|the nao|hnay|hom nay)\b/.test(normalized);
+    const relatedHistory = /\b(?:san|dat|choi|gio|lich|thoi tiet|du bao|giai dau|tai khoan)\b/.test(previous);
+    const recommendationTopic = /\b(?:goi y|san nao|gio nao|gio dep|gio choi|tim san|phu hop|o dau|kiem tra|ktra)\b/.test(normalized) && ( /\bsan\b/.test(normalized) || relatedHistory );
     const requestedSport = SPORTS.find((sport) => normalized.includes(sport.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase()));
     const websiteTopic = weatherTopic || /\b(?:san|lich|dat|tai khoan|mat khau|thanh toan|giai dau|doi nhom|doi choi|dong doi|chu san|quan ly|quan tri|doanh thu|gio hang|huy|gia|lich su|danh gia|thong bao|thanh vien|website|web|man dan|xin chao|chao|hello|hi)\b/.test(normalized);
-    if (outsideTopic || !websiteTopic) {
+    if (outsideTopic || (!websiteTopic && !(followup && relatedHistory))) {
       return res.set("Cache-Control", "no-store").json({ reply: "Mình chỉ hỗ trợ các chức năng của Mân Đàn.FC. Bạn có thể hỏi về đặt sân, tài khoản hoặc quản lý sân nhé." });
     }
     const apiKey = process.env.OPENAI_API_KEY?.trim();
