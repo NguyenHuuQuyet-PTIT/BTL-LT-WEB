@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { today } from "../lib/format";
 import { api } from "../lib/api";
-import { nearestKnownCity } from "../lib/weather-location";
+import { parseIpLocation } from "../lib/weather-location";
 
 const fallback = { context: null, setContext: () => {}, locationStatus: "unavailable", requestLocation: () => {} };
 const WeatherContext = createContext(fallback);
@@ -12,40 +12,25 @@ export function WeatherProvider({ children }) {
   const sequence = useRef(0);
   const locationRef = useRef(location);
   locationRef.current = location;
-  const requestLocation = useCallback(({ silent = false } = {}) => {
+  const requestLocation = useCallback(async ({ silent = false } = {}) => {
     const attempt = ++sequence.current;
-    if (!navigator.geolocation) {
-      setLocation({ status: "unavailable", city: "", label: "", coordinates: null });
-      return;
-    }
     if (!silent) setLocation((previous) => ({ ...previous, status: "locating" }));
-    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
-      const coordinates = { latitude: Math.round(coords.latitude * 100) / 100, longitude: Math.round(coords.longitude * 100) / 100 };
-      if (silent && coordinates.latitude === locationRef.current.coordinates?.latitude &&
-          coordinates.longitude === locationRef.current.coordinates?.longitude) return;
-      const query = new URLSearchParams({ ...coordinates, localityLanguage: "vi" });
-      let city = "";
-      let label = "";
-      try {
-        const [response, result] = await Promise.all([
-          fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?${query}`, { signal: AbortSignal.timeout(8000), referrerPolicy: "no-referrer" }),
-          api("/courts/cities", { signal: AbortSignal.timeout(8000) }),
-        ]);
-        if (response.ok) {
-          const place = await response.json();
-          city = nearestKnownCity(place, result.cities);
-          if (place.countryCode === "VN") {
-            const parts = [place.locality, place.principalSubdivision]
-              .filter((part) => typeof part === "string" && part.trim() && part.length <= 80)
-              .map((part) => part.trim());
-            label = [...new Set(parts)].join(", ");
-          }
-        }
-      } catch { /* Weather still works at the approximate coordinates. */ }
-      if (attempt === sequence.current) setLocation({ status: "ready", city, label, coordinates });
-    }, (error) => {
-      if (attempt === sequence.current && (!silent || error.code === 1)) setLocation({ status: error.code === 1 ? "denied" : "unavailable", city: "", label: "", coordinates: null });
-    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
+    const [lookup, cities] = await Promise.allSettled([
+      fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=vi", {
+        signal: AbortSignal.timeout(8000), referrerPolicy: "no-referrer",
+      }).then((response) => {
+        if (!response.ok) throw new Error("IP location unavailable");
+        return response.json();
+      }),
+      api("/courts/cities", { signal: AbortSignal.timeout(8000) }),
+    ]);
+    if (attempt !== sequence.current) return;
+    const next = parseIpLocation(lookup.status === "fulfilled" ? lookup.value : null,
+      cities.status === "fulfilled" ? cities.value?.cities : []);
+    if (silent && next.status !== "ready" && locationRef.current.status === "ready") return;
+    setLocation((previous) => previous.status === next.status && previous.city === next.city && previous.label === next.label &&
+      previous.coordinates?.latitude === next.coordinates?.latitude && previous.coordinates?.longitude === next.coordinates?.longitude
+      ? previous : next);
   }, []);
   useEffect(() => {
     requestLocation();
@@ -61,8 +46,8 @@ export function WeatherProvider({ children }) {
   const context = useMemo(() => ({ ...selection,
     city: selection.city || location.city,
     coordinates: !selection.city && !selection.courtId ? location.coordinates : null,
-    usingLocation: !selection.city && !selection.courtId && Boolean(location.coordinates),
-    hasLocation: Boolean(location.coordinates),
+    usingLocation: !selection.city && !selection.courtId && location.status === "ready",
+    hasLocation: location.status === "ready",
     locationLabel: location.label,
   }), [selection, location]);
   const value = useMemo(() => ({ context, setContext, locationStatus: location.status, requestLocation }), [context, location.status, requestLocation]);

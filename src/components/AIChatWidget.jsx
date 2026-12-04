@@ -262,7 +262,7 @@ export default function AIChatWidget() {
           <Message role="assistant" content={greeting} />
           {showWeatherSuggestion && <WeatherSuggestion context={context} suggestion={currentSuggestion} locationStatus={locationStatus}
             onLocation={requestLocation} onCity={(city) => setContext((current) => ({ ...current, city, district: "" }))}
-            canChooseCity={management} onRefresh={() => setSuggestionRefresh((value) => value + 1)} />}
+            canChooseCity={!context.courtId} onRefresh={() => setSuggestionRefresh((value) => value + 1)} />}
           {messages.map((item, index) => <Message key={`${item.role}-${index}`} {...item} />)}
           {busy && <div className="ai-chat-thinking"><span /><span /><span /><span className="sr-only">Trợ lý đang trả lời</span></div>}
         </div>
@@ -297,12 +297,12 @@ function WeatherSuggestion({ context, suggestion, locationStatus, onLocation, on
       {(context.city || context.coordinates) && <button type="button" onClick={onRefresh} disabled={suggestion?.status === "loading"}>Cập nhật</button>}
     </div>
     {!context.city && !context.coordinates ? <>
-      <p>{locationStatus === "locating" ? "Mình đang tìm vị trí gần bạn; bạn cũng có thể chọn thành phố bên dưới." : "Cho phép vị trí hoặc chọn thành phố bên dưới để xem dự báo và gợi ý."}</p>
-      {locationStatus !== "locating" && <button type="button" className="ai-weather-location" onClick={onLocation}><MapPin size={14} /> Dùng vị trí của tôi</button>}
+      <p>{locationStatus === "locating" ? "Mình đang xác định khu vực qua IP; bạn cũng có thể chọn thành phố bên dưới." : "Chưa xác định được khu vực qua IP. Bạn hãy chọn thành phố bên dưới nhé."}</p>
+      {locationStatus !== "locating" && <button type="button" className="ai-weather-location" onClick={onLocation}><MapPin size={14} /> Thử xác định lại</button>}
       <ChatCitySelect onCity={onCity} />
-      <span className="ai-chat-weather-source">Nếu bạn cho phép, vị trí gần đúng được gửi tới Open-Meteo và BigDataCloud để xem thời tiết và xác định khu vực.</span>
+      <span className="ai-chat-weather-source">Khu vực được ước tính từ địa chỉ IP và có thể không trùng với nơi bạn đang ở.</span>
     </> : suggestion?.status === "loading" || !suggestion ? <p>Đang xem thời tiết và kiểm tra lịch sân cho bạn…</p> : suggestion.status === "error" ? <p>Chưa lấy được dự báo. Bạn hãy bấm cập nhật hoặc thử lại sau nhé.</p> : <>
-      <p className="ai-weather-place"><MapPin size={13} /> {context.usingLocation ? context.locationLabel || context.city || "Vị trí gần bạn" : context.city}{context.usingLocation ? " · gần đúng" : ""} <span>· {date}</span></p>
+      <p className="ai-weather-place"><MapPin size={13} /> {context.usingLocation ? context.locationLabel || context.city || "Khu vực của bạn" : context.city}{context.usingLocation ? " · ước tính theo IP" : ""} <span>· {date}</span></p>
       {canChooseCity && <ChatCitySelect onCity={onCity} allowLocation={context.hasLocation} />}
       {forecast?.current && <p><strong>Hiện tại khoảng {Math.round(forecast.current.temperature)}°C{weatherLabel(forecast.current.code) ? `, ${weatherLabel(forecast.current.code)}` : ""}</strong> · dữ liệu mô hình Open-Meteo</p>}
       {suggestion.status === "weather-only" && forecast?.days?.[context.date] && <p>Dự báo ngày {date}: {Math.round(forecast.days[context.date].min)}–{Math.round(forecast.days[context.date].max)}°C · khả năng mưa cao nhất {Math.round(forecast.days[context.date].rain)}%.</p>}
@@ -316,7 +316,7 @@ function WeatherSuggestion({ context, suggestion, locationStatus, onLocation, on
       {suggestion.status === "partial" && <p>Một số lịch sân chưa tải được; bạn hãy cập nhật lại hoặc xem trực tiếp từng sân.</p>}
       {suggestion.status === "missing-weather" && <p>Chưa có dự báo theo giờ cho ngày này; bạn hãy chọn ngày gần hơn hoặc thử lại sau.</p>}
       {suggestion.failed && suggestion.status === "ok" && <p>Một số sân chưa kiểm tra được lịch.</p>}
-      <span className="ai-chat-weather-source">Dự báo gần đúng có thể khác tại sân; lịch trống có thể thay đổi.{context.usingLocation ? " Vị trí gần đúng được gửi tới Open-Meteo và BigDataCloud." : ""}</span>
+      <span className="ai-chat-weather-source">Dự báo có thể khác tại sân; lịch trống có thể thay đổi.{context.usingLocation ? " Khu vực ước tính theo IP có thể chưa chính xác." : ""}</span>
     </>}
   </aside>;
 }
@@ -334,6 +334,6 @@ function ChatCitySelect({ onCity, allowLocation = false }) {
   }, [retry]);
   return error ? <button type="button" className="ai-weather-location" onClick={() => setRetry((value) => value + 1)}>Thử tải danh sách thành phố</button>
     : <select className="ai-weather-city" aria-label="Chọn thành phố cho trợ lý" value="" onChange={(event) => { if (event.target.value) onCity(event.target.value === "__nearby__" ? "" : event.target.value); }}>
-      <option value="">Chọn thành phố</option>{allowLocation && <option value="__nearby__">Vị trí gần bạn</option>}{cities.map((city) => <option key={city} value={city}>{city}</option>)}
+      <option value="">Chọn thành phố</option>{allowLocation && <option value="__nearby__">Khu vực theo IP</option>}{cities.map((city) => <option key={city} value={city}>{city}</option>)}
     </select>;
 }

@@ -27,7 +27,7 @@ const instructions = [
 ].join(" ");
 
 function weatherFallback(forecast) {
-  if (!forecast?.day) return "Mình chưa có dự báo cho khu vực hoặc ngày này. Bạn hãy cho phép vị trí, chọn thành phố hoặc thử ngày gần hơn nhé.";
+  if (!forecast?.day) return "Mình chưa có dự báo cho khu vực hoặc ngày này. Bạn hãy chọn thành phố hoặc thử ngày gần hơn nhé.";
   const [year, month, day] = forecast.date.split("-");
   const current = forecast.date === new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()) && forecast.current
     ? `Hiện tại khoảng ${Math.round(forecast.current.temperature)}°C. ` : "";
