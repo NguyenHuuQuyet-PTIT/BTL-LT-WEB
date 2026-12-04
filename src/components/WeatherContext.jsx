@@ -2,19 +2,22 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { today } from "../lib/format";
 import { api } from "../lib/api";
 import { parseIpLocation } from "../lib/weather-location";
+import LocationPrompt from "./LocationPrompt";
 
-const fallback = { context: null, setContext: () => {}, locationStatus: "unavailable", requestLocation: () => {} };
+const fallback = { context: null, setContext: () => {}, locationStatus: "unavailable", locationError: "", requestLocation: () => {}, requestDeviceLocation: () => {} };
 const WeatherContext = createContext(fallback);
 
 export function WeatherProvider({ children }) {
   const [selection, setContext] = useState(() => ({ city: "", district: "", date: today(), courtId: "", courtName: "", sport: "" }));
-  const [location, setLocation] = useState({ status: "locating", city: "", label: "", coordinates: null });
+  const [location, setLocation] = useState({ status: "locating", city: "", label: "", coordinates: null, source: "ip" });
+  const [locationError, setLocationError] = useState("");
+  const [dismissed, setDismissed] = useState(false);
   const sequence = useRef(0);
   const locationRef = useRef(location);
   locationRef.current = location;
   const requestLocation = useCallback(async ({ silent = false } = {}) => {
     const attempt = ++sequence.current;
-    if (!silent) setLocation((previous) => ({ ...previous, status: "locating" }));
+    if (!silent) { setLocationError(""); setLocation((previous) => ({ ...previous, status: "locating", source: "ip" })); }
     const [lookup, cities] = await Promise.allSettled([
       fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=vi", {
         signal: AbortSignal.timeout(8000), referrerPolicy: "no-referrer",
@@ -25,33 +28,65 @@ export function WeatherProvider({ children }) {
       api("/courts/cities", { signal: AbortSignal.timeout(8000) }),
     ]);
     if (attempt !== sequence.current) return;
-    const next = parseIpLocation(lookup.status === "fulfilled" ? lookup.value : null,
-      cities.status === "fulfilled" ? cities.value?.cities : []);
+    const next = { ...parseIpLocation(lookup.status === "fulfilled" ? lookup.value : null,
+      cities.status === "fulfilled" ? cities.value?.cities : []), source: "ip" };
     if (silent && next.status !== "ready" && locationRef.current.status === "ready") return;
-    setLocation((previous) => previous.status === next.status && previous.city === next.city && previous.label === next.label &&
+    setLocation((previous) => previous.status === next.status && previous.source === next.source && previous.city === next.city && previous.label === next.label &&
       previous.coordinates?.latitude === next.coordinates?.latitude && previous.coordinates?.longitude === next.coordinates?.longitude
       ? previous : next);
+  }, []);
+  const requestDeviceLocation = useCallback(() => {
+    const attempt = ++sequence.current;
+    const failed = (error) => {
+      if (attempt !== sequence.current) return;
+      setLocationError(error?.code === 1 ? "Trình duyệt không được cấp quyền vị trí. Bạn có thể chọn thành phố bên dưới." : "Chưa lấy được vị trí thiết bị. Bạn có thể chọn thành phố bên dưới.");
+      setLocation({ status: "unavailable", city: "", label: "", coordinates: null, source: "device" });
+    };
+    if (!navigator.geolocation?.getCurrentPosition) return failed();
+    setLocationError("");
+    setLocation((previous) => ({ ...previous, status: "locating", source: "device" }));
+    const found = async ({ coords }) => {
+      const latitude = Math.round(coords?.latitude * 100) / 100;
+      const longitude = Math.round(coords?.longitude * 100) / 100;
+      if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return failed();
+      const coordinates = { latitude, longitude };
+      const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude), localityLanguage: "vi" });
+      const [lookup, cities] = await Promise.allSettled([
+        fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?${params}`, { signal: AbortSignal.timeout(8000), referrerPolicy: "no-referrer" })
+          .then((response) => { if (!response.ok) throw new Error("Location unavailable"); return response.json(); }),
+        api("/courts/cities", { signal: AbortSignal.timeout(8000) }),
+      ]);
+      if (attempt !== sequence.current) return;
+      const parsed = parseIpLocation({ ...(lookup.status === "fulfilled" ? lookup.value : {}), ...coordinates }, cities.status === "fulfilled" ? cities.value?.cities : []);
+      setLocation({ ...parsed, status: "ready", coordinates, source: "device" });
+    };
+    try { navigator.geolocation.getCurrentPosition(found, failed, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }); }
+    catch { failed(); }
   }, []);
   useEffect(() => {
     requestLocation();
     return () => { sequence.current += 1; };
   }, [requestLocation]);
   useEffect(() => {
-    if (location.status !== "ready") return undefined;
+    if (location.status !== "ready" || location.source !== "ip") return undefined;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") requestLocation({ silent: true });
     }, 5 * 60 * 1000);
     return () => window.clearInterval(timer);
-  }, [location.status, requestLocation]);
+  }, [location.status, location.source, requestLocation]);
   const context = useMemo(() => ({ ...selection,
     city: selection.city || location.city,
     coordinates: !selection.city && !selection.courtId ? location.coordinates : null,
     usingLocation: !selection.city && !selection.courtId && location.status === "ready",
     hasLocation: location.status === "ready",
     locationLabel: location.label,
+    locationSource: location.source,
   }), [selection, location]);
-  const value = useMemo(() => ({ context, setContext, locationStatus: location.status, requestLocation }), [context, location.status, requestLocation]);
-  return <WeatherContext.Provider value={value}>{children}</WeatherContext.Provider>;
+  const value = useMemo(() => ({ context, setContext, locationStatus: location.status, locationError, requestLocation, requestDeviceLocation }), [context, location.status, locationError, requestLocation, requestDeviceLocation]);
+  const showPrompt = !dismissed && !selection.city && !selection.courtId && (location.status === "unavailable" || (location.status === "locating" && location.source === "device"));
+  return <WeatherContext.Provider value={value}>{children}{showPrompt && <LocationPrompt
+    loading={location.status === "locating"} error={locationError} onLocate={requestDeviceLocation}
+    onDismiss={() => setDismissed(true)} onCity={(city) => { if (city) setContext((current) => ({ ...current, city, district: "" })); }} />}</WeatherContext.Provider>;
 }
 
 export function useWeatherContext() {

@@ -1,0 +1,24 @@
+.location-prompt { position: fixed; z-index: 1100; top: max(92px, env(safe-area-inset-top)); right: max(22px, env(safe-area-inset-right)); width: min(365px, calc(100vw - 32px)); padding: 17px; border: 1px solid #d5e8e1; border-radius: 20px; background: #fff; color: #244b4d; box-shadow: 0 18px 50px #163e3533; animation: location-appear .3s ease-out; }
+.location-prompt-heading { display: flex; align-items: flex-start; gap: 11px; }
+.location-prompt-heading > div { flex: 1; min-width: 0; }
+.location-prompt-heading strong { color: #173f4b; font-size: 15px; }
+.location-prompt-heading p { margin: 3px 0 0; color: #78918f; font-size: 12px; }
+.location-prompt-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 12px; background: #e5f6ef; color: #168978; }
+.location-prompt-close { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; background: #f1f7f5; color: #66857f; cursor: pointer; }
+.location-prompt-copy, .location-prompt-error { margin: 13px 0 10px; color: #5d7977; font-size: 12px; line-height: 1.5; }
+.location-prompt-error { color: #a44c3c; }
+.location-prompt .city-picker { position: relative; border: 1px solid #dcebe5; border-radius: 11px; }
+.location-prompt .city-picker-trigger { min-height: 40px; padding: 6px 10px; }
+.location-prompt .city-picker-field small { display: none; }
+.location-prompt .city-picker-popover { top: calc(100% + 5px); right: 0; left: auto; width: 100%; max-width: calc(100vw - 48px); }
+.location-prompt .city-picker-popover [role="listbox"] { max-height: 165px; }
+.location-prompt-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.location-prompt-actions button { min-height: 38px; border: 0; border-radius: 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.location-prompt-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1; padding: 8px 10px; background: #117f75; color: #fff; }
+.location-prompt-primary:hover:not(:disabled) { background: #096a61; }
+.location-prompt-primary:disabled { opacity: .65; cursor: wait; }
+.location-prompt-later { padding: 8px 12px; background: #eff6f3; color: #51746d; }
+.location-prompt button:focus-visible { outline: 3px solid #79c7b6; outline-offset: 2px; }
+@keyframes location-appear { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 600px) { .location-prompt { top: max(70px, env(safe-area-inset-top)); right: 16px; } }
+@media (prefers-reduced-motion: reduce) { .location-prompt { animation: none; } }
