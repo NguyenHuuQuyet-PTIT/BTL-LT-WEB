@@ -77,9 +77,15 @@ export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendG
     res.set("Cache-Control", "private, no-store");
     next();
   });
-  app.get("/api/health", (_req, res) =>
-    res.json({ ok: mongoose.connection.readyState === 1 }),
-  );
+  app.get("/api/health", async (_req, res) => {
+    let ok = false;
+    try {
+      // A suspended serverless instance can have an outdated heartbeat.
+      const reply = await mongoose.connection.db?.command({ ping: 1 }, { timeoutMS: 3000 });
+      ok = reply?.ok === 1;
+    } catch { /* Report unavailable if MongoDB does not answer. */ }
+    res.set("Cache-Control", "no-store").json({ ok });
+  });
   app.use("/api/auth", authRouter);
   app.use("/api/auth", googleRouter);
   app.use("/api/courts", courtsRouter);
