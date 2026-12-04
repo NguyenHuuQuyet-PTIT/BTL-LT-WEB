@@ -360,7 +360,8 @@ function WeatherSuggestion({ context, suggestion, locationStatus, locationError,
           <small>{time(slot.startMinute)}–{time(slot.endMinute ?? slot.startMinute + 60)} · {slot.subCourt} · Mưa {Math.round(slot.rain)}% · {Math.round(slot.temperature)}°C</small>
         </li>)}</ul>}
       {suggestion.status === "none" && <p>Chưa tìm thấy ca trống có dự báo đạt tiêu chí gợi ý trong các sân đã kiểm tra. Bạn vẫn có thể xem lịch trực tiếp, nhất là sân trong nhà.</p>}
-      {suggestion.status === "partial" && <p>Một số lịch sân chưa tải được; bạn hãy cập nhật lại hoặc xem trực tiếp từng sân.</p>}
+      {suggestion.status === "partial" && <p>Chưa đủ dữ liệu để chọn giờ phù hợp. Bạn có thể cập nhật lại hoặc xem lịch trực tiếp của sân.</p>}
+      {suggestion.missingWeather && <p>Một số giờ trống chưa có dự báo theo giờ.</p>}
       {suggestion.status === "missing-weather" && <p>Chưa có dự báo theo giờ cho ngày này; bạn hãy chọn ngày gần hơn hoặc thử lại sau.</p>}
       {suggestion.failed && suggestion.status === "ok" && <p>Một số sân chưa kiểm tra được lịch.</p>}
       <span className="ai-chat-weather-source">{Number.isInteger(suggestion.checked) ? `Đã kiểm tra ${suggestion.checked}${Number.isInteger(suggestion.total) && suggestion.total !== suggestion.checked ? `/${suggestion.total}` : ""} sân. ` : ""}{suggestion.checkedAt && formatDateTime(suggestion.checkedAt) ? `Kiểm tra lúc ${formatDateTime(suggestion.checkedAt)}. ` : ""}Dự báo có thể khác tại sân; lịch trống có thể thay đổi.{context.usingLocation && context.locationSource === "ip" ? " Khu vực ước tính theo IP có thể chưa chính xác." : ""}</span>

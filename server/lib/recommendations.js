@@ -1,7 +1,7 @@
 import { Court, SPORTS } from "../models/Court.js";
 import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { httpError, validateObjectId } from "./http.js";
-import { buildSlots, isFutureSlot, validateDate } from "./slots.js";
+import { buildSlots, validateDate, vietnamNowParts } from "./slots.js";
 import { forecastForAssistant } from "../routes/weather.js";
 import { recommendWeatherSlots } from "../../src/lib/weather-suggestions.js";
 
@@ -56,20 +56,21 @@ export async function recommendCourts(input = {}) {
   let checked = 0;
   let failed = false;
   let missingWeather = false;
+  const { today, currentMinute } = vietnamNowParts();
+  const minimumStart = date < today ? 1440 : date === today ? currentMinute + 1 : 0;
   for (const court of courts) {
     try {
       const blocked = occupied.get(String(court._id)) || new Set();
       const times = buildSlots(court.openMinute, court.closeMinute);
       const matrix = (court.subCourts?.length ? court.subCourts : ["Sân 1"]).map((subCourt) => ({
-        subCourt, slots: times.map((startMinute) => ({ startMinute, available: !blocked.has(`${subCourt}:${startMinute}`) && isFutureSlot(date, startMinute) })),
+        subCourt, slots: times.map((startMinute) => ({ startMinute, available: startMinute >= minimumStart && !blocked.has(`${subCourt}:${startMinute}`) })),
       }));
-      let durationMinutes = 60;
-      let result = recommendWeatherSlots({ date, hours: forecast.hours, matrix });
-      if (result.status !== "ok") {
-        durationMinutes = 30;
-        result = recommendWeatherSlots({ date, hours: forecast.hours, matrix, durationMinutes });
-      }
-      if (result.status === "missing") missingWeather = true;
+      const scoring = { date, hours: forecast.hours, matrix, minimumStart };
+      const fullHour = recommendWeatherSlots(scoring);
+      const halfHour = recommendWeatherSlots({ ...scoring, durationMinutes: 30 });
+      const durationMinutes = fullHour.status === "ok" ? 60 : 30;
+      const result = durationMinutes === 60 ? fullHour : halfHour;
+      missingWeather ||= Boolean(halfHour.missingForecast);
       checked += 1;
       for (const slot of result.options) options.push({ court: { _id: court._id, name: court.name, sport: court.sport }, slot: { ...slot, endMinute: slot.startMinute + durationMinutes } });
     } catch { failed = true; }
@@ -77,5 +78,5 @@ export async function recommendCourts(input = {}) {
   options.sort((a, b) => a.slot.score - b.slot.score || (b.slot.endMinute - b.slot.startMinute) - (a.slot.endMinute - a.slot.startMinute) || a.slot.startMinute - b.slot.startMinute);
   const recommendations = courtId ? options.slice(0, 3) : options.filter((item, index) => options.findIndex((other) => other.court.sport === item.court.sport) === index);
   const complete = !failed && !missingWeather && checked === total;
-  return { status: recommendations.length ? "ok" : missingWeather ? "missing-weather" : complete ? "none" : "partial", forecast: weather, recommendations, checked, total, complete, failed: !complete, checkedAt: new Date().toISOString() };
+  return { status: recommendations.length ? "ok" : complete ? "none" : "partial", forecast: weather, recommendations, checked, total, complete, missingWeather, failed: failed || checked !== total, checkedAt: new Date().toISOString() };
 }

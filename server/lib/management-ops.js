@@ -254,7 +254,7 @@ export async function buildRevenueStats({
     court: { $in: targetIds },
     status: "confirmed",
     source: customerBookingSource,
-    ...(minDate ? { date: { $gte: minDate } } : {}),
+    ...(minDate ? { date: { $gte: minDate, $lte: today } } : {}),
   };
 
   const [aggregated, recent] = await Promise.all([

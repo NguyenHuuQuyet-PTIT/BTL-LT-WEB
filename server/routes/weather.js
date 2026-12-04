@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { httpError } from "../lib/http.js";
-import { vietnamNowParts } from "../lib/slots.js";
+import { validateDate, vietnamNowParts } from "../lib/slots.js";
 
 const geocodingUrl = "https://geocoding-api.open-meteo.com/v1/search";
 const forecastUrl = "https://api.open-meteo.com/v1/forecast";
@@ -185,10 +185,12 @@ export async function forecastForAssistant(input) {
   if (!place && !city) return null;
   const { today } = vietnamNowParts();
   const date = typeof input.date === "string" && isoDatePattern.test(input.date) ? input.date : today;
+  try { validateDate(date); } catch { return null; }
+  const nextMidnight = `${offsetDate(date, 1)}T00:00`;
   const forecast = await loadForecast(city, district, today, place);
   return { location: forecast.location, date, timeZone: "Asia/Ho_Chi_Minh",
     units: { temperature: "°C", rain: "%", wind: "km/h" }, current: forecast.current,
-    day: forecast.days[date] || null, hours: forecast.hours.filter((hour) => hour.time.startsWith(`${date}T`)).slice(0, 24),
+    day: forecast.days[date] || null, hours: forecast.hours.filter((hour) => hour.time.startsWith(`${date}T`) || hour.time === nextMidnight).slice(0, 25),
     updatedAt: forecast.updatedAt };
 }
 

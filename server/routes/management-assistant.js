@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
-import { requireAuth, requireManager } from "../middleware/auth.js";
+import { requireAuth, requireManager, resolveAuthUser } from "../middleware/auth.js";
 import { Court } from "../models/Court.js";
 import { assistantQuota } from "../lib/assistant-quota.js";
 import { buildRevenueStats, getScheduleData } from "../lib/management-ops.js";
@@ -81,6 +81,9 @@ managementAssistantRouter.post("/chat", rateLimit({ windowMs: 10 * 60 * 1000, li
   } catch { throw httpError(502, "Chưa kết nối được trợ lý quản lý. Vui lòng thử lại."); }
   if (!response.ok) throw httpError(response.status === 429 ? 503 : 502, "Trợ lý quản lý chưa sẵn sàng. Hãy kiểm tra cấu hình và hạn mức API.");
   if (!data || data.status !== "completed" || !Array.isArray(data.output)) throw httpError(502, "Trợ lý quản lý chưa trả lời trọn vẹn.");
+  const session = await resolveAuthUser(req);
+  if (!session.user || session.portal !== "management") throw httpError(401, "Phiên quản lý đã thay đổi. Vui lòng đăng nhập lại.");
+  req.user = session.user;
   const calls = data.output.filter((item) => item?.type === "function_call");
   if (calls.length > 1) throw httpError(502, "Yêu cầu của trợ lý không hợp lệ.");
   if (calls.length === 1) {

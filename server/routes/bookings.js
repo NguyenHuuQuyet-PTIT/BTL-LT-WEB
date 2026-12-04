@@ -189,6 +189,13 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
   let notifications = [];
   try {
     await session.withTransaction(async () => {
+      // Serialize new bookings with court edits and visibility changes.
+      const currentCourt = await Court.updateOne(
+        { _id: court._id, active: true, updatedAt: court.updatedAt ?? null },
+        { $inc: { __v: 1 } },
+        { session, timestamps: false },
+      );
+      if (!currentCourt.matchedCount) throw httpError(409, "Thông tin sân vừa thay đổi. Hãy tải lại để kiểm tra trước khi đặt.");
       await Booking.deleteMany(
         {
           user: req.user._id,

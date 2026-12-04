@@ -6,7 +6,7 @@ function endHourKey(date, endMinute) {
   return end.toISOString().slice(0, 13) + ":00";
 }
 
-export function recommendWeatherSlots({ date, hours, matrix, now = new Date(), durationMinutes = 60 }) {
+export function recommendWeatherSlots({ date, hours, matrix, now = new Date(), durationMinutes = 60, minimumStart }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "") || !Array.isArray(hours) || !hours.length || ![30, 60].includes(durationMinutes)) return { status: "missing", options: [] };
   const byHour = new Map(hours.filter((hour) => hour && typeof hour.time === "string").map((hour) => [hour.time, hour]));
   let candidates;
@@ -20,10 +20,15 @@ export function recommendWeatherSlots({ date, hours, matrix, now = new Date(), d
     candidates = Array.from({ length: 16 }, (_, index) => ({ startMinute: (6 + index) * 60 }));
   }
   let withForecast = 0;
+  let missingForecast = false;
   const options = candidates.flatMap((candidate) => {
-    if (!Number.isInteger(candidate.startMinute) || !isFutureSlot(date, candidate.startMinute, now)) return [];
+    if (!Number.isInteger(candidate.startMinute)) return [];
+    if (minimumStart === undefined ? !isFutureSlot(date, candidate.startMinute, now) : candidate.startMinute < minimumStart) return [];
     const samples = Array.from({ length: durationMinutes / 30 }, (_, index) => byHour.get(endHourKey(date, candidate.startMinute + (index + 1) * 30)));
-    if (samples.some((sample) => !sample || !Number.isFinite(sample.rain) || !Number.isFinite(sample.temperature) || !Number.isFinite(sample.code))) return [];
+    if (samples.some((sample) => !sample || !Number.isFinite(sample.rain) || !Number.isFinite(sample.temperature) || !Number.isFinite(sample.code))) {
+      missingForecast = true;
+      return [];
+    }
     withForecast++;
     const rain = Math.max(...samples.map((sample) => sample.rain));
     const temperature = Math.max(...samples.map((sample) => sample.temperature));
@@ -38,5 +43,5 @@ export function recommendWeatherSlots({ date, hours, matrix, now = new Date(), d
     if (best.length === 3) break;
   }
   best.sort((a, b) => a.startMinute - b.startMinute);
-  return { status: best.length ? "ok" : withForecast ? "unfavorable" : "missing", options: best };
+  return { status: best.length ? "ok" : withForecast ? "unfavorable" : missingForecast ? "missing" : "no-availability", options: best, missingForecast };
 }
