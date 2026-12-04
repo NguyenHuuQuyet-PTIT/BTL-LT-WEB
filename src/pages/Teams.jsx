@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Bell, Check, CircleDollarSign, MessageCircle, Plus, Search, Send, UsersRound } from "lucide-react";
+import { Bell, Check, CircleDollarSign, MessageCircle, Plus, Send, UsersRound } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { api } from "../lib/api";
 import { money } from "../lib/format";
@@ -11,11 +11,12 @@ const idOf = (value) => String(value?._id || value || "");
 export default function Teams() {
   const { user } = useAuth();
   const [teams, setTeams] = useState([]);
+  const [invitations, setInvitations] = useState([]);
   const [activeId, setActiveId] = useState("");
   const [detail, setDetail] = useState(null);
   const [newName, setNewName] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [userResults, setUserResults] = useState([]);
+  const [invitationNotice, setInvitationNotice] = useState("");
   const [message, setMessage] = useState("");
   const [expenseTitle, setExpenseTitle] = useState("");
   const [expenseAmount, setExpenseAmount] = useState("");
@@ -24,8 +25,9 @@ export default function Teams() {
 
   const loadTeams = useCallback(async () => {
     try {
-      const data = await api("/community/teams");
+      const [data, invites] = await Promise.all([api("/community/teams"), api("/community/teams/invitations")]);
       setTeams(data.teams || []);
+      setInvitations(invites.invitations || []);
       setActiveId((current) => current || data.teams?.[0]?._id || "");
     } catch (err) {
       setError(err.message);
@@ -75,27 +77,28 @@ export default function Teams() {
     }
   }
 
-  async function searchUsers(event) {
+  async function sendInvitation(event) {
     event.preventDefault();
-    setError("");
-    try {
-      const data = await api("/community/teams/users?q=" + encodeURIComponent(searchQuery.trim()));
-      setUserResults(data.users || []);
-      if (!data.users?.length) setError("Không tìm thấy tài khoản khách với email hoặc số điện thoại này.");
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  async function addMember(userId) {
-    if (!activeId) return;
+    if (!activeId || !searchQuery.trim()) return;
     setBusy(true);
     setError("");
     try {
-      await api("/community/teams/" + activeId + "/members", { method: "POST", body: { userId } });
+      const data = await api(`/community/teams/${activeId}/invitations`, { method: "POST", body: { identity: searchQuery.trim() } });
       setSearchQuery("");
-      setUserResults([]);
-      await loadActiveTeam();
+      setInvitationNotice(data.message);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function respondToInvitation(teamId, action) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/community/teams/invitations/${teamId}/${action}`, { method: "POST", body: {} });
+      if (action === "accept") setActiveId(teamId);
       await loadTeams();
     } catch (err) {
       setError(err.message);
@@ -176,6 +179,7 @@ export default function Teams() {
             <h2><Plus size={18} /> Tạo đội nhóm</h2>
             <form onSubmit={createTeam}><label className="field"><span>Tên nhóm</span><input required minLength={2} maxLength={70} value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="Ví dụ: Cầu lông thứ bảy" /></label><button className="button button-primary button-wide" disabled={busy}>Tạo nhóm</button></form>
           </section>
+          {invitations.length > 0 && <section className="social-panel team-create"><h2><Bell size={18} /> Lời mời vào nhóm</h2>{invitations.map((invite) => <div key={invite._id}><p><strong>{invite.name}</strong> · {invite.createdBy?.name || "Người tạo nhóm"}</p><p>Chấp nhận để tham gia và xem nội dung nhóm.</p><button className="button button-primary" type="button" disabled={busy} onClick={() => respondToInvitation(invite._id, "accept")}>Chấp nhận</button>{" "}<button className="button button-secondary" type="button" disabled={busy} onClick={() => respondToInvitation(invite._id, "decline")}>Từ chối</button></div>)}</section>}
           <section className="team-list">
             <h2>Nhóm của tôi <span>{teams.length}</span></h2>
             {!teams.length && <div className="social-panel social-muted">Bạn chưa có nhóm nào.</div>}
@@ -192,8 +196,7 @@ export default function Teams() {
           <section className="social-panel team-workspace">
             <header className="team-header"><div><span className="social-eyebrow">NHÓM RIÊNG TƯ</span><h2>{activeTeam.name}</h2><p>{activeTeam.members?.length || 0} thành viên · tin nhắn tự cập nhật mỗi 12 giây</p></div><span className="team-header-icon"><Bell size={18} /></span></header>
             <div className="team-members"><strong>Thành viên</strong><div className="team-member-chips">{(activeTeam.members || []).map((member) => <span className="team-member-chip" key={idOf(member)}><span className="social-avatar">{member.name?.slice(0, 1).toUpperCase()}</span>{member.name}{idOf(member) === idOf(activeTeam.createdBy) && <small>tạo nhóm</small>}</span>)}</div>
-              <form className="team-add-member" onSubmit={searchUsers}><label className="field"><span>Thêm người bằng email hoặc số điện thoại chính xác</span><div className="inline-input"><input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} maxLength={254} placeholder="email@example.com hoặc số điện thoại" /><button className="button button-secondary" aria-label="Tìm tài khoản"><Search size={16} /> Tìm</button></div></label></form>
-              {!!userResults.length && <div className="team-search-results">{userResults.map((item) => <div key={item._id}><span>{item.name}</span><button type="button" className="social-text-button" disabled={busy} onClick={() => addMember(item._id)}>Thêm vào nhóm</button></div>)}</div>}
+              {isCreator && <form className="team-add-member" onSubmit={sendInvitation}><label className="field"><span>Mời người chơi bằng email hoặc số điện thoại</span><div className="inline-input"><input required value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setInvitationNotice(""); }} maxLength={254} placeholder="email@example.com hoặc số điện thoại" /><button className="button button-secondary" disabled={busy}>Gửi lời mời</button></div></label>{invitationNotice && <p role="status">{invitationNotice}</p>}</form>}
             </div>
 
             <div className="team-columns">

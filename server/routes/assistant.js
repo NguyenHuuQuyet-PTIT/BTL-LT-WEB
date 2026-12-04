@@ -2,6 +2,7 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { Court } from "../models/Court.js";
 import { httpError, validateObjectId } from "../lib/http.js";
+import { assistantQuota } from "../lib/assistant-quota.js";
 
 const defaultModel = "gpt-6-luna";
 const stripControlChars = (value) => value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
@@ -81,6 +82,7 @@ export function createAssistantRouter() {
     inFlightByIp.set(ipKey, activeCount + 1);
 
     try {
+      await assistantQuota.consume(ipKey);
       let courtContext = "Không có trang sân cụ thể đang mở.";
       if (typeof body.courtId === "string" && validateObjectId(body.courtId)) {
         const court = await Court.findOne({ _id: body.courtId, active: true })

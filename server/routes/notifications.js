@@ -22,7 +22,7 @@ async function notificationScope(user) {
 notificationsRouter.get("/stream", (req, res) => {
   res.status(200).set({
     "Content-Type": "text/event-stream",
-    "Cache-Control": "no-cache, no-transform",
+    "Cache-Control": "private, no-store, no-transform",
     Connection: "keep-alive",
     "X-Accel-Buffering": "no",
   });

@@ -14,7 +14,8 @@ const publicDetailProjection = `${publicProjection} rules penaltyShootout matche
 const listedTournamentFilter = { status: { $ne: "cancelled" } };
 const approvedTeams = (tournament) => tournament.teams.filter((team) => team.status === "approved");
 const canRegister = (tournament) => tournament.status === "registration" &&
-  tournament.registrationDeadline >= vietnamNowParts().today && approvedTeams(tournament).length < tournament.maxTeams;
+  tournament.registrationDeadline >= vietnamNowParts().today && approvedTeams(tournament).length < tournament.maxTeams &&
+  tournament.teams.length < tournament.maxTeams * 4;
 const summary = ({ _id, name, sport, venueName, venueAddress, court, startDate, registrationDeadline, maxTeams, teamSize, status, teams }) => ({
   _id, name, sport, venueName, venueAddress, court, startDate, registrationDeadline, maxTeams, teamSize, status,
   approvedCount: teams.filter((team) => team.status === "approved").length,

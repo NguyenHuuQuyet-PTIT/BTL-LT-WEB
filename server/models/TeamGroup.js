@@ -9,6 +9,7 @@ const teamGroupSchema = new mongoose.Schema({
   name: { type: String, trim: true, required: true, minlength: 2, maxlength: 70 },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
   members: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+  invitations: [{ user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true }, invitedAt: { type: Date, default: Date.now } }],
   readStates: { type: [readStateSchema], default: () => [] },
 }, { timestamps: true });
 

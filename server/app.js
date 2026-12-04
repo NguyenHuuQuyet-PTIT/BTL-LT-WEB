@@ -70,6 +70,11 @@ export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendV
     return smallJson(req, res, next);
   });
   app.use(cookieParser());
+  // Account, booking and management responses may contain private user data.
+  app.use(["/api/auth", "/api/bookings", "/api/owner", "/api/admin", "/api/management"], (_req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    next();
+  });
   app.get("/api/health", (_req, res) =>
     res.json({ ok: mongoose.connection.readyState === 1 }),
   );

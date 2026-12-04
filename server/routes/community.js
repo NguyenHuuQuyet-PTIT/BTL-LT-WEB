@@ -3,6 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import { requireAuth } from "../middleware/auth.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 import { normalizePhone } from "../lib/verification.js";
+import { vietnamNowParts } from "../lib/slots.js";
 import { SPORTS, Court } from "../models/Court.js";
 import { User } from "../models/User.js";
 import { MatchPost } from "../models/MatchPost.js";
@@ -11,6 +12,10 @@ import { TeamMessage } from "../models/TeamMessage.js";
 import { TeamExpense } from "../models/TeamExpense.js";
 
 export const communityRouter = Router();
+communityRouter.use((_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
 communityRouter.use(requireAuth, (req, _res, next) => {
   if (req.authPortal !== "customer" || req.user.role !== "customer") {
     return next(httpError(403, "Cộng đồng và đội nhóm dành cho tài khoản khách."));
@@ -120,6 +125,11 @@ communityRouter.post("/matches/:id/join", matchLimit, async (req, res) => {
   if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy trận.");
   const current = await MatchPost.findById(req.params.id);
   if (!current) throw httpError(404, "Không tìm thấy trận.");
+  const { today, currentMinute } = vietnamNowParts();
+  const currentTime = `${String(Math.floor(currentMinute / 60)).padStart(2, "0")}:${String(currentMinute % 60).padStart(2, "0")}`;
+  if (current.playDate < today || (current.playDate === today && current.startTime <= currentTime)) {
+    throw httpError(409, "Trận đấu đã bắt đầu hoặc đã kết thúc.");
+  }
   if (current.players.some((player) => idOf(player) === idOf(req.user._id))) {
     await current.populate("creator", "name");
     await current.populate("players", "name");
@@ -129,15 +139,16 @@ communityRouter.post("/matches/:id/join", matchLimit, async (req, res) => {
     throw httpError(409, "Trận đã đủ người hoặc đã đóng.");
   }
   const post = await MatchPost.findOneAndUpdate(
-    { _id: current._id, status: "open", $expr: { $lt: [{ $size: "$players" }, "$maxPlayers"] } },
-    { $addToSet: { players: req.user._id } },
+    { _id: current._id, status: "open", players: { $ne: req.user._id },
+      $or: [{ playDate: { $gt: today } }, { playDate: today, startTime: { $gt: currentTime } }],
+      $expr: { $lt: [{ $size: "$players" }, "$maxPlayers"] } },
+    [
+      { $set: { players: { $concatArrays: ["$players", [req.user._id]] } } },
+      { $set: { status: { $cond: [{ $gte: [{ $size: "$players" }, "$maxPlayers"] }, "full", "open"] } } },
+    ],
     { new: true },
   );
   if (!post) throw httpError(409, "Vừa có người tham gia đủ chỗ. Hãy tải lại danh sách.");
-  if (post.players.length >= post.maxPlayers) {
-    post.status = "full";
-    await post.save();
-  }
   await post.populate("creator", "name");
   await post.populate("players", "name");
   res.json({ match: publicPost(post.toObject()) });
@@ -145,12 +156,18 @@ communityRouter.post("/matches/:id/join", matchLimit, async (req, res) => {
 
 communityRouter.delete("/matches/:id/join", matchLimit, async (req, res) => {
   if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy trận.");
-  const post = await MatchPost.findById(req.params.id);
-  if (!post) throw httpError(404, "Không tìm thấy trận.");
-  if (idOf(post.creator) === idOf(req.user._id)) throw httpError(403, "Người tạo trận không thể rời trận; hãy đóng bài tìm người.");
-  post.players = post.players.filter((player) => idOf(player) !== idOf(req.user._id));
-  if (post.status === "full") post.status = "open";
-  await post.save();
+  const current = await MatchPost.findById(req.params.id);
+  if (!current) throw httpError(404, "Không tìm thấy trận.");
+  if (idOf(current.creator) === idOf(req.user._id)) throw httpError(403, "Người tạo trận không thể rời trận; hãy đóng bài tìm người.");
+  const post = await MatchPost.findOneAndUpdate(
+    { _id: current._id, players: req.user._id },
+    [
+      { $set: { players: { $filter: { input: "$players", as: "player", cond: { $ne: ["$$player", req.user._id] } } } } },
+      { $set: { status: { $cond: [{ $eq: ["$status", "full"] }, "open", "$status"] } } },
+    ],
+    { new: true },
+  );
+  if (!post) throw httpError(404, "Bạn không tham gia trận này.");
   await post.populate("creator", "name");
   await post.populate("players", "name");
   res.json({ match: publicPost(post.toObject()) });
@@ -180,22 +197,37 @@ communityRouter.post("/matches/:id/close", matchLimit, async (req, res) => {
   res.json({ ok: true });
 });
 
-communityRouter.get("/teams/users", async (req, res) => {
-  const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
-  if (q.length < 5 || q.length > 254) return res.json({ users: [] });
-  const normalizedPhone = normalizePhone(q);
-  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q);
-  if (!isEmail && !normalizedPhone) return res.json({ users: [] });
-  const filter = isEmail ? { email: q.toLowerCase() } : { phoneLogin: normalizedPhone };
-  const users = await User.find({ ...filter, role: "customer", deletedAt: null, _id: { $ne: req.user._id } })
-    .select("_id name")
-    .limit(8)
-    .lean();
-  res.json({ users });
+communityRouter.get("/teams/invitations", async (req, res) => {
+  const invitations = await TeamGroup.find({ "invitations.user": req.user._id })
+    .select("name createdBy").populate("createdBy", "name").limit(30).lean();
+  res.json({ invitations });
+});
+
+communityRouter.post("/teams/invitations/:id/accept", chatLimit, async (req, res) => {
+  if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy lời mời.");
+  const group = await TeamGroup.findOneAndUpdate(
+    { _id: req.params.id, "invitations.user": req.user._id, members: { $ne: req.user._id },
+      $expr: { $lt: [{ $size: { $ifNull: ["$members", []] } }, 20] } },
+    { $addToSet: { members: req.user._id }, $push: { readStates: { user: req.user._id, readAt: new Date() } },
+      $pull: { invitations: { user: req.user._id } } },
+    { new: true },
+  );
+  if (!group) throw httpError(404, "Không tìm thấy lời mời hoặc nhóm đã đủ thành viên.");
+  await TeamMessage.create({ team: group._id, sender: null, kind: "notice", body: req.user.name + " đã chấp nhận lời mời vào nhóm." });
+  res.json({ ok: true });
+});
+
+communityRouter.post("/teams/invitations/:id/decline", chatLimit, async (req, res) => {
+  if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy lời mời.");
+  const updated = await TeamGroup.updateOne({ _id: req.params.id, "invitations.user": req.user._id },
+    { $pull: { invitations: { user: req.user._id } } });
+  if (!updated.matchedCount) throw httpError(404, "Không tìm thấy lời mời.");
+  res.json({ ok: true });
 });
 
 communityRouter.get("/teams", async (req, res) => {
   const groups = await TeamGroup.find({ members: req.user._id })
+    .select("-invitations")
     .sort({ updatedAt: -1 })
     .limit(30)
     .populate("members", "name")
@@ -213,7 +245,7 @@ communityRouter.get("/teams", async (req, res) => {
   res.json({ teams: result });
 });
 
-communityRouter.post("/teams", async (req, res) => {
+communityRouter.post("/teams", matchLimit, async (req, res) => {
   if (!customerUser(req.user)) throw httpError(403, "Đội nhóm dành cho tài khoản khách.");
   const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
   if (name.length < 2 || name.length > 70) throw httpError(400, "Tên nhóm cần có từ 2 đến 70 ký tự.");
@@ -237,26 +269,29 @@ communityRouter.get("/teams/:id", async (req, res) => {
     await TeamGroup.updateOne({ _id: group._id }, { $push: { readStates: { user: req.user._id, readAt: now } } });
   }
   const [team, messages, expenses] = await Promise.all([
-    TeamGroup.findById(group._id).populate("members", "name").populate("createdBy", "name").lean(),
+    TeamGroup.findById(group._id).select("-invitations").populate("members", "name").populate("createdBy", "name").lean(),
     TeamMessage.find({ team: group._id }).sort({ createdAt: -1 }).limit(100).populate("sender", "name").lean(),
     TeamExpense.find({ team: group._id }).sort({ createdAt: -1 }).limit(50).populate("createdBy", "name").populate("shares.member", "name").lean(),
   ]);
   res.json({ team, messages: messages.reverse(), expenses });
 });
 
-communityRouter.post("/teams/:id/members", chatLimit, async (req, res) => {
+communityRouter.post("/teams/:id/invitations", chatLimit, async (req, res) => {
   const group = await getMemberGroup(req.params.id, req.user._id);
-  const userId = req.body?.userId;
-  if (!validateObjectId(userId)) throw httpError(400, "Tài khoản cần thêm không hợp lệ.");
-  if (group.members.length >= 20) throw httpError(400, "Mỗi nhóm tối đa 20 thành viên.");
-  const user = await User.findOne({ _id: userId, role: "customer", deletedAt: null }).select("_id name");
-  if (!user) throw httpError(404, "Không tìm thấy tài khoản khách.");
-  if (group.members.some((member) => idOf(member) === idOf(user._id))) throw httpError(409, "Tài khoản này đã ở trong nhóm.");
-  group.members.addToSet(user._id);
-  group.readStates.push({ user: user._id, readAt: new Date() });
-  await group.save();
-  await TeamMessage.create({ team: group._id, sender: null, kind: "notice", body: user.name + " đã được thêm vào nhóm." });
-  res.status(201).json({ ok: true });
+  if (idOf(group.createdBy) !== idOf(req.user._id)) throw httpError(403, "Chỉ người tạo nhóm mới có thể thêm thành viên.");
+  const identity = typeof req.body?.identity === "string" ? req.body.identity.trim() : "";
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity);
+  const phone = normalizePhone(identity);
+  if (identity.length > 254 || (!isEmail && !phone)) throw httpError(400, "Hãy nhập email hoặc số điện thoại hợp lệ.");
+  if (group.members.length >= 20) throw httpError(409, "Nhóm đã đủ thành viên.");
+  const filter = isEmail ? { email: identity.toLowerCase() } : { phoneLogin: phone };
+  const user = await User.findOne({ ...filter, role: "customer", deletedAt: null }).select("_id").lean();
+  if (user) await TeamGroup.updateOne(
+    { _id: group._id, createdBy: req.user._id, members: { $ne: user._id }, "invitations.user": { $ne: user._id },
+      $expr: { $lt: [{ $size: { $ifNull: ["$invitations", []] } }, 40] } },
+    { $push: { invitations: { user: user._id, invitedAt: new Date() } } },
+  );
+  res.json({ message: "Nếu tài khoản phù hợp, lời mời sẽ xuất hiện trong mục Đội nhóm của họ." });
 });
 
 communityRouter.post("/teams/:id/messages", chatLimit, async (req, res) => {
