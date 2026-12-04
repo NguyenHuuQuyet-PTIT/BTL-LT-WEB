@@ -23,6 +23,7 @@
   background: #fff;
   box-shadow: 0 9px 28px #0a5e5550, 0 0 0 5px #12a88c19;
   cursor: pointer;
+  touch-action: none;
   transition: transform .18s ease, box-shadow .18s ease;
 }
 
@@ -30,7 +31,6 @@
 .ai-chat-launcher:focus-visible, .ai-chat-close:focus-visible, .ai-chat-composer button:focus-visible { outline: 3px solid #45c2b1; outline-offset: 3px; }
 .ai-chat-launcher .brand-icon { width: 47px; height: 47px; border-radius: 50%; background: #e9f7f3; }
 .ai-chat-launcher .brand-icon-orbit { inset: -3px; }
-.ai-chat-launcher-label { position: absolute; right: 77px; display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; border: 1px solid #e1efeb; border-radius: 999px; background: #fff; color: #16685e; box-shadow: 0 5px 20px #123a301c; font-size: 13px; font-weight: 750; white-space: nowrap; }
 
 .ai-chat-panel {
   display: flex;
@@ -78,7 +78,6 @@
   .ai-chat-launcher { width: 60px; height: 60px; }
   .ai-chat-launcher .brand-icon { width: 41px; height: 41px; }
   .ai-chat-panel { width: min(390px, calc(100vw - 24px)); height: min(580px, calc(100dvh - 100px)); border-radius: 20px; }
-  .ai-chat-launcher-label { right: 68px; }
   .ai-chat-composer textarea { font-size: 16px; }
 }
 

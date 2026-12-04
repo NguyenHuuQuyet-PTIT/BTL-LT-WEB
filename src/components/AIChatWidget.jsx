@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MessageCircle, Send, Sparkles, X } from "lucide-react";
+import { Send, Sparkles, X } from "lucide-react";
 import { useMatch } from "react-router-dom";
 import { api } from "../lib/api";
 import BrandIcon from "./BrandIcon";
@@ -13,11 +13,19 @@ export default function AIChatWidget() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [position, setPosition] = useState(null);
+  const widgetRef = useRef(null);
+  const dragRef = useRef(null);
   const logRef = useRef(null);
   const composerRef = useRef(null);
   const launcherRef = useRef(null);
   const courtMatch = useMatch("/courts/:id");
   const transcript = [greeting, ...messages];
+  const panelHeight = typeof window === "undefined" ? 490 : Math.min(window.innerWidth <= 600 ? 580 : 490, window.innerHeight - 126);
+  const safePosition = position && open ? {
+    right: Math.min(position.right, Math.max(8, window.innerWidth - Math.min(390, window.innerWidth - 24) - 8)),
+    bottom: Math.min(position.bottom, Math.max(8, window.innerHeight - panelHeight - 88)),
+  } : position;
 
   useEffect(() => {
     const log = logRef.current;
@@ -27,6 +35,49 @@ export default function AIChatWidget() {
   useEffect(() => {
     if (open) composerRef.current?.focus({ preventScroll: true });
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onOutside = (event) => {
+      if (!widgetRef.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onOutside);
+    return () => document.removeEventListener("pointerdown", onOutside);
+  }, [open]);
+
+  useEffect(() => {
+    const clamp = () => setPosition((current) => current && ({
+      right: Math.max(8, Math.min(current.right, window.innerWidth - 76)),
+      bottom: Math.max(8, Math.min(current.bottom, window.innerHeight - 76)),
+    }));
+    window.addEventListener("resize", clamp);
+    return () => window.removeEventListener("resize", clamp);
+  }, []);
+
+  function startDrag(event) {
+    if (event.button !== 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    dragRef.current = { x: event.clientX, y: event.clientY, right: window.innerWidth - rect.right, bottom: window.innerHeight - rect.bottom, moved: false };
+    const move = (nextEvent) => moveDrag(nextEvent);
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  }
+
+  function moveDrag(event) {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (Math.hypot(dx, dy) < 5 && !drag.moved) return;
+    drag.moved = true;
+    setPosition({ right: Math.max(8, Math.min(drag.right - dx, window.innerWidth - 76)), bottom: Math.max(8, Math.min(drag.bottom - dy, window.innerHeight - 76)) });
+  }
 
   function closeChat() {
     setOpen(false);
@@ -61,7 +112,7 @@ export default function AIChatWidget() {
   }
 
   return (
-    <div className="ai-chat-widget">
+    <div ref={widgetRef} className="ai-chat-widget" style={safePosition || undefined}>
       {open && (
         <section
           id="ai-chat-panel"
@@ -126,10 +177,12 @@ export default function AIChatWidget() {
         aria-label={open ? "Đóng trợ lý Mân Đàn" : "Mở trợ lý Mân Đàn"}
         aria-expanded={open}
         aria-controls={open ? "ai-chat-panel" : undefined}
-        onClick={() => open ? closeChat() : setOpen(true)}
+        onPointerDown={startDrag}
+        onPointerCancel={() => { dragRef.current = null; }}
+        onDragStart={(event) => event.preventDefault()}
+        onClick={() => { if (dragRef.current?.moved) { dragRef.current = null; return; } dragRef.current = null; open ? closeChat() : setOpen(true); }}
       >
         <BrandIcon />
-        {!open && <span className="ai-chat-launcher-label"><MessageCircle size={14} /> Hỗ trợ</span>}
       </button>
     </div>
   );

@@ -5,6 +5,7 @@ import { useAuth } from "../AuthContext";
 import BrandIcon from "./BrandIcon";
 import { ManagementNotifications } from "./ManagementNotifications";
 import { portalUrl } from "../lib/portal";
+import AIChatWidget from "./AIChatWidget";
 
 export function ManagementLayout() {
   const { user, logout } = useAuth();
@@ -76,6 +77,7 @@ export function ManagementLayout() {
         </header>
         <main className="management-content"><Outlet /></main>
       </div>
+      <AIChatWidget />
     </div>
   );
 }
