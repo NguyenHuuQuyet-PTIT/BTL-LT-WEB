@@ -6,8 +6,13 @@ import BrandIcon from "./BrandIcon";
 import { ManagementNotifications } from "./ManagementNotifications";
 import { portalUrl } from "../lib/portal";
 import AIChatWidget from "./AIChatWidget";
+import { WeatherProvider } from "./WeatherContext";
 
 export function ManagementLayout() {
+  return <WeatherProvider><ManagementShell /></WeatherProvider>;
+}
+
+function ManagementShell() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);

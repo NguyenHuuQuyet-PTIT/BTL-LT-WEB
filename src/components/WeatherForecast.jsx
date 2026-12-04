@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplet, MapPin, Snowflake, Sun, Wind, X } from "lucide-react";
 import CityPicker from "./CityPicker";
 import { useWeatherContext } from "./WeatherContext";
-import { api } from "../lib/api";
+import { fetchWeather } from "../lib/fetch-weather";
 import { currentTimeLabel, formatDate, formatDateTime, today } from "../lib/format";
 import "./WeatherForecast.css";
 
@@ -29,7 +29,7 @@ function conditionFor(forecast) {
 }
 
 export default function WeatherForecast() {
-  const { context, setContext } = useWeatherContext();
+  const { context, setContext, locationStatus, requestLocation } = useWeatherContext();
   const id = useId();
   const [selection, setSelection] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -38,8 +38,9 @@ export default function WeatherForecast() {
   const [opened, setOpened] = useState(false);
   const city = selection?.basis === context.city ? selection.city : context.city;
   const district = city === context.city ? context.district : "";
+  const coordinates = city === context.city ? context.coordinates : null;
   const date = preview?.basis === context.date ? preview.date : (context.date || today());
-  const key = `${city}|${district}`;
+  const key = `${city}|${district}|${coordinates?.latitude ?? ""}|${coordinates?.longitude ?? ""}`;
   const data = result?.key === key ? result.data : null;
   const error = result?.key === key ? result.error : "";
   const forecast = data?.days?.[date];
@@ -53,14 +54,21 @@ export default function WeatherForecast() {
   const hours = (data?.hours || []).filter((hour) => hour.time.startsWith(`${date}T`) && (!currentTime || hour.time.slice(11, 16) >= currentTime));
 
   useEffect(() => {
-    if (!opened || !city) return undefined;
+    if (!opened || (!city && !coordinates)) return undefined;
     const controller = new AbortController();
-    const query = new URLSearchParams({ city, district });
-    api(`/weather?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]) })
+    fetchWeather({ city, district, coordinates }, AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]))
       .then((data) => { if (!controller.signal.aborted) setResult({ key, data }); })
       .catch((err) => { if (!controller.signal.aborted) setResult({ key, error: err.message || "Chưa tải được dự báo." }); });
     return () => controller.abort();
-  }, [city, district, key, retry, opened]);
+  }, [city, district, coordinates, key, retry, opened]);
+
+  useEffect(() => {
+    if (!opened) return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") setRetry((value) => value + 1);
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [opened]);
 
   function chooseCity(next) {
     setSelection({ basis: context.city, city: next });
@@ -82,12 +90,13 @@ export default function WeatherForecast() {
         <div className="weather-panel-body">
           {opened && <>
           <div className="weather-place"><MapPin size={17} aria-hidden="true" /><span>Khu vực</span><CityPicker value={city || ""} onChange={chooseCity} allLabel="Chọn tỉnh / thành" /></div>
-          {!city ? <div className="weather-empty"><CloudSun size={28} /><strong>Chọn khu vực để xem dự báo</strong><span>Chọn thành phố có sân bạn muốn tìm.</span></div> : error ? (
+          {!city && !coordinates ? <div className="weather-empty"><CloudSun size={28} /><strong>{locationStatus === "locating" ? "Đang tìm vị trí gần bạn…" : "Chọn khu vực để xem dự báo"}</strong><span>Bạn có thể cho phép vị trí hoặc chọn thành phố thủ công.</span><button className="weather-retry" type="button" onClick={requestLocation}>Dùng vị trí của tôi</button></div> : error ? (
             <div className="weather-empty" role="status"><strong>Chưa tải được dự báo</strong><span>{error}</span><button className="weather-retry" type="button" onClick={() => setRetry((value) => value + 1)}>Thử lại</button></div>
           ) : !data ? <div className="weather-empty" role="status">Đang tải dự báo…</div> : (
             <>
               <div className="weather-current" data-tone={tone}>
-                <div className="weather-current-place"><span><MapPin size={15} /> {data.location || city}</span><time dateTime={date}><CalendarDays size={15} /> {formatDate(date)}</time></div>
+                <div className="weather-current-place"><span><MapPin size={15} /> {coordinates ? `${context.locationLabel || city || "Vị trí gần bạn"} · gần đúng` : data.location || city}</span><time dateTime={date}><CalendarDays size={15} /> {formatDate(date)}</time></div>
+                {data.current && <p className="weather-footnote">Hiện tại: {rounded(data.current.temperature)}°C · {data.current.code <= 1 ? "Trời quang" : conditionFor(data.current)[1]} · Ước tính theo mô hình</p>}
                 {forecast ? <div className="weather-current-reading"><Icon size={48} aria-hidden="true" /><div><strong>{rounded(forecast.min)}–{rounded(forecast.max)}°</strong><p>{condition} <span>·</span> <Droplet size={14} /> Mưa {rounded(forecast.rain)}%</p></div></div> : <p className="weather-no-day">Chưa có dự báo cho ngày này.</p>}
                 {forecast?.extended && <p className="weather-footnote">Dự báo xa mang tính tham khảo, hãy kiểm tra lại gần ngày chơi.</p>}
               </div>

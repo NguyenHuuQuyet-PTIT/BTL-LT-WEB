@@ -72,8 +72,8 @@ export default function Home() {
   latestRef.current = { draft, filters, page, result };
 
   useEffect(() => {
-    setWeatherContext({ city: draft.city, district: "", date: draft.date || today(), courtId: "", courtName: "" });
-  }, [draft.city, draft.date, setWeatherContext]);
+    setWeatherContext({ city: draft.city, district: "", date: draft.date || today(), courtId: "", courtName: "", sport: draft.sport });
+  }, [draft.city, draft.date, draft.sport, setWeatherContext]);
 
   useLayoutEffect(() => {
     if (location.state?.resetTop) {
