@@ -18,7 +18,6 @@ export default function AIChatWidget() {
   const launcherRef = useRef(null);
   const courtMatch = useMatch("/courts/:id");
   const transcript = [greeting, ...messages];
-  if (busy) transcript.push({ role: "user", content: draft.trim() });
 
   useEffect(() => {
     const log = logRef.current;
@@ -38,6 +37,8 @@ export default function AIChatWidget() {
     event.preventDefault();
     const message = draft.trim();
     if (!message || busy) return;
+    setDraft("");
+    setMessages((current) => [...current, { role: "user", content: message }]);
     setBusy(true);
     setError("");
     try {
@@ -51,8 +52,7 @@ export default function AIChatWidget() {
       });
       const reply = typeof data?.reply === "string" ? data.reply.trim() : "";
       if (!reply) throw new Error("Phản hồi từ chatbot không hợp lệ. Vui lòng thử lại.");
-      setMessages((current) => [...current, { role: "user", content: message }, { role: "assistant", content: reply }]);
-      setDraft("");
+      setMessages((current) => [...current, { role: "assistant", content: reply }]);
     } catch (sendError) {
       setError(sendError.message || "Chưa gửi được tin nhắn. Bạn thử lại nhé.");
     } finally {
@@ -96,7 +96,6 @@ export default function AIChatWidget() {
           </div>
 
           {error && <p className="ai-chat-error" role="alert">{error}</p>}
-          <p className="ai-chat-disclosure">Tin nhắn được gửi tới OpenAI để tạo câu trả lời. Đừng gửi mật khẩu, OTP hoặc thông tin thanh toán.</p>
           <form className="ai-chat-composer" onSubmit={sendMessage}>
             <textarea
               ref={composerRef}
@@ -108,7 +107,6 @@ export default function AIChatWidget() {
                   event.currentTarget.form?.requestSubmit();
                 }
               }}
-              readOnly={busy}
               maxLength={1200}
               rows={1}
               placeholder="Hỏi về sân hoặc cách đặt lịch..."
