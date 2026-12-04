@@ -122,10 +122,9 @@
 .ai-chat-weather p { margin: 8px 0 0; font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-chat-weather-slots { display: grid; gap: 5px; margin: 9px 0 0; padding: 0; list-style: none; }
 .ai-chat-weather-slots li { display: grid; gap: 4px; padding: 9px; border: 1px solid #d9edea; border-radius: 10px; background: #ffffffd9; color: #315c63; font-size: 11px; }
-.ai-chat-weather-slots li a { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: #126e6d; text-decoration: none; }
-.ai-chat-weather-slots li a:hover strong { text-decoration: underline; }
-.ai-chat-weather-slots li a span { padding: 2px 5px; border-radius: 5px; background: #e4f5ef; color: #26796c; }
-.ai-chat-weather-slots li a svg { margin-left: auto; }
+.ai-chat-weather-court { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: #126e6d; }
+.ai-chat-weather-court > span { padding: 2px 5px; border-radius: 5px; background: #e4f5ef; color: #26796c; }
+.ai-chat-weather-slot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .ai-chat-weather-slots li small { color: #54777b; font-size: 11px; line-height: 1.4; }
 .ai-chat-weather .ai-weather-place { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .ai-weather-location { display: inline-flex; align-items: center; gap: 5px; margin-top: 9px; padding: 7px 9px; border: 0; border-radius: 8px; background: #d8f1e9; color: #136f64; font: inherit; font-size: 11px; cursor: pointer; }
@@ -152,15 +151,19 @@
 .ai-chat-court-list p, .ai-chat-discovery > p { margin: 4px 0 0; color: var(--court-muted); font-size: 11px; line-height: 1.45; }
 .ai-chat-discovery > p { margin-top: 8px; }
 .ai-chat-court-slots { display: grid; gap: 4px; margin: 7px 0 0; padding: 0; list-style: none; }
-.ai-chat-court-slots li { display: flex; align-items: stretch; gap: 4px; }
-.ai-chat-court-slots a, .ai-chat-court-slots button, .ai-chat-court-slots li > span { border: 1px solid transparent; border-radius: 7px; background: var(--court-surface); color: var(--court-text); }
-.ai-chat-court-slots a, .ai-chat-court-slots li > span { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 6px 7px; text-decoration: none; }
+.ai-chat-court-slots li { display: flex; align-items: center; gap: 5px; padding: 5px; border-radius: 8px; background: var(--court-surface); }
+.ai-chat-slot-detail { flex: 1; min-width: 0; padding-inline: 2px; color: var(--court-text); }
+.ai-chat-open-slot { display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex: none; min-height: 34px; padding: 5px 8px; border: 1px solid #a8dacf; border-radius: 8px; background: #dff4ed; color: #095f52; font-size: 11px; font-weight: 700; text-decoration: none; }
+.ai-chat-open-slot:hover { background: #caede1; }
+.ai-chat-open-slot:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.is-management .ai-chat-open-slot { border-color: #efccb9; background: #ffe5d6; color: #873f2e; }
+.is-management .ai-chat-open-slot:hover { background: #ffd8c4; }
 .ai-chat-court-slots svg { flex-shrink: 0; }
 .ai-chat-court-slots b, .ai-chat-court-slots small { display: block; line-height: 1.4; }
 .ai-chat-court-slots small { font-size: 11px; color: var(--court-muted); }
-.ai-chat-court-slots button { display: grid; place-items: center; padding: 0 9px; cursor: pointer; }
-.ai-chat-court-slots :is(a, button):hover { border-color: var(--court-line); }
-.ai-chat-court-slots :is(a, button):focus-visible { outline: 2px solid var(--court-text); outline-offset: 1px; }
+.ai-chat-court-slots button { display: grid; place-items: center; flex: none; min-height: 34px; padding: 0 8px; border: 1px solid var(--court-line); border-radius: 8px; background: #fff; color: var(--court-text); cursor: pointer; }
+.ai-chat-court-slots button:hover { background: var(--court-surface); }
+.ai-chat-court-slots button:focus-visible { outline: 2px solid var(--court-text); outline-offset: 1px; }
 .ai-chat-thinking { display: flex; align-items: center; gap: 4px; align-self: flex-start; margin: 1px 0 0 31px; padding: 12px; border-radius: 12px; background: #eff7f4; }
 .ai-chat-thinking > span:not(.sr-only) { width: 5px; height: 5px; border-radius: 50%; background: #54aa9a; animation: ai-chat-dot 1s ease-in-out infinite alternate; }
 .ai-chat-thinking > span:nth-child(2) { animation-delay: .15s; }.ai-chat-thinking > span:nth-child(3) { animation-delay: .3s; }

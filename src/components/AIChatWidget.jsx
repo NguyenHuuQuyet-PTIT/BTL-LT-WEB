@@ -12,7 +12,9 @@ import { useWeatherContext } from "./WeatherContext";
 import "./AIChatWidget.css";
 
 const sports = ["Cầu lông", "Bóng đá", "Tennis", "Pickleball", "Bóng rổ"];
-const greeting = "Chào bạn! Mình sẽ xem thời tiết và gợi ý sân, giờ chơi phù hợp. Bạn muốn chơi môn nào?";
+const greeting = "Chào bạn! Bạn muốn chơi môn gì, ở khu vực nào và ngày nào? Mình sẽ kiểm tra lịch trống và thời tiết. Khi chọn được giờ, bấm Mở để tiếp tục đặt sân nhé.";
+const customerEntryPath = APP_PORTAL === "customer" ? window.location.pathname : null;
+let welcomeShownOnPageLoad = false;
 const normalized = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/đ/g, "d");
 function weatherLabel(code) {
   if (code === 0 || code === 1) return "trời quang";
@@ -81,8 +83,11 @@ export default function AIChatWidget() {
 }
 
 function ChatSession({ scope, user }) {
+  const { pathname } = useLocation();
+  const courtMatch = useMatch("/courts/:id");
   const [stored] = useState(() => readAssistantSession(APP_PORTAL, scope));
-  const [open, setOpen] = useState(stored.open);
+  const [showWelcome] = useState(() => pathname === customerEntryPath && (pathname === "/" || courtMatch) && !welcomeShownOnPageLoad);
+  const [open, setOpen] = useState(stored.open || showWelcome);
   const [messages, setMessages] = useState(stored.messages);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -101,9 +106,9 @@ function ChatSession({ scope, user }) {
   const [adviceSport, setAdviceSport] = useState(null);
   const widgetRef = useRef(null);
   const suppressClickRef = useRef(false);
-  const autoOpenRef = useRef(false);
+  const autoOpenRef = useRef(showWelcome);
   const logRef = useRef(null);
-  const chatScrollRef = useRef(null);
+  const chatScrollRef = useRef(showWelcome ? { top: 0 } : null);
   const composerRef = useRef(null);
   const launcherRef = useRef(null);
   const snapTimerRef = useRef(null);
@@ -111,8 +116,6 @@ function ChatSession({ scope, user }) {
   const dragCleanupRef = useRef(null);
   const confirmingRef = useRef(new Map());
   const pendingChatRef = useRef(null);
-  const courtMatch = useMatch("/courts/:id");
-  const { pathname } = useLocation();
   const { context: baseContext, locationStatus, locationError, requestDeviceLocation } = useWeatherContext();
   const contextBasis = baseContext ? `${baseContext.city}|${baseContext.date}|${baseContext.courtId}|${baseContext.sport}` : "";
   const context = useMemo(() => baseContext ? { ...baseContext,
@@ -141,15 +144,9 @@ function ChatSession({ scope, user }) {
     for (const request of confirmingRef.current.values()) request.abort();
   }, []);
 
-  useEffect(() => {
-    if (management || pathname !== "/") return;
-    try {
-      if (sessionStorage.getItem("mandan-chat-greeted")) return;
-      sessionStorage.setItem("mandan-chat-greeted", "1");
-    } catch { /* The greeting still works when storage is disabled. */ }
-    autoOpenRef.current = true;
-    setOpen(true);
-  }, [management, pathname]);
+  useLayoutEffect(() => {
+    if (showWelcome) welcomeShownOnPageLoad = true;
+  }, [showWelcome]);
 
   useLayoutEffect(() => {
     const log = logRef.current;
@@ -166,7 +163,7 @@ function ChatSession({ scope, user }) {
 
   useEffect(() => {
     if (open && !autoOpenRef.current) composerRef.current?.focus({ preventScroll: true });
-    if (open) autoOpenRef.current = false;
+    if (!open) autoOpenRef.current = false;
   }, [open]);
 
   useEffect(() => {
@@ -408,6 +405,14 @@ function Message({ role, content, report, availability, proposal, discovery, con
   </>;
 }
 
+function OpenSlotLink({ url, label, external = false, onNavigate }) {
+  const content = <>Mở <ArrowUpRight size={13} aria-hidden="true" /></>;
+  const props = { className: "ai-chat-open-slot", "aria-label": `Mở ${label}` };
+  return external
+    ? <a {...props} href={url} target="_blank" rel="noopener noreferrer">{content}</a>
+    : <Link {...props} to={url} onClick={onNavigate}>{content}</Link>;
+}
+
 function DiscoveryCard({ discovery, management, onNavigate }) {
   const [copyStatus, setCopyStatus] = useState("");
   const date = formatDate(discovery.criteria?.date);
@@ -431,13 +436,14 @@ function DiscoveryCard({ discovery, management, onNavigate }) {
           if (!path) return null;
           const url = management ? portalUrl("customer", path) : path;
           const label = `${time(slot.startMinute)}–${time(slot.endMinute)} · ${slot.subCourt}`;
-          const weather = [Number.isFinite(slot.rain) ? `Mưa ${Math.round(slot.rain)}%` : "", Number.isFinite(slot.temperature) ? `${Math.round(slot.temperature)}°C` : ""].filter(Boolean).join(" · ");
-          const detail = <span><b>{label}</b>{weather && <small>{weather}</small>}</span>;
+          const weather = [slot.weatherStatus === "unfavorable" ? "Thời tiết kém thuận lợi" : "",
+            Number.isFinite(slot.rain) ? `Mưa ${Math.round(slot.rain)}%` : "",
+            Number.isFinite(slot.temperature) ? `${Math.round(slot.temperature)}°C` : ""].filter(Boolean).join(" · ");
+          const actionLabel = `${court.name}, ${label}, ngày ${formatDate(slot.date || discovery.criteria?.date)}`;
           return <li key={path}>
-            {management ? url ? <>
-              <a href={url} target="_blank" rel="noopener noreferrer">{detail}<ArrowUpRight size={14} aria-hidden="true" /></a>
-              <button type="button" onClick={() => void copySlot(url)} aria-label={`Sao chép link đặt sân ${label}`} title="Sao chép link đặt sân"><Copy size={14} aria-hidden="true" /></button>
-            </> : detail : <Link to={url} onClick={onNavigate}>{detail}<ArrowUpRight size={14} aria-hidden="true" /></Link>}
+            <span className="ai-chat-slot-detail"><b>{label}</b>{weather && <small>{weather}</small>}</span>
+            {url && <OpenSlotLink url={url} label={actionLabel} external={management} onNavigate={onNavigate} />}
+            {management && url && <button type="button" onClick={() => void copySlot(url)} aria-label={`Sao chép link đặt sân ${label}`} title="Sao chép link đặt sân"><Copy size={14} aria-hidden="true" /></button>}
           </li>;
         })}</ul>
       </li>)}
@@ -474,14 +480,22 @@ function WeatherSuggestion({ context, suggestion, locationStatus, locationError,
       {locationStatus !== "locating" && <button type="button" className="ai-weather-location" onClick={onLocation}><MapPin size={14} /> Dùng vị trí của tôi</button>}
     </> : suggestion?.status === "loading" || !suggestion ? <p>Đang xem thời tiết và kiểm tra lịch sân cho bạn…</p> : suggestion.status === "error" ? <p>Chưa lấy được dự báo. Bạn hãy bấm cập nhật hoặc thử lại sau nhé.</p> : <>
       <p className="ai-weather-place"><MapPin size={13} /> {context.usingLocation ? context.locationLabel || context.city || "Khu vực của bạn" : context.city}{context.usingLocation ? context.locationSource === "device" ? " · vị trí thiết bị" : " · ước tính theo IP" : ""} <span>· {date}</span></p>
-      {forecast?.current && <p><strong>Hiện tại khoảng {Math.round(forecast.current.temperature)}°C{weatherLabel(forecast.current.code) ? `, ${weatherLabel(forecast.current.code)}` : ""}</strong> · dữ liệu mô hình Open-Meteo</p>}
+      {context.date === today() && forecast?.current && <p><strong>Hiện tại khoảng {Math.round(forecast.current.temperature)}°C{weatherLabel(forecast.current.code) ? `, ${weatherLabel(forecast.current.code)}` : ""}</strong> · dữ liệu mô hình Open-Meteo</p>}
       {suggestion.status === "weather-only" && forecast?.days?.[context.date] && <p>Dự báo ngày {date}: {Math.round(forecast.days[context.date].min)}–{Math.round(forecast.days[context.date].max)}°C · khả năng mưa cao nhất {Math.round(forecast.days[context.date].rain)}%.</p>}
       {suggestion.status === "choose-city" && <p>Chọn thành phố trong mục Thời tiết để mình tìm sân gần bạn nhé.</p>}
-      {suggestion.status === "ok" && <ul className="ai-chat-weather-slots">{suggestion.recommendations.map(({ court, slot }) =>
-        <li key={`${court._id}:${slot.subCourt}:${slot.startMinute}`}>
-          <Link to={courtSlotPath(court._id, { ...slot, date: context.date, endMinute: slot.endMinute ?? slot.startMinute + 60 }) || `/courts/${court._id}?date=${context.date}`} onClick={onNavigate}><span>{court.sport || "Sân bạn chọn"}</span><strong>{court.name || context.courtName}</strong><ArrowUpRight size={15} /></Link>
-          <small>{time(slot.startMinute)}–{time(slot.endMinute ?? slot.startMinute + 60)} · {slot.subCourt} · Mưa {Math.round(slot.rain)}% · {Math.round(slot.temperature)}°C</small>
-        </li>)}</ul>}
+      {suggestion.status === "ok" && <ul className="ai-chat-weather-slots">{suggestion.recommendations.map(({ court, slot }) => {
+        const slotDate = slot.date || context.date;
+        const url = courtSlotPath(court._id, { ...slot, date: slotDate });
+        if (!url) return null;
+        const name = court.name || context.courtName;
+        const label = `${time(slot.startMinute)}–${time(slot.endMinute)} · ${slot.subCourt}`;
+        return <li key={url}>
+          <div className="ai-chat-weather-court"><span>{court.sport || "Sân bạn chọn"}</span><strong>{name}</strong></div>
+          <div className="ai-chat-weather-slot"><small>{label} · Mưa {Math.round(slot.rain)}% · {Math.round(slot.temperature)}°C</small>
+            <OpenSlotLink url={url} label={`${name}, ${label}, ngày ${formatDate(slotDate)}`} onNavigate={onNavigate} />
+          </div>
+        </li>;
+      })}</ul>}
       {suggestion.status === "none" && <p>Chưa tìm thấy ca trống có dự báo đạt tiêu chí gợi ý trong các sân đã kiểm tra. Bạn vẫn có thể xem lịch trực tiếp, nhất là sân trong nhà.</p>}
       {suggestion.status === "partial" && <p>Chưa đủ dữ liệu để chọn giờ phù hợp. Bạn có thể cập nhật lại hoặc xem lịch trực tiếp của sân.</p>}
       {suggestion.missingWeather && <p>Một số giờ trống chưa có dự báo theo giờ.</p>}

@@ -1,7 +1,7 @@
 import { Booking } from "../models/Booking.js";
 import { Court, SPORTS } from "../models/Court.js";
 import { forecastForAssistant } from "../routes/weather.js";
-import { recommendWeatherSlots } from "../../src/lib/weather-suggestions.js";
+import { assessWeatherSlots } from "../../src/lib/weather-suggestions.js";
 import { normalizeMessage } from "./assistant-topics.js";
 import { validateObjectId } from "./http.js";
 import { buildSlots, validateDate, vietnamNowParts } from "./slots.js";
@@ -11,12 +11,15 @@ const maxResults = 5;
 const discoveryRequest = /\b(?:tim san|goi y san|chon san|dat san|dat cho khach|xem san|san (?:gi|nao)|(?:co|con) (?:nhung |cac )?san(?: nao)?|cac san(?: nao)?|(?:co|con) (?:cho|lich) (?:nao|khong|trong)|lich trong|san trong|gio trong|khung gio nao|con gio nao)\b/;
 const otherRequest = /\b(?:doanh thu|bao cao|giai dau|mat khau|tai khoan|thanh toan|hoa don|doi nhom|huy lich|doi lich|(?:mo )?khoa (?:gio|lich|san|khung gio)|an san|hien san|xoa san)\b/;
 const bookingHelp = /\b(?:lam sao|huong dan|cach|quy trinh)\b.*\b(?:dat san|tim san)\b/;
+export const bookingRequest = /\b(?:dat (?:san|lich|giup|ho|cho (?:minh|toi|khach))|muon dat|(?:toi|minh|em) muon choi)\b/;
+export const nearbyCourtRequest = /\b(?:gan day|quanh day|(?:gan|quanh|khu vuc|o cho) (?:cho )?(?:toi|minh|em)|cho (?:toi|minh|em)(?: luon| nhe| hom nay| hnay| va ngay|$)|noi (?:toi|minh|em) (?:o|dang o))\b/;
 const normalize = (value) => normalizeMessage(value).replace(/[^a-z0-9]+/g, " ").trim();
 const contains = (text, phrase) => Boolean(phrase) && ` ${text} `.includes(` ${phrase} `);
 const cleanPlace = (value) => typeof value === "string" && /^[\p{L}\p{N} .,'-]{1,80}$/u.test(value.trim()) ? value.trim() : "";
 const cityKey = (value) => normalize(value).replace(/^(?:tp|thanh pho|tinh) /, "").replace(/^(?:hcm|tphcm|sai gon)$/, "ho chi minh").replace(/^hn$/, "ha noi");
 const weekdayShift = new Map([["sang", [0, 720]], ["trua", [720, 840]], ["chieu", [840, 1080]], ["toi", [1080, 1440]]]);
-const sportOf = (text) => SPORTS.find((sport) => contains(text, normalize(sport))) || (/\bda bong\b/.test(text) ? "Bóng đá" : "");
+const sportOf = (text) => SPORTS.find((sport) => contains(text, normalize(sport)))
+  || (/\bda bong\b/.test(text) ? "Bóng đá" : /\bbadminton\b/.test(text) ? "Cầu lông" : "");
 const validId = (id) => typeof id === "string" && validateObjectId(id);
 const validMinute = (minute) => Number.isInteger(minute) && minute >= 0 && minute <= 1440 && minute % 30 === 0;
 
@@ -38,29 +41,37 @@ function validDate(value) {
 function parseDate(text, today) {
   const iso = text.match(/\b\d{4}-\d{2}-\d{2}\b/);
   if (iso) return iso[0];
-  const local = text.match(/\b(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}))?\b/);
-  if (local) {
-    const [, day, month, year = today.slice(0, 4)] = local;
+  if (/\b(?:ngay kia|ngay mot)\b|^mot$/.test(text)) return addDays(today, 2);
+  if (/\b(?:ngay mai|toi mai|sang mai|trua mai|chieu mai|de mai|the mai)\b|^mai\b/.test(text)) return addDays(today, 1);
+  if (/\b(?:hom nay|hnay|toi nay|sang nay|chieu nay|trua nay)\b/.test(text)) return today;
+  const local = text.match(/\b(?:ngay\s+)?(\d{1,2})([/.-])(\d{1,2})(?:[/.-](\d{4}))?\b/);
+  if (local && (local[2] !== "-" || local[4] || local[0].startsWith("ngay "))) {
+    const [, day, , month, year = today.slice(0, 4)] = local;
     return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
   }
-  if (/\b(?:ngay kia|ngay mot)\b/.test(text)) return addDays(today, 2);
-  if (/\b(?:ngay mai|toi mai|sang mai|trua mai|chieu mai)\b|^mai(?:\s|$)/.test(text)) return addDays(today, 1);
-  if (/\b(?:hom nay|hnay|toi nay|sang nay|chieu nay|trua nay)\b/.test(text)) return today;
   return "";
 }
 
 function parseTime(text, bare = false) {
-  const input = text.replace(/\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{4})?\b/g, " ");
+  const input = text.replace(/\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/\.]\d{1,2}(?:[/\.]\d{4})?\b|\b\d{1,2}-\d{1,2}-\d{4}\b|\bngay\s+\d{1,2}-\d{1,2}\b/g, " ");
+  const toMinutes = (hour, minutes, period) => {
+    const hourOfDay = Number(hour);
+    const offset = hourOfDay < 12 && /^(?:trua|chieu|toi)$/.test(period || "") ? 12 : 0;
+    return minutes < 60 && hourOfDay <= 24 ? (hourOfDay + offset) * 60 + minutes : NaN;
+  };
   const range = input.match(/\b(\d{1,2})\s*(h|gio)?\s*(?:-|–|den|toi)\s*(\d{1,2})\s*(h|gio)\b/);
-  if (range) return [Number(range[1]) * 60, Number(range[3]) * 60];
-  const clock = /\b(\d{1,2})\s*(?:(?:[:h]\s*(\d{1,2})|h\s*(ruoi)|h\b|gio\s*(ruoi)\b|gio\b))(?!\w)/g;
-  const clockValues = [...input.matchAll(clock)].map(([, hour, minute, half, halfWord]) => {
-    const minuteOfHour = half || halfWord ? 30 : Number(minute || 0);
-    return minuteOfHour < 60 && Number(hour) <= 24 ? Number(hour) * 60 + minuteOfHour : NaN;
-  });
+  if (range) {
+    const period = input.slice(range.index + range[0].length).trimStart().match(/^(trua|chieu|toi)\b/)?.[1];
+    return [toMinutes(range[1], 0, period), toMinutes(range[3], 0, period)];
+  }
+  const clock = /\b(\d{1,2})\s*(?:[:h]\s*(\d{1,2})|h\s*(ruoi)|h\b|gio\s*(ruoi)\b|gio\b)(?!\w)(?:\s+(trua|chieu|toi)(?!\s+\d)\b)?/g;
+  const clockValues = [...input.matchAll(clock)]
+    .map(([, hour, minute, half, halfWord, period]) => toMinutes(hour, half || halfWord ? 30 : Number(minute || 0), period));
   if (!clockValues.length) {
-    const range = input.match(/\b(\d{1,2})\s*(?:-|–|den|toi)\s*(\d{1,2})\b/);
-    if (range) clockValues.push(Number(range[1]) * 60, Number(range[2]) * 60);
+    const fullHours = input.match(/\b(\d{1,2})\s*(?:-|–|den|toi)\s*(\d{1,2})(?:\s+(trua|chieu|toi)\b)?\b/);
+    const periodHour = input.match(/\b(\d{1,2})\s+(trua|chieu|toi)\b/);
+    if (fullHours) clockValues.push(toMinutes(fullHours[1], 0, fullHours[3]), toMinutes(fullHours[2], 0, fullHours[3]));
+    else if (periodHour) clockValues.push(toMinutes(periodHour[1], 0, periodHour[2]));
     else if (bare && /^\s*(?:luc )?\d{2}\s*$/.test(input)) clockValues.push(Number(input.match(/\d{2}/)[0]) * 60);
   }
   return clockValues.slice(0, 2);
@@ -70,6 +81,9 @@ function stateFrom(value) {
   const state = value?.criteria;
   if (!state || typeof state !== "object" || Array.isArray(state)) return null;
   return {
+    booking: state.booking === true,
+    anySport: state.anySport === true,
+    awaiting: ["sport", "date", "area"].includes(state.awaiting) ? state.awaiting : "",
     date: validDate(state.date) ? state.date : "",
     city: cleanPlace(state.city),
     area: cleanPlace(state.area),
@@ -128,7 +142,7 @@ function namesInText(courts, text) {
 
 function ordinalOf(text) {
   const choice = text.match(/^(?:(?:chon|lay|dat|xem) )?(?:(?:san|lua chon|so)(?: so| thu)? )?([1-5])(?: di| nhe)?$/) ||
-    text.match(/\b(?:san|lua chon) (?:so|thu) ([1-5])\b/);
+    text.match(/\b(?:san (?:so|thu)|lua chon(?: so| thu)?) ([1-5])\b/);
   if (choice) return Number(choice[1]) - 1;
   const word = text.match(/\b(?:san|lua chon) thu (nhat|hai|ba|tu|nam)\b/)?.[1];
   return word ? ["nhat", "hai", "ba", "tu", "nam"].indexOf(word) : -1;
@@ -142,6 +156,19 @@ function pickedSubCourt(text, court) {
 
 function resultFor(reply, criteria, courts = []) {
   return { reply, discovery: { criteria, courts } };
+}
+
+function askForBookingCriteria(state, court, anyDate) {
+  if (!state.sport && !state.anySport && !court) {
+    return resultFor("Bạn muốn đặt sân môn nào?", { ...state, awaiting: "sport" });
+  }
+  if (!state.date && !anyDate) {
+    return resultFor("Bạn muốn chơi ngày nào? Ví dụ hôm nay, ngày mai hoặc 12/12.", { ...state, awaiting: "date" });
+  }
+  if (!court && !state.area && !state.city) {
+    return resultFor("Bạn muốn tìm sân ở quận hoặc thành phố nào?", { ...state, awaiting: "area" });
+  }
+  return null;
 }
 
 async function findOccupied(courts, date, now) {
@@ -184,18 +211,45 @@ function courtOptions(court, criteria, blocked, hours, minimumStart, excludedSta
       .map((slot) => ({ date, subCourt: row.subCourt, startMinute: slot.startMinute, endMinute: slot.startMinute + duration }));
   });
   const durations = explicitLength === null ? [60, 30] : [explicitLength];
-  for (const duration of durations) {
-    const options = optionsFor(duration).sort((a, b) => a.startMinute - b.startMinute);
-    if (!options.length) continue;
-    const forecast = recommendWeatherSlots({ date, matrix: rows, durationMinutes: duration, hours, minimumStart });
-    const preferred = new Map(forecast.options.map((item) => [`${item.subCourt}:${item.startMinute}`, item]));
-    const scored = options.map((item) => {
-      const weather = preferred.get(`${item.subCourt}:${item.startMinute}`);
-      return weather ? { ...item, rain: weather.rain, temperature: weather.temperature, score: weather.score } : item;
-    });
-    return scored.sort((a, b) => (a.score ?? Infinity) - (b.score ?? Infinity) || a.startMinute - b.startMinute).slice(0, 3);
+  const assessed = assessWeatherSlots({ date, hours, slots: durations.flatMap(optionsFor) }).sort(compareSlots);
+  const best = [];
+  for (const slot of assessed) {
+    if (best.some((other) => slot.subCourt === other.subCourt && slot.startMinute < other.endMinute && other.startMinute < slot.endMinute)) continue;
+    best.push(slot);
+    if (best.length === 3) break;
   }
-  return [];
+  return best;
+}
+
+const weatherRank = { favorable: 0, unfavorable: 1, missing: 2 };
+function compareSlots(a, b) {
+  return weatherRank[a.weatherStatus] - weatherRank[b.weatherStatus] ||
+    (a.score ?? Infinity) - (b.score ?? Infinity) ||
+    (b.endMinute - b.startMinute) - (a.endMinute - a.startMinute) ||
+    a.startMinute - b.startMinute;
+}
+
+async function fetchCandidateForecasts(courts, { area, courtId, date }, weatherContext, customer) {
+  const byCity = Map.groupBy(courts, (court) => court.city);
+  // A broad multi-city inquiry otherwise issues unrelated forecasts before a location is chosen.
+  if (byCity.size > 3 || (!customer && byCity.size > 1)) return new Map();
+  const forecasts = await Promise.all([...byCity].map(async ([city, atCity]) => {
+    const district = atCity.every((court) => court.district === atCity[0].district) ? atCity[0].district : "";
+    const coordinates = !area && !courtId && cityKey(city) === cityKey(weatherContext?.city) && !district
+      ? weatherContext?.coordinates : undefined;
+    const forecast = await forecastForAssistant({ city, district, coordinates, date }).catch(() => null);
+    return [city, forecast?.hours];
+  }));
+  return new Map(forecasts);
+}
+
+function describeWeather(courts) {
+  const scores = new Set(courts.flatMap(({ slots }) => slots.map(({ weatherStatus }) => weatherStatus)));
+  if (scores.has("favorable")) return "Mình xếp trước các khung giờ có dự báo thuận lợi.";
+  if (scores.has("unfavorable")) return scores.has("missing")
+    ? "Các khung có dự báo hiện chưa thuận lợi; một số khung chưa đủ dữ liệu thời tiết."
+    : "Dự báo khu vực chưa thuận lợi cho các khung giờ này. Bạn có thể cân nhắc sân trong nhà hoặc chọn giờ khác.";
+  return "Chưa có dự báo theo giờ để đánh giá thời tiết cho các khung trống này.";
 }
 
 export async function findAssistantCourts({ message, history = [], discoveryContext, weatherContext, courtId, user, now = new Date() }) {
@@ -206,7 +260,8 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
   const previousIds = Array.isArray(discoveryContext?.courts)
     ? discoveryContext.courts.slice(0, maxResults).map((court) => court?._id).filter(validId)
     : [];
-  const priorQuestion = [...history].reverse().find((line) => line?.role === "user" && discoveryRequest.test(normalize(line.content)))?.content;
+  const priorQuestion = history.findLast((line) => line?.role === "user" &&
+    (discoveryRequest.test(normalize(line.content)) || nearbyCourtRequest.test(normalize(line.content))))?.content;
   const { today, currentMinute } = vietnamNowParts(now);
   const incomingDate = parseDate(text, today);
   const times = parseTime(text, Boolean(previous));
@@ -214,27 +269,37 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
   const anotherTime = /\b(?:con (?:khung|gio).*(?:nua|khac)|(?:khung gio|gio) khac)\b/.test(words);
   const anotherCourt = /\bsan khac\b/.test(words);
   const requestedSport = sportOf(words);
+  const anySport = /\bmon (?:nao|gi) cung (?:duoc|ok)\b/.test(words);
+  const anyDate = /\bngay (?:nao|gi) cung (?:duoc|ok)\b/.test(words);
+  const booking = !user && (bookingRequest.test(words) || previous?.booking === true);
+  const acceptsAnySport = !requestedSport && (anySport || previous?.anySport === true);
   const requestedArea = explicitArea(words);
+  const wantsNearby = !user && nearbyCourtRequest.test(words);
   const shift = /\b(?:buoi |\w+ )(sang|trua|chieu)\b|^(sang|trua|chieu)$/.exec(words)?.slice(1).find(Boolean) ||
     (/\b(?:buoi toi|toi nay|toi mai|chieu toi)\b/.test(words) ? "toi" : "");
   const namedSearch = /\b(?:tim san|san .+ (?:con|trong)|san .+ o)\b/.test(words) && words.split(" ").length >= 4;
   const broadSearch = /\b(?:tim san|goi y san|dat cho khach|(?:co|con) (?:nhung |cac )?san(?: nao)?)\b/.test(words);
-  const hasTarget = requestedArea || requestedSport || incomingDate || times.length || previous || namedSearch || (!user && validId(courtId)) ||
+  const hasTarget = requestedArea || requestedSport || incomingDate || times.length || previous || namedSearch || booking || (!user && validId(courtId)) ||
     (broadSearch && (user || cleanPlace(weatherContext?.city)));
-  const followup = previous && (incomingDate || times.length || ordinal >= 0 || requestedSport || requestedArea || shift ||
+  const followup = previous && (incomingDate || times.length || ordinal >= 0 || requestedSport || anySport || anyDate || requestedArea || shift ||
     /\b(?:san (?:nay|do|kia|[a-z0-9])|khung(?: gio)? (?:nao|nay|do)|ktra|kiem tra|con (?:gio|khung)|dat cho khach|gio khac|san khac|goi y (?:di|tiep))\b/.test(words));
-  const possibleLocation = previous && /^[a-z0-9 ]+$/.test(words) && words.split(" ").length >= 2 &&
+  const possibleLocation = (previous || priorQuestion) && /^[a-z0-9 ]+$/.test(words) && (words.split(" ").length >= 2 || previous?.awaiting === "area" || /^(?:hn|hcm|tphcm)$/.test(words)) &&
     words.split(" ").length <= 4 && !/^(?:xin )?chao|^cam on\b/.test(words);
-  const freshSearch = discoveryRequest.test(words) && hasTarget;
+  const areaReply = previous?.awaiting === "area" && possibleLocation && !requestedSport && !incomingDate && !times.length && !shift
+    && !/^(?:xem|tim|goi y|gio|san|thoi tiet|mai|hom nay)\b/.test(words) ? cleanPlace(message) : "";
+  const freshSearch = wantsNearby || ((discoveryRequest.test(words) || (!user && bookingRequest.test(words))) && hasTarget);
   if (!freshSearch && !followup && !(priorQuestion && (times.length || incomingDate || requestedSport)) && !possibleLocation) return null;
 
-  const date = incomingDate || previous?.date || (priorQuestion ? parseDate(normalizeMessage(priorQuestion), today) : "") ||
-    (validDate(weatherContext?.date) ? weatherContext.date : today);
+  const date = incomingDate || (anyDate ? today : previous?.date) || (priorQuestion ? parseDate(normalizeMessage(priorQuestion), today) : "") ||
+    (validDate(weatherContext?.date) && (!booking || weatherContext.date !== today) ? weatherContext.date : booking ? "" : today);
   const state = {
+    booking,
+    anySport: acceptsAnySport,
+    awaiting: "",
     date,
     city: previous?.city || cleanPlace(weatherContext?.city),
     area: requestedArea || previous?.area || (priorQuestion ? explicitArea(normalize(priorQuestion)) : ""),
-    sport: requestedSport || previous?.sport || (priorQuestion ? sportOf(normalize(priorQuestion)) : "") ||
+    sport: acceptsAnySport ? "" : requestedSport || previous?.sport || (priorQuestion ? sportOf(normalize(priorQuestion)) : "") ||
       (SPORTS.includes(weatherContext?.sport) ? weatherContext.sport : ""),
     courtId: "",
     startMinute: times.length ? times[0] : anotherTime ? null : previous?.startMinute ?? null,
@@ -242,8 +307,8 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
     shift: times.length ? "" : (shift || previous?.shift || ""),
     subCourt: "",
   };
-  if (!validDate(date) || date < today) {
-    return resultFor("Ngày này không còn đặt được. Bạn muốn xem lịch ngày nào?", { ...state, date: previous?.date >= today ? previous.date : today });
+  if (date && (!validDate(date) || date < today)) {
+    return resultFor("Ngày này không còn đặt được. Bạn muốn xem lịch ngày nào?", { ...state, date: previous?.date >= today ? previous.date : "", awaiting: "date" });
   }
   if ([state.startMinute, state.endMinute].some((minute) => minute !== null && !validMinute(minute)) ||
       state.startMinute === 1440 || (state.endMinute !== null && state.endMinute <= state.startMinute)) {
@@ -258,9 +323,9 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
   const byName = namesInText([...courtsById.values()], words);
   const placeName = !byName.length ? areaNames([...courtsById.values()])
     .find((place) => requestedArea ? normalize(place) === normalize(requestedArea) || cityKey(place) === cityKey(requestedArea)
-      : contains(words, normalize(place))) : "";
-  if (!freshSearch && !followup && !placeName && !byName.length && !(priorQuestion && (times.length || incomingDate || requestedSport))) return null;
-  if (placeName) state.area = placeName;
+      : contains(words, normalize(place)) || cityKey(words) === cityKey(place)) : "";
+  if (!freshSearch && !followup && !placeName && !areaReply && !byName.length && !(priorQuestion && (times.length || incomingDate || requestedSport))) return null;
+  if (placeName || areaReply) state.area = placeName || areaReply;
   if (namedSearch && !byName.length && !state.area && !state.sport && !incomingDate && !times.length) {
     return resultFor("Mình chưa xác định được khu vực hoặc tên sân. Bạn gửi tên quận, thành phố hoặc tên đầy đủ của sân nhé.", state);
   }
@@ -283,26 +348,30 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
     state.sport = selected.sport;
     state.subCourt = pickedSubCourt(words, selected) || (previous?.courtId === state.courtId && selected.subCourts?.includes(previous.subCourt) ? previous.subCourt : "");
   } else {
-    if (!state.area && !state.city && !user) return resultFor("Bạn muốn tìm sân ở khu vực nào? Bạn có thể gửi tên quận, thành phố hoặc tên sân.", state);
     candidates = candidates.filter((court) => (!state.area ? !state.city || cityKey(court.city) === cityKey(state.city) : areaMatches(court, state.area)) &&
       (!state.sport || court.sport === state.sport) && (!anotherCourt || String(court._id) !== previous?.courtId));
+  }
+  if (booking) {
+    const question = askForBookingCriteria(state, activeCourtId, anyDate);
+    if (question) return question;
+  }
+  if (!state.area && !state.city && !activeCourtId && !user) {
+    return resultFor("Bạn muốn tìm sân ở khu vực nào? Bạn có thể gửi tên quận, thành phố hoặc tên sân.", { ...state, awaiting: "area" });
   }
 
   const cities = new Set(candidates.map((court) => court.city));
   const weatherCity = cities.size === 1 ? [...cities][0] : "";
   if (state.area && candidates.length) state.city = weatherCity;
-  const [occupied, forecast] = await Promise.all([
+  const [occupied, forecasts] = await Promise.all([
     findOccupied(candidates, date, now),
-    weatherCity && state.startMinute === null && date <= addDays(today, 15)
-      ? forecastForAssistant({ city: weatherCity, district: candidates.length === 1 ? candidates[0].district : "", date }).catch(() => null)
-      : null,
+    date <= addDays(today, 15) ? fetchCandidateForecasts(candidates, state, weatherContext, !user) : new Map(),
   ]);
   const minimumStart = date === today ? currentMinute + 1 : 0;
   const results = candidates.map((court) => ({
     _id: String(court._id), name: court.name, sport: court.sport, address: court.address,
-    slots: courtOptions(court, state, occupied.get(String(court._id)), forecast?.hours, minimumStart, anotherTime && !times.length ? previous?.startMinute : null),
+    slots: courtOptions(court, state, occupied.get(String(court._id)), forecasts.get(court.city), minimumStart, anotherTime && !times.length ? previous?.startMinute : null),
   })).filter((court) => court.slots.length)
-    .sort((a, b) => (a.slots[0].score ?? Infinity) - (b.slots[0].score ?? Infinity) || a.slots[0].startMinute - b.slots[0].startMinute);
+    .sort((a, b) => compareSlots(a.slots[0], b.slots[0]));
   const region = state.courtId ? "tại sân này" : state.area ? `ở khu vực ${state.area}` : state.city ? `ở ${state.city}`
     : user?.role === "owner" ? "trong các sân bạn quản lý" : "trong các sân đang hoạt động";
   const day = date.slice(8) + "/" + date.slice(5, 7);
@@ -314,5 +383,5 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
   const subset = results.slice(0, maxResults);
   const messagePrefix = state.courtId ? `Mình đã kiểm tra giờ trống tại ${subset[0].name} ngày ${day}.`
     : `Đây là các sân còn trống ${region} ngày ${day}.`;
-  return resultFor(`${messagePrefix} Bạn có thể chọn một khung giờ để mở trang đặt sân đã điền sẵn.`, state, subset);
+  return resultFor(`${messagePrefix} ${describeWeather(subset)} Bạn có thể chọn một khung giờ để mở trang đặt sân đã điền sẵn.`, state, subset);
 }
