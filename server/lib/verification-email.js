@@ -86,8 +86,18 @@ function buildSecurityCodeEmail({
   useHeadingGif = false,
   management = false,
   role = "customer",
+  confirmationUrl = "",
 }) {
-  if (!/^\d{6}$/.test(code)) throw new Error("Mã xác thực không hợp lệ.");
+  let safeConfirmationUrl = "";
+  if (confirmationUrl) {
+    let url;
+    try { url = new URL(confirmationUrl); } catch { throw new Error("Đường dẫn xác thực không hợp lệ."); }
+    const allowedProtocol = url.protocol === "https:" ||
+      (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname));
+    if (!allowedProtocol || url.username || url.password || url.pathname !== "/google/verify" || url.search ||
+        !/^#token=[A-Za-z0-9_-]{43}$/.test(url.hash)) throw new Error("Đường dẫn xác thực không hợp lệ.");
+    safeConfirmationUrl = url.href;
+  } else if (!/^\d{6}$/.test(code)) throw new Error("Mã xác thực không hợp lệ.");
 
   const isManagement = Boolean(management || role === "owner" || role === "admin");
   const theme = isManagement ? getManagementTheme(role) : CUSTOMER_THEME;
@@ -109,7 +119,9 @@ function buildSecurityCodeEmail({
     to: address,
     subject,
     priority: "high",
-    text: `${isManagement ? "Mân Đàn.FC — Khu vực quản lý" : "Mân Đàn.FC"}\n\n${intro}: ${code}\nMã có hiệu lực trong 10 phút.\n\nKhông chia sẻ mã này với người khác. Nếu bạn không yêu cầu mã, hãy bỏ qua email này.`,
+    text: safeConfirmationUrl
+      ? `Mân Đàn.FC\n\n${intro}\nXác nhận tài khoản Google: ${safeConfirmationUrl}\nLiên kết có hiệu lực trong 15 phút. Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email.`
+      : `${isManagement ? "Mân Đàn.FC — Khu vực quản lý" : "Mân Đàn.FC"}\n\n${intro}: ${code}\nMã có hiệu lực trong 10 phút.\n\nKhông chia sẻ mã này với người khác. Nếu bạn không yêu cầu mã, hãy bỏ qua email này.`,
     html: `<!doctype html>
 <html lang="vi">
 <head>
@@ -118,7 +130,7 @@ function buildSecurityCodeEmail({
   <title>${subject}</title>
 </head>
 <body style="margin:0;padding:0;background-color:${theme.outerBg};font-family:'Be Vietnam Pro','Segoe UI',Arial,sans-serif;color:${theme.textColor};">
-  <div style="display:none;font-size:1px;line-height:1px;color:${theme.outerBg};max-height:0;max-width:0;opacity:0;overflow:hidden;">Mã của bạn có hiệu lực trong 10 phút.</div>
+  <div style="display:none;font-size:1px;line-height:1px;color:${theme.outerBg};max-height:0;max-width:0;opacity:0;overflow:hidden;">${safeConfirmationUrl ? "Xác nhận tài khoản Google để bắt đầu sử dụng Mân Đàn.FC." : "Mã của bạn có hiệu lực trong 10 phút."}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background-color:${theme.outerBg};">
     <tr><td align="center" style="padding:28px 12px;">
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border:1px solid ${theme.cardBorder};border-radius:16px;overflow:hidden;">
@@ -135,14 +147,16 @@ function buildSecurityCodeEmail({
           <p style="margin:0 0 10px;color:${theme.kickerColor};font-size:11px;font-weight:bold;letter-spacing:1.1px;">${kicker}</p>
           <h1 style="margin:0;color:${theme.headingColor};font-size:25px;line-height:1.25;">${hasHeading ? `<img src="cid:heading@mandan" width="380" height="54" alt="${headingAlt}" style="display:block;width:100%;max-width:380px;height:auto;border:0;">` : headingAlt}</h1>
           <p style="margin:15px 0 20px;color:${theme.introColor};font-size:15px;line-height:1.65;">${intro}</p>
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0;background-color:${theme.codeBoxBg};border:1px solid ${theme.codeBoxBorder};border-radius:14px;"><tr><td align="center" style="padding:22px 12px;">
+          ${safeConfirmationUrl ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0;background-color:${theme.codeBoxBg};border:1px solid ${theme.codeBoxBorder};border-radius:14px;"><tr><td align="center" style="padding:24px 16px;">
+            <a href="${safeConfirmationUrl}" style="display:inline-block;padding:15px 28px;border-radius:10px;background-color:#10576a;color:#ffffff;font-size:15px;font-weight:bold;line-height:1.4;text-decoration:none;">Xác nhận tài khoản Google</a>
+          </td></tr></table>` : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0;background-color:${theme.codeBoxBg};border:1px solid ${theme.codeBoxBorder};border-radius:14px;"><tr><td align="center" style="padding:22px 12px;">
             <span style="display:block;margin-bottom:8px;color:${theme.codeLabelColor};font-size:11px;font-weight:bold;letter-spacing:1.1px;">${theme.codeLabel}</span>
             <strong style="display:block;color:${theme.codeColor};font-family:'Be Vietnam Pro','Segoe UI',Arial,sans-serif;font-size:34px;line-height:1.25;letter-spacing:8px;">${code}</strong>
-          </td></tr></table>
-          <p style="margin:18px 0 0;color:${theme.validColor};font-size:14px;line-height:1.6;"><strong>Mã có hiệu lực trong 10 phút.</strong></p>
+          </td></tr></table>`}
+          <p style="margin:18px 0 0;color:${theme.validColor};font-size:14px;line-height:1.6;"><strong>${safeConfirmationUrl ? "Liên kết có hiệu lực trong 15 phút." : "Mã có hiệu lực trong 10 phút."}</strong></p>
           ${theme.noteBg
             ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;border-collapse:separate;border-spacing:0;background-color:${theme.noteBg};border:1px solid ${theme.noteBorder};border-radius:10px;"><tr><td style="padding:12px 14px;color:${theme.noteColor};font-size:12.5px;line-height:1.6;">Không chia sẻ mã này với bất kỳ ai kể cả nhân viên hỗ trợ. Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này và kiểm tra bảo mật tài khoản quản lý.</td></tr></table>`
-            : `<p style="margin:15px 0 0;color:${theme.noteColor};font-size:13px;line-height:1.6;">Không chia sẻ mã với người khác. Nếu bạn không yêu cầu mã, hãy bỏ qua email này.</p>`}
+            : `<p style="margin:15px 0 0;color:${theme.noteColor};font-size:13px;line-height:1.6;">${safeConfirmationUrl ? "Không chia sẻ liên kết với người khác. Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email." : "Không chia sẻ mã với người khác. Nếu bạn không yêu cầu mã, hãy bỏ qua email này."}</p>`}
         </td></tr>
       </table>
       <p style="margin:18px 0 0;color:${theme.footerColor};font-size:12px;line-height:1.5;">${theme.footerText}</p>
@@ -152,6 +166,17 @@ function buildSecurityCodeEmail({
 </html>`,
     attachments,
   };
+}
+
+export function createGoogleConfirmationEmail(address, confirmationUrl, sender) {
+  return buildSecurityCodeEmail({
+    address, sender, confirmationUrl,
+    subject: "Xác nhận tài khoản Google · Mân Đàn.FC",
+    kicker: "CHÀO MỪNG BẠN ĐẾN MÂN ĐÀN.FC",
+    headingAlt: "Xác nhận tài khoản Google",
+    intro: "Xin chào bạn, hãy xác nhận email để hoàn tất đăng nhập bằng Google và bắt đầu đặt sân.",
+    useWaterfallGif: true,
+  });
 }
 
 export function createVerificationEmail(address, code, sender, options = {}) {

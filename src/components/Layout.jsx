@@ -11,6 +11,7 @@ import { useDispatch, useSelector } from "react-redux";
 import {
   ArrowRight,
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   Facebook,
   LogOut,
@@ -45,10 +46,14 @@ function CustomerLayout() {
   const fingerprint = cartFingerprint(cart);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [googleNotice, setGoogleNotice] = useState(false);
   const accountMenuRef = useRef(null);
   const navigate = useNavigate();
   const { pathname, state } = useLocation();
   const navigationType = useNavigationType();
+  useEffect(() => {
+    if (state?.googleVerifiedElsewhere) setGoogleNotice(true);
+  }, [state]);
   useEffect(() => {
     const pending = cart.checkout;
     if (!user?.id || !fingerprint || cart.scope !== user.id || pending?.userId !== user.id || pending.fingerprint !== fingerprint) return;
@@ -124,6 +129,10 @@ function CustomerLayout() {
   }
   return (
     <>
+      {googleNotice && <div className="google-confirmed-toast" role="status">
+        <CheckCircle2 size={18} /><span>Đã xác nhận email. Quay lại trình duyệt đã bắt đầu đăng nhập hoặc <Link className="text-link" to="/login" onClick={() => setGoogleNotice(false)}>đăng nhập bằng Google tại đây</Link>.</span>
+        <button type="button" aria-label="Đóng thông báo" onClick={() => setGoogleNotice(false)}><X size={16} /></button>
+      </div>}
       <header className="site-header">
         <div className="header-inner container">
           <Link

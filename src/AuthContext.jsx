@@ -15,7 +15,9 @@ export function AuthProvider({ children }) {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const sessionVersion = useRef(0);
   const lastFocusCheck = useRef(0);
-  const portal = portalForPath(useLocation().pathname);
+  const pathname = useLocation().pathname;
+  const portal = portalForPath(pathname);
+  const googleConfirmationPending = /^\/google\/(?:pending|verify)$/.test(pathname);
   const { user, loading } = sessions[portal];
 
   useEffect(() => {
@@ -26,14 +28,15 @@ export function AuthProvider({ children }) {
       let account = null;
       try { account = (await api("/auth/session", { portal })).user; } catch { /* A failed session check acts as signed out. */ }
       if (!active || version !== sessionVersion.current) return;
-      const googleLogin = portal === "customer" ? consumeGoogleLogin() : null;
+      // Keep the guest-cart marker while Google email confirmation is still pending.
+      const googleLogin = portal === "customer" && account && !googleConfirmationPending ? consumeGoogleLogin(account.id) : null;
       if (portal === "customer") {
         try {
-          await activateCartScope(account?.id, { transferGuest: Boolean(account && googleLogin === "guest") });
+          await activateCartScope(account?.id, { transferGuest: Boolean(account && googleLogin === "guest"), preserveGuest: googleConfirmationPending });
         } catch (error) {
           if (error.status !== 409) throw error;
           account = (await api("/auth/session", { portal })).user;
-          await activateCartScope(account?.id);
+          await activateCartScope(account?.id, { preserveGuest: googleConfirmationPending });
         }
       }
       if (!active || version !== sessionVersion.current) return;

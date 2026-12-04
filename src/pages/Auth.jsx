@@ -6,7 +6,7 @@ import { ErrorNotice } from "../components/Common";
 import { api } from "../lib/api";
 import BrandIcon from "../components/BrandIcon";
 import { portalUrl } from "../lib/portal";
-import { markGoogleLogin } from "../lib/authSignals";
+import { consumeGoogleLogin, markGoogleLogin } from "../lib/authSignals";
 import { store } from "../store";
 
 export default function Auth({ register = false, management = false }) {
@@ -24,13 +24,16 @@ export default function Auth({ register = false, management = false }) {
   const [error, setError] = useState("");
   const [googleEnabled, setGoogleEnabled] = useState(false);
   useEffect(() => { if (!management) api("/auth/config").then((data) => setGoogleEnabled(data.googleEnabled)).catch(() => {}); }, [management]);
+  useEffect(() => { if (params.get("google_error")) consumeGoogleLogin(); }, [params]);
   const googleError = {
-    existing: "Email này đã có tài khoản. Hãy đăng nhập bằng mật khẩu và xác thực email trước khi dùng Google.",
+    existing: "Không thể liên kết tài khoản Google này. Hãy dùng tài khoản Google đã liên kết hoặc liên hệ hỗ trợ.",
     management: "Tài khoản Google này chưa có quyền quản lý. Hãy dùng tài khoản chủ sân hoặc quản trị viên.",
     cancelled: "Bạn đã hủy đăng nhập Google.",
     identity: "Không thể xác nhận thông tin từ Google.",
     state: "Phiên đăng nhập Google đã hết hạn. Vui lòng thử lại.",
     unavailable: "Không thể đăng nhập Google lúc này. Vui lòng thử lại.",
+    email_unavailable: "Chưa gửi được thư xác nhận. Bạn hãy thử đăng nhập Google lại sau nhé.",
+    email_rate: "Thư xác nhận đã được gửi gần đây. Hãy kiểm tra email hoặc thử lại sau một phút.",
   }[params.get("google_error")];
   const next = params.get("next");
   const safeNext = next?.length <= 1000 && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") && !/[\u0000-\u001f\u007f]/.test(next) ? next : "";
@@ -40,6 +43,7 @@ export default function Auth({ register = false, management = false }) {
     event.preventDefault();
     setBusy(true);
     setError("");
+    consumeGoogleLogin();
     try {
       const account = await (register
         ? createAccount({ ...values, role: "customer" })

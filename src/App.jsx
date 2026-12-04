@@ -20,6 +20,8 @@ const Account = lazy(() => import("./pages/Account"));
 const Community = lazy(() => import("./pages/Community"));
 const Teams = lazy(() => import("./pages/Teams"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const GooglePending = lazy(() => import("./pages/GoogleConfirmation").then((module) => ({ default: module.GooglePending })));
+const GoogleConfirmation = lazy(() => import("./pages/GoogleConfirmation").then((module) => ({ default: module.GoogleConfirmation })));
 const TournamentList = lazy(() => import("./pages/Tournaments").then((module) => ({ default: module.TournamentList })));
 const TournamentDetail = lazy(() => import("./pages/Tournaments").then((module) => ({ default: module.TournamentDetail })));
 const ManageTournamentList = lazy(() => import("./pages/ManageTournaments").then((module) => ({ default: module.ManageTournamentList })));
@@ -157,6 +159,8 @@ export default function App() {
           <Route path="login" element={<Auth />} />
           <Route path="register" element={<Auth register />} />
           <Route path="forgot-password" element={<ForgotPassword />} />
+          <Route path="google/pending" element={<GooglePending />} />
+          <Route path="google/verify" element={<GoogleConfirmation />} />
           <Route path="cart" element={<CartRoute />} />
           <Route element={<Protected />}>
             <Route path="bookings" element={<Bookings />} />

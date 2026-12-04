@@ -1,0 +1,20 @@
+.google-confirm-page { min-height: min(660px, 75vh); display: grid; place-items: center; padding: 48px 20px 70px; background: radial-gradient(circle at 15% 10%, #dbf5ed, transparent 42%), #f4f9f8; }
+.google-confirm-card { width: min(100%, 550px); padding: 32px 38px 38px; border: 1px solid #dcece8; border-radius: 24px; background: #fff; box-shadow: 0 22px 64px #163e4020; text-align: center; animation: google-confirm-enter .35s ease both; }
+.google-confirm-brand { display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 19px; font-weight: 800; }
+.google-confirm-brand .brand-icon { width: 38px; height: 38px; }
+.google-confirm-icon { display: grid; place-items: center; width: 66px; height: 66px; margin: 28px auto 18px; border-radius: 22px; background: #e4f7f1; color: #128d82; }
+.google-confirm-kicker { margin: 0 0 8px; color: #168a81; font-size: 11px; font-weight: 800; letter-spacing: .1em; }
+.google-confirm-card h1 { margin: 0; color: #123449; font-size: clamp(26px, 4vw, 34px); line-height: 1.2; }
+.google-confirm-description { margin: 14px 0 24px; color: #5b7480; font-size: 15px; line-height: 1.65; }
+.google-confirm-detail { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; border: 1px solid #cfece3; border-radius: 12px; background: #effaf6; color: #316b63; text-align: left; font-size: 13px; line-height: 1.55; }
+.google-confirm-detail svg { flex: none; margin-top: 1px; }
+.google-confirm-hint { margin: 17px 0; color: #708690; font-size: 13px; line-height: 1.6; }
+.google-confirm-action { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; padding-inline: 20px; }
+.google-confirm-retry { display: inline-block; margin-top: 4px; font-size: 13px; }
+.google-confirm-error { color: #ad3e38; font-size: 13px; line-height: 1.5; }
+.google-confirmed-toast { position: fixed; z-index: 1100; top: 90px; left: 50%; width: min(440px, calc(100vw - 32px)); transform: translateX(-50%); display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px; border: 1px solid #bbe4d5; border-radius: 14px; background: #f2fbf7; color: #225f54; box-shadow: 0 12px 38px #123b3030; font-size: 13px; line-height: 1.5; }
+.google-confirmed-toast svg { flex: none; margin-top: 2px; }
+.google-confirmed-toast button { margin-left: auto; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+@keyframes google-confirm-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 600px) { .google-confirm-page { padding: 28px 14px 46px; } .google-confirm-card { padding: 26px 22px 30px; border-radius: 20px; } .google-confirmed-toast { top: 76px; } }
+@media (prefers-reduced-motion: reduce) { .google-confirm-card { animation: none; } }
