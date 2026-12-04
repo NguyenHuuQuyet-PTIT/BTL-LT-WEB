@@ -76,6 +76,7 @@ export default function AIChatWidget() {
   const snapTimerRef = useRef(null);
   const snapFrameRef = useRef(null);
   const dragCleanupRef = useRef(null);
+  const confirmingRef = useRef(new Set());
   const courtMatch = useMatch("/courts/:id");
   const { pathname } = useLocation();
   const { context: baseContext, locationStatus, locationError, requestDeviceLocation } = useWeatherContext();
@@ -252,12 +253,25 @@ export default function AIChatWidget() {
       });
       const reply = typeof data?.reply === "string" ? data.reply.trim() : "";
       if (!reply) throw new Error("Phản hồi từ chatbot không hợp lệ. Vui lòng thử lại.");
-      setMessages((current) => [...current, { role: "assistant", content: reply, ...(management && { report: data.report, availability: data.availability }) }]);
+      setMessages((current) => [...current, { role: "assistant", content: reply, ...(management && { report: data.report, availability: data.availability, proposal: data.proposal }) }]);
     } catch (sendError) {
       setError(sendError.message || "Chưa gửi được tin nhắn. Bạn thử lại nhé.");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function confirmProposal(id) {
+    if (confirmingRef.current.has(id)) return;
+    confirmingRef.current.add(id);
+    const update = (fields) => setMessages((current) => current.map((item) => item.proposal?.id === id ? { ...item, ...fields } : item));
+    update({ confirming: true, confirmError: "" });
+    try {
+      await api(`/management/assistant/proposals/${encodeURIComponent(id)}/confirm`, { method: "POST", body: {} });
+      update({ confirmed: true, confirming: false });
+    } catch (confirmError) {
+      update({ confirming: false, confirmError: confirmError.message || "Chưa thực hiện được thao tác. Bạn hãy kiểm tra lại." });
+    } finally { confirmingRef.current.delete(id); }
   }
 
   return (
@@ -276,7 +290,7 @@ export default function AIChatWidget() {
           <Message role="assistant" content={management ? "Chào bạn! Mình có thể giúp xem báo cáo, lịch trống và chuẩn bị thao tác quản lý sân." : greeting} />
           {showWeatherSuggestion && <WeatherSuggestion context={context} suggestion={currentSuggestion} locationStatus={locationStatus} locationError={locationError}
             onLocation={requestDeviceLocation} onRefresh={() => setSuggestionRefresh((value) => value + 1)} />}
-          {messages.map((item, index) => <Message key={`${item.role}-${index}`} {...item} />)}
+          {messages.map((item, index) => <Message key={`${item.role}-${index}`} {...item} onConfirm={confirmProposal} />)}
           {busy && <div className="ai-chat-thinking"><span /><span /><span /><span className="sr-only">Trợ lý đang trả lời</span></div>}
         </div>
         {error && <p className="ai-chat-error" role="alert">{error}</p>}
@@ -300,11 +314,28 @@ export default function AIChatWidget() {
   );
 }
 
-function Message({ role, content, report, availability }) {
+function Message({ role, content, report, availability, proposal, confirmed, confirming, confirmError, onConfirm }) {
   return <><div className={`ai-chat-message is-${role}`}>{role === "assistant" && <span className="ai-chat-message-icon"><Sparkles size={14} /></span>}<p>{content}</p></div>
     {report && <div className="ai-manage-card"><strong>Báo cáo sân của bạn</strong><dl><div><dt>Sân đang hoạt động</dt><dd>{report.courtCount}</dd></div><div><dt>Lượt đặt</dt><dd>{report.totalBookings}</dd></div><div><dt>Đã thanh toán</dt><dd>{money(report.paidRevenue)}</dd></div><div><dt>Doanh thu dự kiến</dt><dd>{money(report.estimatedRevenue)}</dd></div></dl></div>}
     {availability && <div className="ai-manage-card"><strong>{availability.court.name} · {formatDate(availability.date)}</strong><p>{availability.free.length ? `${availability.free.length} khung giờ trống (30 phút):` : "Không có khung giờ trống."}</p><div className="ai-manage-slots">{availability.free.slice(0, 12).map(({ subCourt, startMinute }) => <span key={`${subCourt}:${startMinute}`}>{subCourt} · {time(startMinute)}</span>)}</div>{availability.free.length > 12 && <small>Và {availability.free.length - 12} khung giờ khác trong lịch quản lý.</small>}</div>}
+    {proposal && <ProposalCard proposal={proposal} confirmed={confirmed} confirming={confirming} error={confirmError} onConfirm={onConfirm} />}
   </>;
+}
+
+function ProposalCard({ proposal, confirmed, confirming, error, onConfirm }) {
+  const { action, court, preview, id, expiresAt } = proposal;
+  const title = { visibility: preview.visible ? "Hiện sân" : "Ẩn sân", lock: "Khóa giờ trống", unlock: "Mở giờ đã khóa", tournament: "Tạo giải đấu" }[action];
+  return <section className="ai-manage-card ai-proposal" aria-label="Chi tiết đề xuất quản lý">
+    <strong>{title} · {court}</strong>
+    {action === "visibility" && <p>{preview.visible ? "Sân sẽ hiển thị để khách tìm và đặt lịch." : "Sân sẽ được ẩn; lịch đã đặt vẫn được giữ nguyên."}</p>}
+    {(action === "lock" || action === "unlock") && <><p>Ngày {formatDate(preview.date)} · {preview.slots.length} khung giờ, mỗi khung 30 phút.</p>
+      <div className="ai-proposal-list">{preview.slots.map(({ subCourt, startMinute }) => <span key={`${subCourt}:${startMinute}`}>{subCourt}: {time(startMinute)}–{time(startMinute + 30)}</span>)}</div>
+      {preview.skipped?.length > 0 && <details><summary>{preview.skipped.length} khung giờ không thay đổi</summary><div className="ai-proposal-list">{preview.skipped.map(({ subCourt, startMinute, reason }) => <span key={`${subCourt}:${startMinute}`}>{subCourt}: {time(startMinute)}–{time(startMinute + 30)} · {reason}</span>)}</div></details>}</>}
+    {action === "tournament" && <dl><div><dt>Tên giải</dt><dd>{preview.name}</dd></div><div><dt>Ngày bắt đầu</dt><dd>{formatDate(preview.startDate)}</dd></div><div><dt>Hạn đăng ký</dt><dd>{formatDate(preview.registrationDeadline)}</dd></div><div><dt>Số đội</dt><dd>{preview.maxTeams}</dd></div><div><dt>Người mỗi đội</dt><dd>{preview.teamSize}</dd></div><div><dt>Luân lưu</dt><dd>{preview.penaltyShootout ? "Có" : "Không"}</dd></div><div><dt>Điều lệ</dt><dd>{preview.rules}</dd></div></dl>}
+    {confirmed ? <p className="ai-proposal-done" role="status">Đã xác nhận và thực hiện.</p> : <><small>Đề xuất hết hạn lúc {formatDateTime(expiresAt)}. Lịch có thể thay đổi trước khi xác nhận.</small>
+      {error && <p className="ai-proposal-error" role="alert">{error}</p>}
+      <button type="button" disabled={confirming} onClick={() => onConfirm(id)}>{confirming ? "Đang thực hiện…" : "Xác nhận thực hiện"}</button></>}
+  </section>;
 }
 
 function WeatherSuggestion({ context, suggestion, locationStatus, locationError, onLocation, onRefresh }) {

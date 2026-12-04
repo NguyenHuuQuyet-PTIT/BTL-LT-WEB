@@ -6,12 +6,20 @@ import { assistantQuota } from "../lib/assistant-quota.js";
 import { buildRevenueStats, getScheduleData } from "../lib/management-ops.js";
 import { httpError } from "../lib/http.js";
 import { forecastForAssistant } from "./weather.js";
+import { confirmAction, proposeAction } from "../lib/assistant-actions.js";
+import { isFutureSlot, vietnamNowParts } from "../lib/slots.js";
 
-const tools = [
+export const managementTools = [
   { type: "function", name: "show_report", description: "Hiển thị báo cáo doanh thu thực tế trong phạm vi quyền; courtName rỗng nghĩa là tất cả sân được quản lý.",
     parameters: { type: "object", additionalProperties: false, properties: { range: { type: "string", enum: ["all", "7d", "30d", "month"] }, courtName: { type: "string" } }, required: ["range", "courtName"] }, strict: true },
   { type: "function", name: "show_availability", description: "Xem giờ trống của một sân trong ngày cụ thể.",
     parameters: { type: "object", additionalProperties: false, properties: { courtName: { type: "string" }, date: { type: "string", description: "Ngày YYYY-MM-DD" } }, required: ["courtName", "date"] }, strict: true },
+  { type: "function", name: "propose_court_visibility", description: "Chỉ tạo đề xuất để người dùng xác nhận ẩn hoặc hiện một sân; không tự thực hiện.",
+    parameters: { type: "object", additionalProperties: false, properties: { courtName: { type: "string" }, visible: { type: "boolean" } }, required: ["courtName", "visible"] }, strict: true },
+  { type: "function", name: "propose_slot_action", description: "Chỉ đề xuất khóa giờ trống hoặc mở giờ đang khóa; allDay chỉ đúng nếu người dùng yêu cầu cả ngày. Không tự thực hiện.",
+    parameters: { type: "object", additionalProperties: false, properties: { courtName: { type: "string" }, date: { type: "string", description: "Ngày YYYY-MM-DD" }, subCourt: { type: "string", description: "Tên sân con, hoặc chuỗi rỗng nếu yêu cầu tất cả sân con" }, allDay: { type: "boolean" }, startTime: { type: "string", description: "HH:MM, rỗng nếu cả ngày" }, endTime: { type: "string", description: "HH:MM, rỗng nếu cả ngày" }, action: { type: "string", enum: ["lock", "unlock"] } }, required: ["courtName", "date", "subCourt", "allDay", "startTime", "endTime", "action"] }, strict: true },
+  { type: "function", name: "propose_tournament", description: "Chỉ đề xuất tạo giải sau khi biết đầy đủ thông tin do người dùng cung cấp; hỏi lại khi thiếu, không tự đoán.",
+    parameters: { type: "object", additionalProperties: false, properties: { courtName: { type: "string" }, name: { type: "string" }, startDate: { type: "string" }, registrationDeadline: { type: "string" }, maxTeams: { type: "integer" }, teamSize: { type: "integer" }, rules: { type: "string" }, penaltyShootout: { type: "boolean" } }, required: ["courtName", "name", "startDate", "registrationDeadline", "maxTeams", "teamSize", "rules", "penaltyShootout"] }, strict: true },
 ];
 
 const instructions = `Bạn là trợ lý quản lý của Mân Đàn.FC. Chỉ hỗ trợ chức năng của website và chỉ gọi công cụ có sẵn. Không tự đoán tên sân, ngày, doanh thu hay lịch; nếu thiếu thông tin hãy hỏi lại. Khi người dùng cần báo cáo hoặc lịch thực tế hãy gọi công cụ thích hợp. Chỉ sử dụng dữ liệu được cấp trong yêu cầu; không nói rằng thao tác đã được thực hiện nếu không có kết quả từ máy chủ.`;
@@ -44,7 +52,7 @@ async function availability(user, args) {
   const court = await findCourt(user, args?.courtName);
   if (!court) return { reply: "Mình chưa xác định được sân thuộc quyền quản lý. Bạn hãy cho biết chính xác tên sân nhé." };
   const data = await getScheduleData({ court, date: args?.date });
-  const free = data.matrix.flatMap(({ subCourt, slots }) => slots.filter((slot) => slot.status === "free").map((slot) => ({ subCourt, startMinute: slot.startMinute })));
+  const free = data.matrix.flatMap(({ subCourt, slots }) => slots.filter((slot) => slot.status === "free" && isFutureSlot(data.date, slot.startMinute)).map((slot) => ({ subCourt, startMinute: slot.startMinute })));
   return { reply: `Lịch trống của ${court.name} đã được kiểm tra.`, availability: { court: { name: court.name }, date: data.date, free } };
 }
 
@@ -68,7 +76,7 @@ managementAssistantRouter.post("/chat", rateLimit({ windowMs: 10 * 60 * 1000, li
   let response, data;
   try {
     response = await fetch("https://api.openai.com/v1/responses", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, redirect: "error", signal: AbortSignal.timeout(25000),
-      body: JSON.stringify({ model, ...(model === "gpt-6-luna" ? { reasoning: { effort: "none" } } : {}), store: false, instructions, input: [...history, ...(weather ? [{ role: "user", content: `Dự báo được kiểm tra từ Open-Meteo: ${JSON.stringify(weather)}` }] : []), { role: "user", content: message }], tools, parallel_tool_calls: false, max_output_tokens: 1200 }) });
+      body: JSON.stringify({ model, ...(model === "gpt-6-luna" ? { reasoning: { effort: "none" } } : {}), store: false, instructions: `${instructions} Hôm nay theo giờ Việt Nam là ${vietnamNowParts().today}.`, input: [...history, ...(weather ? [{ role: "user", content: `Dự báo được kiểm tra từ Open-Meteo: ${JSON.stringify(weather)}` }] : []), { role: "user", content: message }], tools: managementTools, parallel_tool_calls: false, max_output_tokens: 1200 }) });
     data = await response.json();
   } catch { throw httpError(502, "Chưa kết nối được trợ lý quản lý. Vui lòng thử lại."); }
   if (!response.ok) throw httpError(response.status === 429 ? 503 : 502, "Trợ lý quản lý chưa sẵn sàng. Hãy kiểm tra cấu hình và hạn mức API.");
@@ -81,9 +89,13 @@ managementAssistantRouter.post("/chat", rateLimit({ windowMs: 10 * 60 * 1000, li
     if (!args || Array.isArray(args) || typeof args !== "object") throw httpError(502, "Yêu cầu của trợ lý không hợp lệ.");
     if (calls[0].name === "show_report") return res.json(await report(req.user, args));
     if (calls[0].name === "show_availability") return res.json(await availability(req.user, args));
+    if (["propose_court_visibility", "propose_slot_action", "propose_tournament"].includes(calls[0].name)) return res.json(await proposeAction(req, calls[0].name, args));
     throw httpError(502, "Trợ lý yêu cầu thao tác không được hỗ trợ.");
   }
   const reply = data.output.flatMap((item) => Array.isArray(item?.content) ? item.content.filter((part) => part?.type === "output_text" && typeof part.text === "string").map((part) => part.text) : []).join("\n").trim().slice(0, 2500);
   if (!reply) throw httpError(502, "Trợ lý quản lý chưa tạo được câu trả lời.");
   res.json({ reply });
+});
+managementAssistantRouter.post("/proposals/:id/confirm", rateLimit({ windowMs: 10 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false }), async (req, res) => {
+  res.json(await confirmAction(req, req.params.id));
 });

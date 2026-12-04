@@ -68,7 +68,7 @@ export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendG
   const uploadJson = express.json({ limit: "3mb" });
   app.use((req, res, next) => {
     if (req.path === "/api/courts/upload") return uploadJson(req, res, next);
-    if (/^\/api\/assistant\/chat\/?$/i.test(req.path)) return chatJson(req, res, next);
+    if (/^\/api\/(?:management\/)?assistant\/chat\/?$/i.test(req.path)) return chatJson(req, res, next);
     return smallJson(req, res, next);
   });
   app.use(cookieParser());

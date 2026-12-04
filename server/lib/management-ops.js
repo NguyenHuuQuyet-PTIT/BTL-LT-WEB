@@ -82,7 +82,7 @@ export async function getScheduleData({ court, date }) {
   };
 }
 
-export async function createOwnerLocks({ court, userId, date, items, note = "" }) {
+export async function createOwnerLocks({ court, userId, date, items, note = "", session: existingSession = null }) {
   if (typeof note !== "string" || note.trim().length > 200)
     throw httpError(400, "Ghi chú khóa giờ tối đa 200 ký tự.");
   const cleanNote = note.trim() || "Khóa lịch tại quầy";
@@ -115,10 +115,10 @@ export async function createOwnerLocks({ court, userId, date, items, note = "" }
     throw httpError(400, error.message);
   }
 
-  const session = await mongoose.startSession();
+  const session = existingSession || await mongoose.startSession();
   let locks;
   try {
-    await session.withTransaction(async () => {
+    const insert = async () => {
       locks = await Booking.insertMany(
         items.map((item) => ({
           user: userId,
@@ -134,14 +134,16 @@ export async function createOwnerLocks({ court, userId, date, items, note = "" }
         })),
         { session, ordered: true },
       );
-    });
+    };
+    if (existingSession) await insert();
+    else await session.withTransaction(insert);
   } finally {
-    await session.endSession();
+    if (!existingSession) await session.endSession();
   }
   return { locks };
 }
 
-export async function deleteOwnerLock({ lockId, allowedCourtIds }) {
+export async function deleteOwnerLock({ lockId, allowedCourtIds, session = null, expected = null }) {
   if (!validateObjectId(lockId))
     throw httpError(404, "Không tìm thấy khung giờ đã khóa.");
   const deleted = await Booking.findOneAndDelete({
@@ -149,7 +151,8 @@ export async function deleteOwnerLock({ lockId, allowedCourtIds }) {
     source: "owner_lock",
     status: "confirmed",
     ...(allowedCourtIds ? { court: { $in: allowedCourtIds } } : {}),
-  });
+    ...(expected ? { date: expected.date, subCourt: expected.subCourt, startMinute: expected.startMinute } : {}),
+  }).session(session);
   if (!deleted) throw httpError(404, "Không tìm thấy khung giờ đã khóa.");
   return { deletedId: lockId };
 }
