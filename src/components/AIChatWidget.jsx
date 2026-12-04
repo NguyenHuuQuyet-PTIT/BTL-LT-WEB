@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, CloudSun, MapPin, Send, Sparkles, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpRight, CalendarClock, CloudSun, Copy, MapPin, Send, Sparkles, X } from "lucide-react";
 import { Link, useLocation, useMatch } from "react-router-dom";
+import { useAuth } from "../AuthContext";
 import { api } from "../lib/api";
+import { CHAT_MESSAGE_LIMIT, clearAssistantSession, readAssistantSession, saveAssistantSession } from "../lib/assistant-session";
 import { fetchWeather } from "../lib/fetch-weather";
 import { formatDate, formatDateTime, money, time, today } from "../lib/format";
+import { APP_PORTAL, portalUrl } from "../lib/portal";
 import BrandIcon from "./BrandIcon";
 import { useWeatherContext } from "./WeatherContext";
 import "./AIChatWidget.css";
 
 const sports = ["Cầu lông", "Bóng đá", "Tennis", "Pickleball", "Bóng rổ"];
 const greeting = "Chào bạn! Mình sẽ xem thời tiết và gợi ý sân, giờ chơi phù hợp. Bạn muốn chơi môn nào?";
-const normalized = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase();
+const normalized = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/đ/g, "d");
 function weatherLabel(code) {
   if (code === 0 || code === 1) return "trời quang";
   if (code === 2) return "có mây";
@@ -50,12 +53,41 @@ async function loadSuggestions(context, signal, weatherOnly) {
   } });
 }
 
+function courtSlotPath(courtId, { date, subCourt, startMinute, endMinute }) {
+  if (!/^[a-f\d]{24}$/i.test(courtId ?? "") || !formatDate(date) || typeof subCourt !== "string" || !subCourt.trim()
+    || !Number.isInteger(startMinute) || !Number.isInteger(endMinute) || startMinute < 0 || endMinute > 1440
+    || endMinute <= startMinute || startMinute % 30 !== 0 || endMinute % 30 !== 0) return "";
+  const query = new URLSearchParams({ date, subCourt, start: time(startMinute), end: time(endMinute) });
+  return `/courts/${courtId}?${query}`;
+}
+
+function readChatScroll(log) {
+  const top = log.scrollTop;
+  if (log.scrollHeight - top - log.clientHeight <= 4) return { atBottom: true };
+  if (top <= 1) return { top: 0 };
+  for (const item of log.querySelectorAll("[data-chat-anchor]")) {
+    if (item.offsetTop + item.offsetHeight > top && item.offsetTop < top + log.clientHeight) {
+      return { top, anchor: item.dataset.chatAnchor, offset: item.offsetTop - top };
+    }
+  }
+  return { top };
+}
+
 export default function AIChatWidget() {
-  const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState([]);
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  const scope = user ? `${user.role}:${user.id}` : "guest";
+  return <ChatSession key={`${APP_PORTAL}:${scope}`} scope={scope} user={user} />;
+}
+
+function ChatSession({ scope, user }) {
+  const [stored] = useState(() => readAssistantSession(APP_PORTAL, scope));
+  const [open, setOpen] = useState(stored.open);
+  const [messages, setMessages] = useState(stored.messages);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sessionChanged, setSessionChanged] = useState(false);
   const [side, setSide] = useState(() => {
     try { return localStorage.getItem("mandan-chat-side") === "left" ? "left" : "right"; }
     catch { return "right"; }
@@ -71,12 +103,14 @@ export default function AIChatWidget() {
   const suppressClickRef = useRef(false);
   const autoOpenRef = useRef(false);
   const logRef = useRef(null);
+  const chatScrollRef = useRef(null);
   const composerRef = useRef(null);
   const launcherRef = useRef(null);
   const snapTimerRef = useRef(null);
   const snapFrameRef = useRef(null);
   const dragCleanupRef = useRef(null);
-  const confirmingRef = useRef(new Set());
+  const confirmingRef = useRef(new Map());
+  const pendingChatRef = useRef(null);
   const courtMatch = useMatch("/courts/:id");
   const { pathname } = useLocation();
   const { context: baseContext, locationStatus, locationError, requestDeviceLocation } = useWeatherContext();
@@ -85,7 +119,8 @@ export default function AIChatWidget() {
     ...(adviceDate?.basis === contextBasis ? { date: adviceDate.date } : {}),
     ...(adviceSport?.basis === contextBasis ? { sport: adviceSport.sport } : {}),
   } : baseContext, [adviceDate, adviceSport, contextBasis, baseContext]);
-  const management = /^\/(?:owner|admin)(?:\/|$)/.test(pathname);
+  const management = APP_PORTAL === "management";
+  const accountHeaders = management && user ? { "X-Auth-User": user.id, "X-Assistant-Role": user.role } : undefined;
   const showWeatherSuggestion = Boolean(context && (pathname === "/" || courtMatch || management));
   const suggestionKey = context ? `${context.city}|${context.district}|${context.date}|${context.courtId}|${context.sport}|${context.coordinates?.latitude}|${context.coordinates?.longitude}` : "";
   const currentSuggestion = suggestion?.key === suggestionKey ? suggestion : null;
@@ -94,27 +129,40 @@ export default function AIChatWidget() {
     try { localStorage.setItem("mandan-chat-side", side); } catch { /* The button still works without storage. */ }
   }, [side]);
 
+  useEffect(() => {
+    if (!sessionChanged) saveAssistantSession(APP_PORTAL, scope, open, messages);
+  }, [scope, open, messages, sessionChanged]);
+
   useEffect(() => () => {
     clearTimeout(snapTimerRef.current);
     cancelAnimationFrame(snapFrameRef.current);
     dragCleanupRef.current?.();
+    pendingChatRef.current?.abort();
+    for (const request of confirmingRef.current.values()) request.abort();
   }, []);
 
   useEffect(() => {
-    if (pathname !== "/") return;
+    if (management || pathname !== "/") return;
     try {
       if (sessionStorage.getItem("mandan-chat-greeted")) return;
       sessionStorage.setItem("mandan-chat-greeted", "1");
     } catch { /* The greeting still works when storage is disabled. */ }
     autoOpenRef.current = true;
     setOpen(true);
-  }, [pathname]);
+  }, [management, pathname]);
 
-  useEffect(() => {
-    if (!messages.length && !busy && !error) return;
+  useLayoutEffect(() => {
     const log = logRef.current;
-    if (log) log.scrollTop = log.scrollHeight;
-  }, [messages, busy, error]);
+    if (!open || !log) return;
+    const position = chatScrollRef.current;
+    if (position?.atBottom || (!position && messages.length)) {
+      log.scrollTop = log.scrollHeight;
+      return;
+    }
+    if (!position) return;
+    const anchor = position.anchor && log.querySelector(`[data-chat-anchor="${position.anchor}"]`);
+    log.scrollTop = anchor ? anchor.offsetTop - position.offset : position.top;
+  }, [open, messages, busy, error, showWeatherSuggestion, currentSuggestion]);
 
   useEffect(() => {
     if (open && !autoOpenRef.current) composerRef.current?.focus({ preventScroll: true });
@@ -135,7 +183,9 @@ export default function AIChatWidget() {
     if (!open || !showWeatherSuggestion || (!context?.city && !context?.coordinates) || !context.date) return undefined;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(18000)]);
-    setSuggestion({ key: suggestionKey, status: "loading" });
+    setSuggestion((current) => current?.key === suggestionKey
+      ? { ...current, refreshing: true }
+      : { key: suggestionKey, status: "loading" });
     loadSuggestions(context, signal, management)
       .then((result) => { if (!controller.signal.aborted) setSuggestion({ key: suggestionKey, ...result }); })
       .catch(() => { if (!controller.signal.aborted) setSuggestion({ key: suggestionKey, status: "error" }); });
@@ -152,7 +202,7 @@ export default function AIChatWidget() {
 
   useEffect(() => {
     if (!open) return undefined;
-    const onOutside = (event) => { if (!widgetRef.current?.contains(event.target)) setOpen(false); };
+    const onOutside = (event) => { if (!widgetRef.current?.contains(event.target)) hideChat(); };
     document.addEventListener("pointerdown", onOutside);
     return () => document.removeEventListener("pointerdown", onOutside);
   }, [open]);
@@ -174,7 +224,7 @@ export default function AIChatWidget() {
       const dy = next.clientY - drag.y;
       if (!drag.moved && Math.hypot(dx, dy) < 6) return;
       drag.moved = true;
-      setOpen(false);
+      hideChat();
       setDragPosition({
         right: Math.max(8, Math.min(drag.right - dx, innerWidth - rect.width - 8)),
         bottom: Math.max(8, Math.min(drag.bottom - dy, innerHeight - rect.height - 8)),
@@ -220,17 +270,41 @@ export default function AIChatWidget() {
     window.addEventListener("pointercancel", stop);
   }
 
-  function closeChat() {
+  function hideChat() {
+    if (logRef.current) chatScrollRef.current = readChatScroll(logRef.current);
     setOpen(false);
+  }
+
+  function closeChat() {
+    hideChat();
     launcherRef.current?.focus({ preventScroll: true });
+  }
+
+  function resetChangedSession(failure) {
+    if (!management || (failure.status !== 401 && failure.code !== "ASSISTANT_SESSION_CHANGED")) return false;
+    clearAssistantSession(APP_PORTAL);
+    pendingChatRef.current?.abort();
+    for (const request of confirmingRef.current.values()) request.abort();
+    chatScrollRef.current = { top: 0 };
+    setMessages([]);
+    setDraft("");
+    setBusy(false);
+    setSessionChanged(true);
+    setError("Phiên quản lý đã thay đổi. Bạn hãy tải lại trang.");
+    return true;
   }
 
   async function sendMessage(event) {
     event.preventDefault();
     const message = draft.trim();
-    if (!message || busy) return;
+    if (!message || sessionChanged || pendingChatRef.current) return;
+    const controller = new AbortController();
+    pendingChatRef.current = controller;
+    const append = (item) => setMessages((current) => [...current, item].slice(-CHAT_MESSAGE_LIMIT));
+    const discoveryContext = messages.findLast((item) => item.discovery)?.discovery;
     setDraft("");
-    setMessages((current) => [...current, { role: "user", content: message }]);
+    chatScrollRef.current = { atBottom: true };
+    append({ role: "user", content: message });
     const targetDate = requestedDate(message, context?.date);
     const targetSport = sports.find((sport) => normalized(message).includes(normalized(sport)));
     const relevant = /\b(?:thoi tiet|du bao|mua|nang|san|dat|choi|gio)\b/.test(normalized(message));
@@ -241,9 +315,13 @@ export default function AIChatWidget() {
     try {
       const data = await api(management ? "/management/assistant/chat" : "/assistant/chat", {
         method: "POST",
+        portal: APP_PORTAL,
+        headers: accountHeaders,
+        signal: controller.signal,
         body: {
           message,
           history: messages.slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 1200) })),
+          ...(discoveryContext && { discoveryContext }),
           courtId: courtMatch?.params.id,
           ...(context && { weatherContext: {
             city: context.city, district: context.district, sport: targetSport || context.sport, date: targetDate,
@@ -251,26 +329,32 @@ export default function AIChatWidget() {
           } }),
         },
       });
+      if (controller.signal.aborted) return;
       const reply = typeof data?.reply === "string" ? data.reply.trim() : "";
       if (!reply) throw new Error("Phản hồi từ chatbot không hợp lệ. Vui lòng thử lại.");
-      setMessages((current) => [...current, { role: "assistant", content: reply, ...(management && { report: data.report, availability: data.availability, proposal: data.proposal }) }]);
+      append({ role: "assistant", content: reply, discovery: data.discovery,
+        ...(management && { report: data.report, availability: data.availability, proposal: data.proposal }) });
     } catch (sendError) {
-      setError(sendError.message || "Chưa gửi được tin nhắn. Bạn thử lại nhé.");
+      if (!controller.signal.aborted && !resetChangedSession(sendError)) setError(sendError.message || "Chưa gửi được tin nhắn. Bạn thử lại nhé.");
     } finally {
-      setBusy(false);
+      pendingChatRef.current = null;
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
 
   async function confirmProposal(id) {
-    if (confirmingRef.current.has(id)) return;
-    confirmingRef.current.add(id);
+    if (sessionChanged || confirmingRef.current.has(id)) return;
+    const controller = new AbortController();
+    confirmingRef.current.set(id, controller);
     const update = (fields) => setMessages((current) => current.map((item) => item.proposal?.id === id ? { ...item, ...fields } : item));
     update({ confirming: true, confirmError: "" });
     try {
-      await api(`/management/assistant/proposals/${encodeURIComponent(id)}/confirm`, { method: "POST", body: {} });
-      update({ confirmed: true, confirming: false });
+      await api(`/management/assistant/proposals/${encodeURIComponent(id)}/confirm`, {
+        method: "POST", portal: APP_PORTAL, headers: accountHeaders, signal: controller.signal, body: {},
+      });
+      if (!controller.signal.aborted) update({ confirmed: true, confirming: false });
     } catch (confirmError) {
-      update({ confirming: false, confirmError: confirmError.message || "Chưa thực hiện được thao tác. Bạn hãy kiểm tra lại." });
+      if (!controller.signal.aborted && !resetChangedSession(confirmError)) update({ confirming: false, confirmError: confirmError.message || "Chưa thực hiện được thao tác. Bạn hãy kiểm tra lại." });
     } finally { confirmingRef.current.delete(id); }
   }
 
@@ -286,19 +370,20 @@ export default function AIChatWidget() {
           <div className="ai-chat-heading"><strong>{management ? "Trợ lý quản lý" : "Trợ lý Mân Đàn"}</strong><span>{management ? "Báo cáo · Lịch sân · Giải đấu" : "Thời tiết · Sân chơi · Đặt lịch"}</span></div>
           <button className="ai-chat-close" type="button" onClick={closeChat} aria-label="Đóng chatbot"><X size={19} /></button>
         </header>
-        <div ref={logRef} className="ai-chat-messages" role="log" aria-label="Tin nhắn chatbot">
-          <Message role="assistant" content={management ? "Chào bạn! Mình có thể giúp xem báo cáo, lịch trống và chuẩn bị thao tác quản lý sân." : greeting} />
+        <div ref={logRef} className="ai-chat-messages" role="log" aria-label="Tin nhắn chatbot" tabIndex={0}
+          onScroll={(event) => { chatScrollRef.current = readChatScroll(event.currentTarget); }}>
+          <Message anchor="greeting" role="assistant" content={management ? "Chào bạn! Mình có thể giúp xem báo cáo, lịch trống và chuẩn bị thao tác quản lý sân." : greeting} />
           {showWeatherSuggestion && <WeatherSuggestion context={context} suggestion={currentSuggestion} locationStatus={locationStatus} locationError={locationError}
-            onLocation={requestDeviceLocation} onRefresh={() => setSuggestionRefresh((value) => value + 1)} />}
-          {messages.map((item, index) => <Message key={`${item.role}-${index}`} {...item} onConfirm={confirmProposal} />)}
+            onLocation={requestDeviceLocation} onRefresh={() => setSuggestionRefresh((value) => value + 1)} onNavigate={hideChat} />}
+          {messages.map((item, index) => <Message key={`${item.role}-${index}`} {...item} anchor={index} management={management} onConfirm={confirmProposal} onNavigate={hideChat} />)}
           {busy && <div className="ai-chat-thinking"><span /><span /><span /><span className="sr-only">Trợ lý đang trả lời</span></div>}
         </div>
         {error && <p className="ai-chat-error" role="alert">{error}</p>}
         <form className="ai-chat-composer" onSubmit={sendMessage}>
-          <textarea ref={composerRef} value={draft} onChange={(event) => setDraft(event.target.value)}
+          <textarea ref={composerRef} disabled={sessionChanged} value={draft} onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}
             maxLength={1200} rows={1} placeholder={management ? "Hỏi về lịch sân, doanh thu, giải đấu..." : "Hỏi về sân, thời tiết, đặt lịch..."} aria-label="Tin nhắn gửi trợ lý" />
-          <button type="submit" disabled={busy || !draft.trim()} aria-label="Gửi tin nhắn"><Send size={18} /></button>
+          <button type="submit" disabled={sessionChanged || busy || !draft.trim()} aria-label="Gửi tin nhắn"><Send size={18} /></button>
         </form>
       </section>}
       <button ref={launcherRef} className={`ai-chat-launcher ${open ? "is-open" : ""}`} type="button"
@@ -314,12 +399,51 @@ export default function AIChatWidget() {
   );
 }
 
-function Message({ role, content, report, availability, proposal, confirmed, confirming, confirmError, onConfirm }) {
-  return <><div className={`ai-chat-message is-${role}`}>{role === "assistant" && <span className="ai-chat-message-icon"><Sparkles size={14} /></span>}<p>{content}</p></div>
+function Message({ role, content, report, availability, proposal, discovery, confirmed, confirming, confirmError, anchor, management, onConfirm, onNavigate }) {
+  return <><div className={`ai-chat-message is-${role}`} data-chat-anchor={anchor}>{role === "assistant" && <span className="ai-chat-message-icon"><Sparkles size={14} /></span>}<p>{content}</p></div>
     {report && <div className="ai-manage-card"><strong>Báo cáo sân của bạn</strong><dl><div><dt>Sân đang hoạt động</dt><dd>{report.courtCount}</dd></div><div><dt>Lượt đặt</dt><dd>{report.totalBookings}</dd></div><div><dt>Đã thanh toán</dt><dd>{money(report.paidRevenue)}</dd></div><div><dt>Doanh thu dự kiến</dt><dd>{money(report.estimatedRevenue)}</dd></div></dl></div>}
     {availability && <div className="ai-manage-card"><strong>{availability.court.name} · {formatDate(availability.date)}</strong><p>{availability.free.length ? `${availability.free.length} khung giờ trống (30 phút):` : "Không có khung giờ trống."}</p><div className="ai-manage-slots">{availability.free.slice(0, 12).map(({ subCourt, startMinute }) => <span key={`${subCourt}:${startMinute}`}>{subCourt} · {time(startMinute)}</span>)}</div>{availability.free.length > 12 && <small>Và {availability.free.length - 12} khung giờ khác trong lịch quản lý.</small>}</div>}
+    {discovery?.courts?.length > 0 && <DiscoveryCard discovery={discovery} management={management} onNavigate={onNavigate} />}
     {proposal && <ProposalCard proposal={proposal} confirmed={confirmed} confirming={confirming} error={confirmError} onConfirm={onConfirm} />}
   </>;
+}
+
+function DiscoveryCard({ discovery, management, onNavigate }) {
+  const [copyStatus, setCopyStatus] = useState("");
+  const date = formatDate(discovery.criteria?.date);
+  async function copySlot(url) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopyStatus("Đã sao chép link đặt sân.");
+    } catch {
+      setCopyStatus("Chưa sao chép được. Bạn có thể mở link rồi sao chép địa chỉ.");
+    }
+  }
+
+  return <section className="ai-chat-discovery" aria-label="Sân và giờ trống">
+    <header><CalendarClock size={17} /><strong>Sân và giờ trống</strong>{date && <span>{date}</span>}</header>
+    <ol className="ai-chat-court-list">
+      {discovery.courts.map((court) => <li key={court._id}>
+        <strong>{court.name}</strong>
+        <p>{[court.sport, court.address || [court.district, court.city].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</p>
+        <ul className="ai-chat-court-slots">{(court.slots || []).map((slot) => {
+          const path = courtSlotPath(court._id, { ...slot, date: slot.date || discovery.criteria?.date });
+          if (!path) return null;
+          const url = management ? portalUrl("customer", path) : path;
+          const label = `${time(slot.startMinute)}–${time(slot.endMinute)} · ${slot.subCourt}`;
+          const weather = [Number.isFinite(slot.rain) ? `Mưa ${Math.round(slot.rain)}%` : "", Number.isFinite(slot.temperature) ? `${Math.round(slot.temperature)}°C` : ""].filter(Boolean).join(" · ");
+          const detail = <span><b>{label}</b>{weather && <small>{weather}</small>}</span>;
+          return <li key={path}>
+            {management ? url ? <>
+              <a href={url} target="_blank" rel="noopener noreferrer">{detail}<ArrowUpRight size={14} aria-hidden="true" /></a>
+              <button type="button" onClick={() => void copySlot(url)} aria-label={`Sao chép link đặt sân ${label}`} title="Sao chép link đặt sân"><Copy size={14} aria-hidden="true" /></button>
+            </> : detail : <Link to={url} onClick={onNavigate}>{detail}<ArrowUpRight size={14} aria-hidden="true" /></Link>}
+          </li>;
+        })}</ul>
+      </li>)}
+    </ol>
+    {copyStatus && <p role="status">{copyStatus}</p>}
+  </section>;
 }
 
 function ProposalCard({ proposal, confirmed, confirming, error, onConfirm }) {
@@ -338,17 +462,16 @@ function ProposalCard({ proposal, confirmed, confirming, error, onConfirm }) {
   </section>;
 }
 
-function WeatherSuggestion({ context, suggestion, locationStatus, locationError, onLocation, onRefresh }) {
+function WeatherSuggestion({ context, suggestion, locationStatus, locationError, onLocation, onRefresh, onNavigate }) {
   const forecast = suggestion?.forecast;
   const date = formatDate(context.date);
-  return <aside className="ai-chat-weather" aria-label="Gợi ý sân theo thời tiết" aria-live="polite">
+  return <aside className="ai-chat-weather" data-chat-anchor="weather" aria-label="Gợi ý sân theo thời tiết" aria-live="polite">
     <div className="ai-chat-weather-title"><CloudSun size={17} /><strong>Góc thời tiết & sân chơi</strong>
-      {(context.city || context.coordinates) && <button type="button" onClick={onRefresh} disabled={suggestion?.status === "loading"}>Cập nhật</button>}
+      {(context.city || context.coordinates) && <button type="button" onClick={onRefresh} disabled={suggestion?.status === "loading" || suggestion?.refreshing}>Cập nhật</button>}
     </div>
     {!context.city && !context.coordinates ? <>
       <p>{locationStatus === "locating" ? "Mình đang xác định khu vực; bạn cũng có thể chọn thành phố ở mục Thời tiết." : locationError || "Chưa xác định được khu vực qua IP. Bạn có thể chọn thành phố ở mục Thời tiết hoặc dùng vị trí thiết bị."}</p>
       {locationStatus !== "locating" && <button type="button" className="ai-weather-location" onClick={onLocation}><MapPin size={14} /> Dùng vị trí của tôi</button>}
-      <span className="ai-chat-weather-source">Khu vực được ước tính từ địa chỉ IP và có thể không trùng với nơi bạn đang ở.</span>
     </> : suggestion?.status === "loading" || !suggestion ? <p>Đang xem thời tiết và kiểm tra lịch sân cho bạn…</p> : suggestion.status === "error" ? <p>Chưa lấy được dự báo. Bạn hãy bấm cập nhật hoặc thử lại sau nhé.</p> : <>
       <p className="ai-weather-place"><MapPin size={13} /> {context.usingLocation ? context.locationLabel || context.city || "Khu vực của bạn" : context.city}{context.usingLocation ? context.locationSource === "device" ? " · vị trí thiết bị" : " · ước tính theo IP" : ""} <span>· {date}</span></p>
       {forecast?.current && <p><strong>Hiện tại khoảng {Math.round(forecast.current.temperature)}°C{weatherLabel(forecast.current.code) ? `, ${weatherLabel(forecast.current.code)}` : ""}</strong> · dữ liệu mô hình Open-Meteo</p>}
@@ -356,7 +479,7 @@ function WeatherSuggestion({ context, suggestion, locationStatus, locationError,
       {suggestion.status === "choose-city" && <p>Chọn thành phố trong mục Thời tiết để mình tìm sân gần bạn nhé.</p>}
       {suggestion.status === "ok" && <ul className="ai-chat-weather-slots">{suggestion.recommendations.map(({ court, slot }) =>
         <li key={`${court._id}:${slot.subCourt}:${slot.startMinute}`}>
-          <Link to={`/courts/${court._id}?date=${context.date}`}><span>{court.sport || "Sân bạn chọn"}</span><strong>{court.name || context.courtName}</strong><ArrowUpRight size={15} /></Link>
+          <Link to={courtSlotPath(court._id, { ...slot, date: context.date, endMinute: slot.endMinute ?? slot.startMinute + 60 }) || `/courts/${court._id}?date=${context.date}`} onClick={onNavigate}><span>{court.sport || "Sân bạn chọn"}</span><strong>{court.name || context.courtName}</strong><ArrowUpRight size={15} /></Link>
           <small>{time(slot.startMinute)}–{time(slot.endMinute ?? slot.startMinute + 60)} · {slot.subCourt} · Mưa {Math.round(slot.rain)}% · {Math.round(slot.temperature)}°C</small>
         </li>)}</ul>}
       {suggestion.status === "none" && <p>Chưa tìm thấy ca trống có dự báo đạt tiêu chí gợi ý trong các sân đã kiểm tra. Bạn vẫn có thể xem lịch trực tiếp, nhất là sân trong nhà.</p>}
@@ -364,7 +487,6 @@ function WeatherSuggestion({ context, suggestion, locationStatus, locationError,
       {suggestion.missingWeather && <p>Một số giờ trống chưa có dự báo theo giờ.</p>}
       {suggestion.status === "missing-weather" && <p>Chưa có dự báo theo giờ cho ngày này; bạn hãy chọn ngày gần hơn hoặc thử lại sau.</p>}
       {suggestion.failed && suggestion.status === "ok" && <p>Một số sân chưa kiểm tra được lịch.</p>}
-      <span className="ai-chat-weather-source">{Number.isInteger(suggestion.checked) ? `Đã kiểm tra ${suggestion.checked}${Number.isInteger(suggestion.total) && suggestion.total !== suggestion.checked ? `/${suggestion.total}` : ""} sân. ` : ""}{suggestion.checkedAt && formatDateTime(suggestion.checkedAt) ? `Kiểm tra lúc ${formatDateTime(suggestion.checkedAt)}. ` : ""}Dự báo có thể khác tại sân; lịch trống có thể thay đổi.{context.usingLocation && context.locationSource === "ip" ? " Khu vực ước tính theo IP có thể chưa chính xác." : ""}</span>
     </>}
   </aside>;
 }

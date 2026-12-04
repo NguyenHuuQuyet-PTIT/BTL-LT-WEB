@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { api } from "./lib/api";
+import { clearAssistantSession } from "./lib/assistant-session";
 import { portalForPath } from "./lib/portal";
 import { AUTH_SIGNAL_KEY, consumeGoogleLogin, publishAuthChange } from "./lib/authSignals";
 import { activateCartScope, currentGuestCart, flushCart, removeGuestCart, store, suspendCartScope } from "./store";
@@ -129,6 +130,7 @@ export function AuthProvider({ children }) {
       async logout() {
         if (portal === "customer" && user?.id) await flushCart(user.id).catch(() => {});
         await api("/auth/logout", { method: "POST", portal, headers: user?.id ? { "X-Auth-User": user.id } : {} });
+        clearAssistantSession(portal);
         const version = ++sessionVersion.current;
         if (portal === "customer") {
           suspendCartScope();

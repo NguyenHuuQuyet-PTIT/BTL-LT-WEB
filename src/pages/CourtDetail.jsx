@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
-  useSearchParams,
 } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -49,18 +49,54 @@ const TABS = [
   { id: "reviews", label: "Đánh giá", Icon: MessageSquare },
 ];
 
+function parseSlotTime(value) {
+  if (value === "24:00") return 1440;
+  if (!/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(value ?? "")) return null;
+  const [hour, minute] = value.split(":").map(Number);
+  return hour * 60 + minute;
+}
+
+function readBookingLink(search) {
+  const params = new URLSearchParams(search);
+  const date = params.get("date");
+  const currentDate = today();
+  const parsed = new Date(`${date}T00:00:00Z`);
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date ?? "") && date >= currentDate &&
+    Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+  const subCourt = params.get("subCourt");
+  const start = parseSlotTime(params.get("start"));
+  const end = parseSlotTime(params.get("end"));
+  const hasSlot = params.has("subCourt") || params.has("start") || params.has("end");
+  const slot = validDate && subCourt && start !== null && end !== null && end > start
+    ? { subCourt, start, end }
+    : null;
+  return { date: validDate ? date : currentDate, slot, invalid: hasSlot && !slot };
+}
+
+function linkedSlots(matrix, range, date) {
+  if (!isFutureSlot(date, range.start)) return [];
+  const row = matrix.find(({ subCourt }) => subCourt === range.subCourt);
+  if (!row) return [];
+  const available = new Map(row.slots.filter((slot) => slot.available).map((slot) => [slot.startMinute, slot]));
+  const selected = [];
+  for (let startMinute = range.start; startMinute < range.end; startMinute += 30) {
+    const slot = available.get(startMinute);
+    if (!slot || !Number.isFinite(slot.price)) return [];
+    selected.push({ subCourt: range.subCourt, startMinute, price: slot.price });
+  }
+  return selected;
+}
+
 export default function CourtDetail() {
-  const { setContext: setWeatherContext } = useWeatherContext();
   const { id } = useParams();
-  const [params] = useSearchParams();
-  const initialDate = params.get("date");
-  const [date, setDate] = useState(
-    initialDate &&
-      /^\d{4}-\d{2}-\d{2}$/.test(initialDate) &&
-      initialDate >= today()
-      ? initialDate
-      : today(),
-  );
+  const { key, search } = useLocation();
+  return <CourtDetailPage key={`${id}:${search}:${key}`} id={id} search={search} />;
+}
+
+function CourtDetailPage({ id, search }) {
+  const { setContext: setWeatherContext } = useWeatherContext();
+  const [bookingLink] = useState(() => readBookingLink(search));
+  const [date, setDate] = useState(bookingLink.date);
   const [tab, setTab] = useState("schedule");
   const [court, setCourt] = useState(null);
   const [availability, setAvailability] = useState({
@@ -73,6 +109,7 @@ export default function CourtDetail() {
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [error, setError] = useState("");
   const [slotError, setSlotError] = useState("");
+  const [linkError, setLinkError] = useState(bookingLink.invalid ? "Khung giờ trong liên kết không hợp lệ. Bạn có thể chọn giờ trên lịch sân." : "");
   const [replace, setReplace] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const [now, setNow] = useState(() => new Date());
@@ -90,7 +127,10 @@ export default function CourtDetail() {
   const [reviewError, setReviewError] = useState("");
   const lightboxRef = useRef(null);
   const dateStripRef = useRef(null);
+  const scheduleRef = useRef(null);
   const matrixRef = useRef(null);
+  const pendingLink = useRef(bookingLink.slot);
+  const revealLink = useRef(bookingLink.invalid);
   const cart = useSelector((state) => state.cart);
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -123,7 +163,10 @@ export default function CourtDetail() {
   }, []);
 
   useEffect(() => {
-    if (date < currentToday) setDate(currentToday);
+    if (date < currentToday) {
+      pendingLink.current = null;
+      setDate(currentToday);
+    }
   }, [date, currentToday]);
 
   useEffect(() => {
@@ -180,16 +223,20 @@ export default function CourtDetail() {
     setSlotError("");
     api(`/courts/${id}/availability?date=${encodeURIComponent(date)}`)
       .then((data) => {
-        if (active) {
-          setAvailability({
-            subCourts: data.subCourts || ["Sân 1"],
-            times: data.times || [],
-            matrix: data.matrix || [],
-          });
-        }
+        if (!active) return;
+        const matrix = data.matrix || [];
+        setAvailability({ subCourts: data.subCourts || ["Sân 1"], times: data.times || [], matrix });
+        if (!pendingLink.current || date !== bookingLink.date) return;
+        const items = linkedSlots(matrix, pendingLink.current, date);
+        pendingLink.current = null;
+        revealLink.current = true;
+        if (items.length) setSelected(items);
+        else setLinkError("Khung giờ được gợi ý không còn trống. Bạn có thể chọn giờ khác trên lịch sân.");
       })
       .catch((err) => {
-        if (active) setSlotError(err.message);
+        if (!active) return;
+        if (pendingLink.current) revealLink.current = true;
+        setSlotError(err.message);
       })
       .finally(() => {
         if (active) setSlotsLoading(false);
@@ -197,12 +244,30 @@ export default function CourtDetail() {
     return () => {
       active = false;
     };
-  }, [id, date, court]);
+  }, [id, date, court, bookingLink.date]);
+
+  useEffect(() => {
+    if (loading || slotsLoading || tab !== "schedule" || !revealLink.current) return;
+    revealLink.current = false;
+    const firstSlot = matrixRef.current?.querySelector('button[aria-pressed="true"]');
+    firstSlot?.focus({ preventScroll: true });
+    (firstSlot || scheduleRef.current)?.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  }, [loading, slotsLoading, tab]);
 
   useEffect(() => {
     if (lightboxIndex !== null) lightboxRef.current?.showModal();
     else lightboxRef.current?.close();
   }, [lightboxIndex]);
+
+  function chooseDate(nextDate) {
+    if (date === nextDate) return;
+    pendingLink.current = null;
+    revealLink.current = false;
+    setLinkError("");
+    setSelected([]);
+    setSlotsLoading(true);
+    setDate(nextDate);
+  }
 
   function toggle(subCourt, startMinute, price) {
     setSelected((current) => {
@@ -432,7 +497,7 @@ export default function CourtDetail() {
           </div>
 
           {tab === "schedule" && (
-            <section className="schedule-section">
+            <section className="schedule-section" ref={scheduleRef}>
               <div className="schedule-header">
                 <h2>Chọn sân con và khung giờ</h2>
                 <label className="date-control">
@@ -443,7 +508,7 @@ export default function CourtDetail() {
                     min={currentToday}
                     value={date}
                     onChange={(event) =>
-                      setDate(event.target.value || currentToday)
+                      chooseDate(event.target.value || currentToday)
                     }
                   />
                 </label>
@@ -460,7 +525,7 @@ export default function CourtDetail() {
                     type="button"
                     className={`date-chip ${date === day.date ? "active" : ""} ${day.isWeekend ? "weekend" : ""}`}
                     aria-pressed={date === day.date}
-                    onClick={() => setDate(day.date)}
+                    onClick={() => chooseDate(day.date)}
                   >
                     <span>{day.weekdayLabel}</span>
                     <strong>{day.dayNum}</strong>
@@ -472,6 +537,7 @@ export default function CourtDetail() {
                 </button>
               </div>
 
+              {linkError && <ErrorNotice message={linkError} />}
               {slotError ? (
                 <ErrorNotice message={slotError} />
               ) : slotsLoading ? (
@@ -483,7 +549,7 @@ export default function CourtDetail() {
                     <button
                       type="button"
                       className="button button-secondary"
-                      onClick={() => setDate(tomorrowDate)}
+                      onClick={() => chooseDate(tomorrowDate)}
                     >
                       Xem lịch ngày mai
                     </button>
