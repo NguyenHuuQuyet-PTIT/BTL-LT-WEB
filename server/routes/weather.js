@@ -119,6 +119,7 @@ async function loadForecast(city, district, today) {
         ...coordinates,
         forecast_days: shortForecastDays,
         daily: "weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max",
+        hourly: "weather_code,temperature_2m,precipitation_probability,wind_speed_10m",
       }, signal),
       fetchWeather(ensembleUrl, {
         ...coordinates,
@@ -147,7 +148,17 @@ async function loadForecast(city, district, today) {
     if (Object.values(day).every(Number.isFinite)) days[date] = day;
   });
   addEnsembleDays(days, ensemble?.daily);
-  return { location: place.name, days };
+  const hourly = forecast?.hourly;
+  const hours = Array.isArray(hourly?.time) ? hourly.time.slice(0, shortForecastDays * 24).flatMap((time, index) => {
+    if (typeof time !== "string" || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):00$/.test(time)) return [];
+    const code = hourly.weather_code?.[index];
+    const temperature = hourly.temperature_2m?.[index];
+    const rain = hourly.precipitation_probability?.[index];
+    const wind = hourly.wind_speed_10m?.[index];
+    if (![code, temperature, rain].every(Number.isFinite) || rain < 0 || rain > 100) return [];
+    return [{ time, code, temperature, rain, wind: Number.isFinite(wind) ? wind : null }];
+  }) : [];
+  return { location: place.name, days, hours, updatedAt: new Date().toISOString() };
 }
 
 export function createWeatherRouter() {

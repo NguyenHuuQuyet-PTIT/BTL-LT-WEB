@@ -61,6 +61,16 @@
 .ai-chat-message.is-user { align-self: flex-end; }
 .ai-chat-message.is-user p { border-radius: 16px 5px 16px 16px; background: #118675; color: #fff; }
 .ai-chat-message-icon { display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 auto; border-radius: 8px; background: #e3f4ef; color: #168a78; }
+.ai-chat-weather { margin: 2px 0 2px 31px; padding: 12px 13px; border: 1px solid #cfeae6; border-radius: 14px; background: linear-gradient(135deg, #f0faf7, #f2f8fb); color: #385e62; }
+.ai-chat-weather-title { display: flex; align-items: center; gap: 6px; color: #087a73; font-size: 12px; }
+.ai-chat-weather-title button { margin-left: auto; padding: 2px 0; border: 0; background: transparent; color: #167d7b; font: inherit; font-size: 11px; cursor: pointer; }
+.ai-chat-weather-title button:disabled { opacity: .5; }
+.ai-chat-weather p { margin: 8px 0 0; font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-chat-weather-slots { display: grid; gap: 5px; margin: 9px 0 0; padding: 0; list-style: none; }
+.ai-chat-weather-slots li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 7px 9px; border: 1px solid #d9edea; border-radius: 9px; background: #ffffffbd; color: #315c63; font-size: 11px; }
+.ai-chat-weather-slots li strong { color: #126e6d; }
+.ai-chat-weather-slots li small { margin-left: auto; color: #6b898c; font-size: 10px; }
+.ai-chat-weather-source { display: block; margin-top: 8px; color: #728e91; font-size: 10px; }
 .ai-chat-thinking { display: flex; align-items: center; gap: 4px; align-self: flex-start; margin: 1px 0 0 31px; padding: 12px; border-radius: 12px; background: #eff7f4; }
 .ai-chat-thinking > span:not(.sr-only) { width: 5px; height: 5px; border-radius: 50%; background: #54aa9a; animation: ai-chat-dot 1s ease-in-out infinite alternate; }
 .ai-chat-thinking > span:nth-child(2) { animation-delay: .15s; }.ai-chat-thinking > span:nth-child(3) { animation-delay: .3s; }
