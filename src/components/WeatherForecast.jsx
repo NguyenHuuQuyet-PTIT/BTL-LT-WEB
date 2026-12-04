@@ -54,7 +54,13 @@ export default function WeatherForecast() {
   const week = days.slice(start, start + 7);
   const todayDate = today();
   const currentTime = date === todayDate ? currentTimeLabel() : "";
-  const hours = (data?.hours || []).filter((hour) => hour.time.startsWith(`${date}T`) && (!currentTime || hour.time.slice(11, 16) >= currentTime));
+  const nextDate = new Date(`${date}T00:00:00Z`);
+  nextDate.setUTCDate(nextDate.getUTCDate() + 1);
+  const tomorrow = Number.isNaN(nextDate.getTime()) ? "" : nextDate.toISOString().slice(0, 10);
+  const hours = (data?.hours || []).filter((hour) =>
+    (hour.time.startsWith(`${date}T`) && (!currentTime || hour.time.slice(11, 16) >= currentTime)) ||
+    (currentTime && hour.time.startsWith(`${tomorrow}T`)),
+  ).slice(0, 24);
 
   useEffect(() => {
     if (!opened || (!city && !coordinates)) return undefined;
@@ -121,7 +127,8 @@ export default function WeatherForecast() {
               </div>}
               </div>
               </div>
-              {hours.length > 0 && <div className="weather-hours-section"><div className="weather-section-heading"><div><span>CHI TIẾT</span><h3>Dự báo theo giờ</h3></div><small>Giờ Việt Nam</small></div><div className="weather-hours">{hours.map((hour) => { const [HourIcon, label] = conditionFor(hour); return <div className="weather-hour" key={hour.time} title={`${label}, mưa ${rounded(hour.rain)}%`}><time>{hour.time.slice(11, 16)}</time><HourIcon size={19} /><strong>{rounded(hour.temperature)}°</strong><span><Droplet size={11} />{rounded(hour.rain)}%</span></div>; })}</div><p className="weather-hour-note"><Wind size={14} /> Xác suất mưa phản ánh khoảng một giờ trước mốc hiển thị.</p></div>}
+              {hours.length > 0 && <div className="weather-hours-section"><div className="weather-section-heading"><div><span>CHI TIẾT</span><h3>Dự báo theo giờ</h3></div><small>Giờ Việt Nam · Vuốt để xem</small></div><div className="weather-hours" role="region" aria-label="Dự báo từng giờ" tabIndex={0}>{hours.map((hour) => { const [HourIcon, label, hourTone] = conditionFor(hour); return <div className="weather-hour" data-tone={hourTone} key={hour.time} title={`${label}, mưa ${rounded(hour.rain)}%`}><time dateTime={hour.time}>{hour.time.slice(0, 10) !== date && <small>{shortDay(hour.time.slice(0, 10))}</small>}{hour.time.slice(11, 16)}</time><HourIcon size={21} aria-label={label} /><strong>{rounded(hour.temperature)}°</strong><span><Droplet size={11} />{rounded(hour.rain)}%</span></div>; })}</div><p className="weather-hour-note"><Wind size={14} /> Xác suất mưa phản ánh khoảng một giờ trước mốc hiển thị.</p></div>}
+              {!hours.length && <p className="weather-no-day">Chưa có dự báo theo giờ cho ngày này.</p>}
               <p className="weather-source">Dữ liệu Open-Meteo{data.updatedAt ? ` · Cập nhật ${formatDateTime(data.updatedAt)}` : ""}</p>
               {landmark && <details className="weather-photo-credit"><summary>Thông tin ảnh</summary><span>Ảnh: <a href={landmark.source} target="_blank" rel="noreferrer">{landmark.author}</a> · <a href={landmark.licenseUrl} target="_blank" rel="noreferrer">{landmark.license}</a></span></details>}
             </>
