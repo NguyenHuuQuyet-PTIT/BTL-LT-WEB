@@ -42,7 +42,9 @@ Giữ `PORT=4000` và để trống `VITE_CUSTOMER_ORIGIN`, `VITE_MANAGEMENT_ORI
 2. Chạy `npm run dev` hoặc khởi động lại nếu đang chạy. Mở [trang khách](http://127.0.0.1:5173), bấm **Hỗ trợ** ở góc phải dưới và gửi thử “Làm sao để đặt sân?”. Trên trang chi tiết sân, thử hỏi thêm “Sân này ở đâu?”. Khách có thể dùng chat trước khi đăng nhập.
 3. Để thử lỗi cấu hình, đặt `OPENAI_API_KEY=` rồi khởi động lại. Widget sẽ báo chatbot chưa được cấu hình và giữ nội dung người dùng vừa nhập. Nếu gặp lỗi xác thực, model hoặc hạn mức khi đã điền khóa, kiểm tra lại project OpenAI, quyền truy cập model và hạn mức trước khi khởi động lại. [Mã lỗi trong OpenAI Docs](https://developers.openai.com/api/docs/guides/error-codes)
 
-Yêu cầu chat gửi câu hỏi, tối đa tám tin nhắn gần nhất và thông tin sân công khai tới OpenAI để tạo câu trả lời. Tránh gửi mật khẩu, OTP, API key và thông tin thanh toán.
+Trợ lý quản lý dùng `MANAGEMENT_OPENAI_API_KEY` riêng và `MANAGEMENT_OPENAI_MODEL=gpt-6-luna` trong `.env` của backend. Tạo khóa tại [OpenAI API keys](https://platform.openai.com/api-keys), kiểm tra hạn mức của project API và đặt ngân sách ở [trang giới hạn](https://platform.openai.com/settings/organization/limits). Không đưa khóa vào Git hay giao diện. Trên Vercel, thêm hai biến này vào môi trường Production của dự án quản lý và triển khai lại. Nếu thiếu khóa hoặc không có quyền dùng model, trợ lý quản lý sẽ báo lỗi và không dùng khóa của khách.
+
+Chat gửi câu hỏi và một phần lịch sử gần đây tới OpenAI. Tránh gửi mật khẩu, OTP, API key và thông tin thanh toán.
 
 Chạy `node --test test-chatbot` hoặc `node --test server/tests/assistant.test.js` để kiểm tra API chat với OpenAI giả lập. Bài kiểm thử này chạy được khi chưa cấu hình Atlas hoặc OpenAI.
 

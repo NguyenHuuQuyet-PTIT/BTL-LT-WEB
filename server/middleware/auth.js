@@ -39,10 +39,11 @@ export async function resolveAuthUser(req) {
 
 export async function requireAuth(req, _res, next) {
   try {
-    const { user, portal, error } = await resolveAuthUser(req);
+    const { user, portal, tokenId, error } = await resolveAuthUser(req);
     if (!user) throw httpError(401, error);
     req.user = user;
     req.authPortal = portal;
+    req.authTokenId = tokenId;
     next();
   } catch (error) {
     next(error);

@@ -13,6 +13,7 @@ import { paymentsRouter } from "./routes/payments.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { cartRouter } from "./routes/cart.js";
 import { createAssistantRouter } from "./routes/assistant.js";
+import { managementAssistantRouter } from "./routes/management-assistant.js";
 import { createWeatherRouter } from "./routes/weather.js";
 import { tournamentsRouter } from "./routes/tournaments.js";
 import { communityRouter } from "./routes/community.js";
@@ -89,6 +90,7 @@ export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendG
   app.use("/api/cart", cartRouter);
   app.use("/api/payments", paymentsRouter);
   app.use("/api/management/notifications", notificationsRouter);
+  app.use("/api/management/assistant", managementAssistantRouter);
   app.use("/api/assistant", createAssistantRouter());
   app.use("/api/owner", ownerRouter);
   app.use("/api/admin", adminRouter);

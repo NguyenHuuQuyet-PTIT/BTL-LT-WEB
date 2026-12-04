@@ -83,7 +83,7 @@ function ManagementShell() {
         </header>
         <main className="management-content"><Outlet /></main>
       </div>
-      <AIChatWidget />
+      <AIChatWidget key={user?.id || "guest"} />
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { ArrowUpRight, CloudSun, MapPin, Send, Sparkles, X } from "lucide-react"
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { api } from "../lib/api";
 import { fetchWeather } from "../lib/fetch-weather";
-import { formatDate, formatDateTime, time, today } from "../lib/format";
+import { formatDate, formatDateTime, money, time, today } from "../lib/format";
 import BrandIcon from "./BrandIcon";
 import { useWeatherContext } from "./WeatherContext";
 import "./AIChatWidget.css";
@@ -238,7 +238,7 @@ export default function AIChatWidget() {
     setBusy(true);
     setError("");
     try {
-      const data = await api("/assistant/chat", {
+      const data = await api(management ? "/management/assistant/chat" : "/assistant/chat", {
         method: "POST",
         body: {
           message,
@@ -252,7 +252,7 @@ export default function AIChatWidget() {
       });
       const reply = typeof data?.reply === "string" ? data.reply.trim() : "";
       if (!reply) throw new Error("Phản hồi từ chatbot không hợp lệ. Vui lòng thử lại.");
-      setMessages((current) => [...current, { role: "assistant", content: reply }]);
+      setMessages((current) => [...current, { role: "assistant", content: reply, ...(management && { report: data.report, availability: data.availability }) }]);
     } catch (sendError) {
       setError(sendError.message || "Chưa gửi được tin nhắn. Bạn thử lại nhé.");
     } finally {
@@ -269,11 +269,11 @@ export default function AIChatWidget() {
         onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.preventDefault(); closeChat(); } }}>
         <header className="ai-chat-header">
           <BrandIcon />
-          <div className="ai-chat-heading"><strong>Trợ lý Mân Đàn</strong><span>Thời tiết · Sân chơi · Đặt lịch</span></div>
+          <div className="ai-chat-heading"><strong>{management ? "Trợ lý quản lý" : "Trợ lý Mân Đàn"}</strong><span>{management ? "Báo cáo · Lịch sân · Giải đấu" : "Thời tiết · Sân chơi · Đặt lịch"}</span></div>
           <button className="ai-chat-close" type="button" onClick={closeChat} aria-label="Đóng chatbot"><X size={19} /></button>
         </header>
         <div ref={logRef} className="ai-chat-messages" role="log" aria-label="Tin nhắn chatbot">
-          <Message role="assistant" content={greeting} />
+          <Message role="assistant" content={management ? "Chào bạn! Mình có thể giúp xem báo cáo, lịch trống và chuẩn bị thao tác quản lý sân." : greeting} />
           {showWeatherSuggestion && <WeatherSuggestion context={context} suggestion={currentSuggestion} locationStatus={locationStatus} locationError={locationError}
             onLocation={requestDeviceLocation} onRefresh={() => setSuggestionRefresh((value) => value + 1)} />}
           {messages.map((item, index) => <Message key={`${item.role}-${index}`} {...item} />)}
@@ -300,8 +300,11 @@ export default function AIChatWidget() {
   );
 }
 
-function Message({ role, content }) {
-  return <div className={`ai-chat-message is-${role}`}>{role === "assistant" && <span className="ai-chat-message-icon"><Sparkles size={14} /></span>}<p>{content}</p></div>;
+function Message({ role, content, report, availability }) {
+  return <><div className={`ai-chat-message is-${role}`}>{role === "assistant" && <span className="ai-chat-message-icon"><Sparkles size={14} /></span>}<p>{content}</p></div>
+    {report && <div className="ai-manage-card"><strong>Báo cáo sân của bạn</strong><dl><div><dt>Sân đang hoạt động</dt><dd>{report.courtCount}</dd></div><div><dt>Lượt đặt</dt><dd>{report.totalBookings}</dd></div><div><dt>Đã thanh toán</dt><dd>{money(report.paidRevenue)}</dd></div><div><dt>Doanh thu dự kiến</dt><dd>{money(report.estimatedRevenue)}</dd></div></dl></div>}
+    {availability && <div className="ai-manage-card"><strong>{availability.court.name} · {formatDate(availability.date)}</strong><p>{availability.free.length ? `${availability.free.length} khung giờ trống (30 phút):` : "Không có khung giờ trống."}</p><div className="ai-manage-slots">{availability.free.slice(0, 12).map(({ subCourt, startMinute }) => <span key={`${subCourt}:${startMinute}`}>{subCourt} · {time(startMinute)}</span>)}</div>{availability.free.length > 12 && <small>Và {availability.free.length - 12} khung giờ khác trong lịch quản lý.</small>}</div>}
+  </>;
 }
 
 function WeatherSuggestion({ context, suggestion, locationStatus, locationError, onLocation, onRefresh }) {

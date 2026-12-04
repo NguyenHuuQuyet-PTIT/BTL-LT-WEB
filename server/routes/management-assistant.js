@@ -1,0 +1,89 @@
+import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
+import { requireAuth, requireManager } from "../middleware/auth.js";
+import { Court } from "../models/Court.js";
+import { assistantQuota } from "../lib/assistant-quota.js";
+import { buildRevenueStats, getScheduleData } from "../lib/management-ops.js";
+import { httpError } from "../lib/http.js";
+import { forecastForAssistant } from "./weather.js";
+
+const tools = [
+  { type: "function", name: "show_report", description: "Hiển thị báo cáo doanh thu thực tế trong phạm vi quyền; courtName rỗng nghĩa là tất cả sân được quản lý.",
+    parameters: { type: "object", additionalProperties: false, properties: { range: { type: "string", enum: ["all", "7d", "30d", "month"] }, courtName: { type: "string" } }, required: ["range", "courtName"] }, strict: true },
+  { type: "function", name: "show_availability", description: "Xem giờ trống của một sân trong ngày cụ thể.",
+    parameters: { type: "object", additionalProperties: false, properties: { courtName: { type: "string" }, date: { type: "string", description: "Ngày YYYY-MM-DD" } }, required: ["courtName", "date"] }, strict: true },
+];
+
+const instructions = `Bạn là trợ lý quản lý của Mân Đàn.FC. Chỉ hỗ trợ chức năng của website và chỉ gọi công cụ có sẵn. Không tự đoán tên sân, ngày, doanh thu hay lịch; nếu thiếu thông tin hãy hỏi lại. Khi người dùng cần báo cáo hoặc lịch thực tế hãy gọi công cụ thích hợp. Chỉ sử dụng dữ liệu được cấp trong yêu cầu; không nói rằng thao tác đã được thực hiện nếu không có kết quả từ máy chủ.`;
+const scope = (user) => user.role === "admin" ? {} : { owner: user._id };
+const normalize = (value) => value.normalize("NFC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("vi");
+
+async function findCourt(user, courtName) {
+  if (typeof courtName !== "string" || !courtName.trim() || courtName.length > 100) return null;
+  const courts = await Court.find(scope(user)).select("name sport active city subCourts openMinute closeMinute").lean();
+  const matches = courts.filter((court) => normalize(court.name) === normalize(courtName));
+  return matches.length === 1 ? matches[0] : null;
+}
+
+async function report(user, args) {
+  if (!args || !["all", "7d", "30d", "month"].includes(args.range) || typeof args.courtName !== "string") throw httpError(400, "Yêu cầu báo cáo không hợp lệ.");
+  const courts = await Court.find(scope(user)).select("name active").lean();
+  let selected = courts;
+  if (args.courtName.trim()) {
+    selected = courts.filter((court) => normalize(court.name) === normalize(args.courtName));
+    if (selected.length !== 1) return { reply: "Mình chưa xác định được sân thuộc quyền quản lý. Bạn hãy cho biết chính xác tên sân nhé." };
+  }
+  const data = await buildRevenueStats({ courtIds: selected.map((court) => court._id), activeCourtCount: selected.filter((court) => court.active).length, range: args.range });
+  return { reply: "Đây là báo cáo tính từ dữ liệu sân thuộc quyền của bạn.", report: {
+    range: args.range, courtCount: data.courtCount, totalBookings: data.totalBookings, paidBookings: data.paidBookings,
+    estimatedRevenue: data.estimatedRevenue, paidRevenue: data.paidRevenue, courtBreakdown: data.courtBreakdown,
+  } };
+}
+
+async function availability(user, args) {
+  const court = await findCourt(user, args?.courtName);
+  if (!court) return { reply: "Mình chưa xác định được sân thuộc quyền quản lý. Bạn hãy cho biết chính xác tên sân nhé." };
+  const data = await getScheduleData({ court, date: args?.date });
+  const free = data.matrix.flatMap(({ subCourt, slots }) => slots.filter((slot) => slot.status === "free").map((slot) => ({ subCourt, startMinute: slot.startMinute })));
+  return { reply: `Lịch trống của ${court.name} đã được kiểm tra.`, availability: { court: { name: court.name }, date: data.date, free } };
+}
+
+export const managementAssistantRouter = Router();
+managementAssistantRouter.use((_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); }, requireAuth, requireManager);
+managementAssistantRouter.post("/chat", rateLimit({ windowMs: 10 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }), async (req, res) => {
+  const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+  if (!message || message.length > 1200) throw httpError(400, "Vui lòng nhập tin nhắn từ 1 đến 1200 ký tự.");
+  const key = process.env.MANAGEMENT_OPENAI_API_KEY?.trim();
+  if (!key) throw httpError(503, "Trợ lý quản lý chưa được cấu hình. Vui lòng liên hệ quản trị viên.");
+  const model = process.env.MANAGEMENT_OPENAI_MODEL?.trim() || "gpt-6-luna";
+  if (!/^[A-Za-z0-9._:-]{1,100}$/.test(model)) throw httpError(503, "Mô hình trợ lý quản lý không hợp lệ.");
+  await assistantQuota.consume(req.ip, Date.now(), "management");
+  const history = Array.isArray(req.body?.history) ? req.body.history.slice(-8).flatMap((item) => item?.role === "user" && typeof item.content === "string" ? [{ role: "user", content: item.content.slice(0, 1200) }] : []) : [];
+  const text = normalize(message).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+  let weather = null;
+  if (/\b(?:thoi tiet|du bao|mua|nhiet do)\b/.test(text)) {
+    weather = await forecastForAssistant(req.body?.weatherContext).catch(() => null);
+    if (!weather?.day && !weather?.hours?.length) return res.json({ reply: "Chưa lấy được dự báo khu vực này. Bạn hãy chọn khu vực trong mục thời tiết rồi thử lại nhé." });
+  }
+  let response, data;
+  try {
+    response = await fetch("https://api.openai.com/v1/responses", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, redirect: "error", signal: AbortSignal.timeout(25000),
+      body: JSON.stringify({ model, ...(model === "gpt-6-luna" ? { reasoning: { effort: "none" } } : {}), store: false, instructions, input: [...history, ...(weather ? [{ role: "user", content: `Dự báo được kiểm tra từ Open-Meteo: ${JSON.stringify(weather)}` }] : []), { role: "user", content: message }], tools, parallel_tool_calls: false, max_output_tokens: 1200 }) });
+    data = await response.json();
+  } catch { throw httpError(502, "Chưa kết nối được trợ lý quản lý. Vui lòng thử lại."); }
+  if (!response.ok) throw httpError(response.status === 429 ? 503 : 502, "Trợ lý quản lý chưa sẵn sàng. Hãy kiểm tra cấu hình và hạn mức API.");
+  if (!data || data.status !== "completed" || !Array.isArray(data.output)) throw httpError(502, "Trợ lý quản lý chưa trả lời trọn vẹn.");
+  const calls = data.output.filter((item) => item?.type === "function_call");
+  if (calls.length > 1) throw httpError(502, "Yêu cầu của trợ lý không hợp lệ.");
+  if (calls.length === 1) {
+    let args;
+    try { args = JSON.parse(calls[0].arguments); } catch { throw httpError(502, "Yêu cầu của trợ lý không hợp lệ."); }
+    if (!args || Array.isArray(args) || typeof args !== "object") throw httpError(502, "Yêu cầu của trợ lý không hợp lệ.");
+    if (calls[0].name === "show_report") return res.json(await report(req.user, args));
+    if (calls[0].name === "show_availability") return res.json(await availability(req.user, args));
+    throw httpError(502, "Trợ lý yêu cầu thao tác không được hỗ trợ.");
+  }
+  const reply = data.output.flatMap((item) => Array.isArray(item?.content) ? item.content.filter((part) => part?.type === "output_text" && typeof part.text === "string").map((part) => part.text) : []).join("\n").trim().slice(0, 2500);
+  if (!reply) throw httpError(502, "Trợ lý quản lý chưa tạo được câu trả lời.");
+  res.json({ reply });
+});

@@ -77,6 +77,14 @@
 .ai-chat-message.is-user { align-self: flex-end; }
 .ai-chat-message.is-user p { border-radius: 16px 5px 16px 16px; background: #118675; color: #fff; }
 .ai-chat-message-icon { display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 auto; border-radius: 8px; background: #e3f4ef; color: #168a78; }
+.ai-manage-card { margin-left: 31px; padding: 13px; border: 1px solid #d4e9e5; border-radius: 14px; background: #fff; color: #234d49; font-size: 12px; line-height: 1.5; }
+.ai-manage-card > strong { display: block; font-size: 13px; color: #123f3c; }
+.ai-manage-card dl { margin: 9px 0 0; }
+.ai-manage-card dl div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid #edf5f2; }
+.ai-manage-card dd { margin: 0; color: #067b6f; font-weight: 700; }
+.ai-manage-card p { margin: 8px 0; }
+.ai-manage-slots { display: flex; flex-wrap: wrap; gap: 5px; }
+.ai-manage-slots span { padding: 4px 7px; border-radius: 7px; background: #edf8f4; color: #226b62; }
 .ai-chat-weather { margin: 2px 0 2px 31px; padding: 13px; border: 1px solid #cce8e5; border-radius: 16px; background: linear-gradient(145deg, #f0fbf7, #eef7ff); color: #385e62; animation: ai-chat-enter .3s ease-out; }
 .ai-chat-weather-title { display: flex; align-items: center; gap: 6px; color: #087a73; font-size: 12px; }
 .ai-chat-weather-title button { margin-left: auto; padding: 2px 0; border: 0; background: transparent; color: #167d7b; font: inherit; font-size: 11px; cursor: pointer; }
