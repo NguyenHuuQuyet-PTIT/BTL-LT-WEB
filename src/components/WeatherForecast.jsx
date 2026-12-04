@@ -107,7 +107,6 @@ export default function WeatherForecast() {
                 <figcaption className="weather-landmark-caption">
                   <span><MapPin size={15} /> {city || data.location || "Khu vực của bạn"}</span>
                   <strong>{landmark?.name || "Thời tiết quanh bạn"}</strong>
-                  {landmark && <small>Ảnh: <a href={landmark.source} target="_blank" rel="noreferrer">{landmark.author}</a> · <a href={landmark.licenseUrl} target="_blank" rel="noreferrer">{landmark.license}</a></small>}
                 </figcaption>
               </figure>
               <div className="weather-overview-details">
@@ -124,6 +123,7 @@ export default function WeatherForecast() {
               </div>
               {hours.length > 0 && <div className="weather-hours-section"><div className="weather-section-heading"><div><span>CHI TIẾT</span><h3>Dự báo theo giờ</h3></div><small>Giờ Việt Nam</small></div><div className="weather-hours">{hours.map((hour) => { const [HourIcon, label] = conditionFor(hour); return <div className="weather-hour" key={hour.time} title={`${label}, mưa ${rounded(hour.rain)}%`}><time>{hour.time.slice(11, 16)}</time><HourIcon size={19} /><strong>{rounded(hour.temperature)}°</strong><span><Droplet size={11} />{rounded(hour.rain)}%</span></div>; })}</div><p className="weather-hour-note"><Wind size={14} /> Xác suất mưa phản ánh khoảng một giờ trước mốc hiển thị.</p></div>}
               <p className="weather-source">Dữ liệu Open-Meteo{data.updatedAt ? ` · Cập nhật ${formatDateTime(data.updatedAt)}` : ""}</p>
+              {landmark && <details className="weather-photo-credit"><summary>Thông tin ảnh</summary><span>Ảnh: <a href={landmark.source} target="_blank" rel="noreferrer">{landmark.author}</a> · <a href={landmark.licenseUrl} target="_blank" rel="noreferrer">{landmark.license}</a></span></details>}
             </>
           )}
           </>}
