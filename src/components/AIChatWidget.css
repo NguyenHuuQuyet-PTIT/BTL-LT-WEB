@@ -86,6 +86,10 @@
 .ai-chat-close:hover { background: #e6f2ee; color: #106d61; }
 
 .ai-chat-messages { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 12px; overflow: auto; overscroll-behavior: contain; padding: 12px 14px; }
+.ai-chat-messages, .ai-proposal-list, .ai-chat-composer textarea { scrollbar-width: none; }
+.ai-chat-messages::-webkit-scrollbar,
+.ai-proposal-list::-webkit-scrollbar,
+.ai-chat-composer textarea::-webkit-scrollbar { display: none; }
 .ai-chat-message { display: flex; align-items: flex-start; gap: 7px; max-width: 90%; }
 .ai-chat-message p { margin: 0; padding: 11px 13px; border-radius: 5px 16px 16px 16px; background: #eff7f4; color: #435b54; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-chat-message.is-user { align-self: flex-end; }
