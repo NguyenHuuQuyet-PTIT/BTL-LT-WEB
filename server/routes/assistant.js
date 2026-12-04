@@ -5,6 +5,7 @@ import { httpError, validateObjectId } from "../lib/http.js";
 import { assistantQuota } from "../lib/assistant-quota.js";
 import { resolveAuthUser } from "../middleware/auth.js";
 import { forecastForAssistant } from "./weather.js";
+import { recommendCourts } from "../lib/recommendations.js";
 
 const defaultModel = "gpt-6-luna";
 const stripControlChars = (value) => value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
@@ -22,7 +23,7 @@ const instructions = [
   "Đơn vị của wind là km/h, temperature và min/max là °C; giữ nguyên các đơn vị này, không ghi m/s. Các giờ đều theo múi giờ Việt Nam.",
   "Chỉ gợi ý sân có trong dữ liệu. Danh sách có thể chưa đầy đủ; nếu chưa thấy sân phù hợp, hướng khách dùng bộ lọc trên trang chủ.",
   "Nếu không biết khu vực của khách, không nói sân ở gần khách; hãy hỏi họ chọn tỉnh hoặc thành phố.",
-  "Không khẳng định còn lịch trống, đã đặt sân, giá hiện tại hoặc đã nhận thanh toán; hướng người dùng kiểm tra trực tiếp trên trang sân.",
+  "Chỉ nói giờ trống và sân cụ thể khi có dữ liệu gợi ý đã được máy chủ kiểm tra trong yêu cầu hiện tại; lịch có thể đổi và chưa được giữ chỗ. Nếu thiếu dữ liệu, không tự đoán. Không khẳng định đã đặt sân hoặc đã nhận thanh toán.",
   "Không yêu cầu mật khẩu, mã OTP, API key, chuỗi kết nối hay thông tin thanh toán.",
 ].join(" ");
 
@@ -52,7 +53,7 @@ function providerError(status, error) {
   return httpError(502, "Dịch vụ AI tạm thời gặp lỗi. Vui lòng thử lại sau.");
 }
 
-export function createAssistantRouter() {
+export function createAssistantRouter({ getRecommendations = recommendCourts } = {}) {
   const router = Router();
   const inFlightByIp = new Map();
   const maxConcurrentPerIp = 2;
@@ -63,6 +64,15 @@ export function createAssistantRouter() {
     standardHeaders: "draft-8",
     legacyHeaders: false,
     message: { message: "Bạn gửi tin nhắn quá nhanh. Vui lòng chờ một lát rồi thử lại." },
+  });
+
+  const recommendationLimit = rateLimit({
+    windowMs: 60_000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false,
+    message: { message: "Bạn đang tìm sân quá nhanh. Vui lòng thử lại sau." },
+  });
+  router.post("/recommendations", recommendationLimit, async (req, res) => {
+    const result = await recommendCourts(req.body);
+    res.set("Cache-Control", "no-store").json(result);
   });
 
   router.post("/chat", chatLimit, async (req, res) => {
@@ -80,6 +90,8 @@ export function createAssistantRouter() {
     const normalized = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase();
     const outsideTopic = /\b(?:lam tho|viet tho|giai bai tap|giai toan|viet code|lap trinh|python|javascript|dich tieng)\b/.test(normalized);
     const weatherTopic = /\b(?:thoi tiet|du bao|mua|nang|gio dep|gio choi|nhiet do)\b/.test(normalized);
+    const recommendationTopic = /\b(?:goi y|san nao|gio nao|gio dep|gio choi|tim san)\b/.test(normalized);
+    const requestedSport = SPORTS.find((sport) => normalized.includes(sport.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase()));
     const websiteTopic = weatherTopic || /\b(?:san|lich|dat|tai khoan|mat khau|thanh toan|giai dau|doi nhom|doi choi|dong doi|chu san|quan ly|quan tri|doanh thu|gio hang|huy|gia|lich su|danh gia|thong bao|thanh vien|website|web|man dan|xin chao|chao|hello|hi)\b/.test(normalized);
     if (outsideTopic || !websiteTopic) {
       return res.set("Cache-Control", "no-store").json({ reply: "Mình chỉ hỗ trợ các chức năng của Mân Đàn.FC. Bạn có thể hỏi về đặt sân, tài khoản hoặc quản lý sân nhé." });
@@ -130,7 +142,6 @@ export function createAssistantRouter() {
       } else {
         const selection = body.weatherContext && typeof body.weatherContext === "object" ? body.weatherContext : {};
         const city = typeof selection.city === "string" ? selection.city.trim() : "";
-        const requestedSport = SPORTS.find((sport) => normalized.includes(sport.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase()));
         const sport = requestedSport || (SPORTS.includes(selection.sport) ? selection.sport : "");
         const filter = { active: true };
         if (city && city.length <= 80 && validPlacePattern.test(city)) filter.city = city;
@@ -143,6 +154,17 @@ export function createAssistantRouter() {
         courtContext = stripControlChars(JSON.stringify(courts.map(({ name, sport, city, district, pricePerHour, ratingAverage }) => ({
           name, sport, city, district, pricePerHour, ratingAverage,
         }))));
+      }
+
+      let recommendationsContext = "";
+      if (recommendationTopic) {
+        const selection = body.weatherContext && typeof body.weatherContext === "object" && !Array.isArray(body.weatherContext) ? body.weatherContext : {};
+        const verified = await getRecommendations({ city: selection.city || "", district: selection.district || "", date: selection.date,
+          sport: requestedSport || (SPORTS.includes(selection.sport) ? selection.sport : ""),
+          courtId: typeof body.courtId === "string" ? body.courtId : "", coordinates: selection.coordinates || null }).catch(() => null);
+        const safe = verified ? { status: verified.status, checked: verified.checked, complete: verified.complete, checkedAt: verified.checkedAt,
+          recommendations: (verified.recommendations || []).slice(0, 5).map(({ court, slot }) => ({ court: { name: court.name, sport: court.sport }, slot })) } : null;
+        recommendationsContext = ` Dữ liệu gợi ý sân đã kiểm tra từ hệ thống: ${stripControlChars(JSON.stringify(safe))}`;
       }
 
       let weatherContext = "";
@@ -162,7 +184,7 @@ export function createAssistantRouter() {
             model,
             instructions,
             input: [
-              { role: "user", content: `Thông tin sân công khai: ${courtContext}${weatherContext}` },
+              { role: "user", content: `Thông tin sân công khai: ${courtContext}${weatherContext}${recommendationsContext}` },
               ...history,
               { role: "user", content: message },
             ],
