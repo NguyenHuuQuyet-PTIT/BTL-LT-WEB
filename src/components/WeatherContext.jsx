@@ -62,6 +62,7 @@ export function WeatherProvider({ children }) {
     city: selection.city || location.city,
     coordinates: !selection.city && !selection.courtId ? location.coordinates : null,
     usingLocation: !selection.city && !selection.courtId && Boolean(location.coordinates),
+    hasLocation: Boolean(location.coordinates),
     locationLabel: location.label,
   }), [selection, location]);
   const value = useMemo(() => ({ context, setContext, locationStatus: location.status, requestLocation }), [context, location.status, requestLocation]);

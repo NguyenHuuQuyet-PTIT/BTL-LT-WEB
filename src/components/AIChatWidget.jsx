@@ -43,7 +43,8 @@ function requestedDate(message, selectedDate) {
   return selectedDate || base;
 }
 
-async function loadSuggestions(context, signal) {
+async function loadSuggestions(context, signal, weatherOnly) {
+  if (weatherOnly) return { status: "weather-only", forecast: await fetchWeather(context, signal) };
   if (!context.city && !context.courtId) return { status: "choose-city", forecast: await fetchWeather(context, signal) };
   const [forecast, checked] = await Promise.all([
     fetchWeather(context, signal),
@@ -107,11 +108,12 @@ export default function AIChatWidget() {
   const launcherRef = useRef(null);
   const courtMatch = useMatch("/courts/:id");
   const { pathname } = useLocation();
-  const { context: baseContext, locationStatus, requestLocation } = useWeatherContext();
+  const { context: baseContext, setContext, locationStatus, requestLocation } = useWeatherContext();
   const contextBasis = baseContext ? `${baseContext.city}|${baseContext.date}|${baseContext.courtId}` : "";
   const context = useMemo(() => adviceDate?.basis === contextBasis ? { ...baseContext, date: adviceDate.date } : baseContext,
     [adviceDate, contextBasis, baseContext]);
-  const showWeatherSuggestion = Boolean(context && (pathname === "/" || courtMatch));
+  const management = /^\/(?:owner|admin)(?:\/|$)/.test(pathname);
+  const showWeatherSuggestion = Boolean(context && (pathname === "/" || courtMatch || management));
   const suggestionKey = context ? `${context.city}|${context.district}|${context.date}|${context.courtId}|${context.sport}|${context.coordinates?.latitude}|${context.coordinates?.longitude}` : "";
   const currentSuggestion = suggestion?.key === suggestionKey ? suggestion : null;
 
@@ -155,11 +157,11 @@ export default function AIChatWidget() {
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(18000)]);
     setSuggestion({ key: suggestionKey, status: "loading" });
-    loadSuggestions(context, signal)
+    loadSuggestions(context, signal, management)
       .then((result) => { if (!controller.signal.aborted) setSuggestion({ key: suggestionKey, ...result }); })
       .catch(() => { if (!controller.signal.aborted) setSuggestion({ key: suggestionKey, status: "error" }); });
     return () => controller.abort();
-  }, [open, showWeatherSuggestion, suggestionKey, suggestionRefresh]);
+  }, [open, showWeatherSuggestion, suggestionKey, suggestionRefresh, management]);
 
   useEffect(() => {
     if (!open || !showWeatherSuggestion) return undefined;
@@ -259,7 +261,8 @@ export default function AIChatWidget() {
         <div ref={logRef} className="ai-chat-messages" role="log" aria-label="Tin nhắn chatbot">
           <Message role="assistant" content={greeting} />
           {showWeatherSuggestion && <WeatherSuggestion context={context} suggestion={currentSuggestion} locationStatus={locationStatus}
-            onLocation={requestLocation} onRefresh={() => setSuggestionRefresh((value) => value + 1)} />}
+            onLocation={requestLocation} onCity={(city) => setContext((current) => ({ ...current, city, district: "" }))}
+            canChooseCity={management} onRefresh={() => setSuggestionRefresh((value) => value + 1)} />}
           {messages.map((item, index) => <Message key={`${item.role}-${index}`} {...item} />)}
           {busy && <div className="ai-chat-thinking"><span /><span /><span /><span className="sr-only">Trợ lý đang trả lời</span></div>}
         </div>
@@ -286,7 +289,7 @@ function Message({ role, content }) {
   return <div className={`ai-chat-message is-${role}`}>{role === "assistant" && <span className="ai-chat-message-icon"><Sparkles size={14} /></span>}<p>{content}</p></div>;
 }
 
-function WeatherSuggestion({ context, suggestion, locationStatus, onLocation, onRefresh }) {
+function WeatherSuggestion({ context, suggestion, locationStatus, onLocation, onCity, onRefresh, canChooseCity }) {
   const forecast = suggestion?.forecast;
   const date = formatDate(context.date);
   return <aside className="ai-chat-weather" aria-label="Gợi ý sân theo thời tiết" aria-live="polite">
@@ -294,23 +297,43 @@ function WeatherSuggestion({ context, suggestion, locationStatus, onLocation, on
       {(context.city || context.coordinates) && <button type="button" onClick={onRefresh} disabled={suggestion?.status === "loading"}>Cập nhật</button>}
     </div>
     {!context.city && !context.coordinates ? <>
-      <p>{locationStatus === "locating" ? "Mình đang tìm vị trí gần bạn; bạn cũng có thể chọn thành phố ở phần tìm sân." : "Cho phép vị trí hoặc chọn thành phố ở phần tìm sân để xem dự báo và gợi ý."}</p>
+      <p>{locationStatus === "locating" ? "Mình đang tìm vị trí gần bạn; bạn cũng có thể chọn thành phố bên dưới." : "Cho phép vị trí hoặc chọn thành phố bên dưới để xem dự báo và gợi ý."}</p>
       {locationStatus !== "locating" && <button type="button" className="ai-weather-location" onClick={onLocation}><MapPin size={14} /> Dùng vị trí của tôi</button>}
+      <ChatCitySelect onCity={onCity} />
       <span className="ai-chat-weather-source">Nếu bạn cho phép, vị trí gần đúng được gửi tới Open-Meteo và BigDataCloud để xem thời tiết và xác định khu vực.</span>
     </> : suggestion?.status === "loading" || !suggestion ? <p>Đang xem thời tiết và kiểm tra lịch sân cho bạn…</p> : suggestion.status === "error" ? <p>Chưa lấy được dự báo. Bạn hãy bấm cập nhật hoặc thử lại sau nhé.</p> : <>
       <p className="ai-weather-place"><MapPin size={13} /> {context.usingLocation ? context.locationLabel || context.city || "Vị trí gần bạn" : context.city}{context.usingLocation ? " · gần đúng" : ""} <span>· {date}</span></p>
+      {canChooseCity && <ChatCitySelect onCity={onCity} allowLocation={context.hasLocation} />}
       {forecast?.current && <p><strong>Hiện tại khoảng {Math.round(forecast.current.temperature)}°C{weatherLabel(forecast.current.code) ? `, ${weatherLabel(forecast.current.code)}` : ""}</strong> · dữ liệu mô hình Open-Meteo</p>}
+      {suggestion.status === "weather-only" && forecast?.days?.[context.date] && <p>Dự báo ngày {date}: {Math.round(forecast.days[context.date].min)}–{Math.round(forecast.days[context.date].max)}°C · khả năng mưa cao nhất {Math.round(forecast.days[context.date].rain)}%.</p>}
       {suggestion.status === "choose-city" && <p>Chọn thành phố trong phần tìm sân để mình tìm sân gần bạn nhé.</p>}
       {suggestion.status === "ok" && <ul className="ai-chat-weather-slots">{suggestion.recommendations.map(({ court, slot }) =>
         <li key={court._id}>
           <Link to={`/courts/${court._id}?date=${context.date}`}><span>{court.sport || "Sân bạn chọn"}</span><strong>{court.name || context.courtName}</strong><ArrowUpRight size={15} /></Link>
           <small>{time(slot.startMinute)}–{time(slot.startMinute + 60)} · {slot.subCourt} · Mưa {Math.round(slot.rain)}% · {Math.round(slot.temperature)}°C</small>
         </li>)}</ul>}
-      {suggestion.status === "none" && <p>Chưa tìm thấy giờ phù hợp trong các sân đã kiểm tra. Bạn thử chọn ngày hoặc môn khác nhé.</p>}
+      {suggestion.status === "none" && <p>Chưa tìm thấy ca trống có dự báo đạt tiêu chí gợi ý trong các sân đã kiểm tra. Bạn vẫn có thể xem lịch trực tiếp, nhất là sân trong nhà.</p>}
       {suggestion.status === "partial" && <p>Một số lịch sân chưa tải được; bạn hãy cập nhật lại hoặc xem trực tiếp từng sân.</p>}
       {suggestion.status === "missing-weather" && <p>Chưa có dự báo theo giờ cho ngày này; bạn hãy chọn ngày gần hơn hoặc thử lại sau.</p>}
       {suggestion.failed && suggestion.status === "ok" && <p>Một số sân chưa kiểm tra được lịch.</p>}
       <span className="ai-chat-weather-source">Dự báo gần đúng có thể khác tại sân; lịch trống có thể thay đổi.{context.usingLocation ? " Vị trí gần đúng được gửi tới Open-Meteo và BigDataCloud." : ""}</span>
     </>}
   </aside>;
+}
+
+function ChatCitySelect({ onCity, allowLocation = false }) {
+  const [cities, setCities] = useState([]);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    api("/courts/cities", { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) { setCities(Array.isArray(data.cities) ? data.cities : []); setError(false); } })
+      .catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [retry]);
+  return error ? <button type="button" className="ai-weather-location" onClick={() => setRetry((value) => value + 1)}>Thử tải danh sách thành phố</button>
+    : <select className="ai-weather-city" aria-label="Chọn thành phố cho trợ lý" value="" onChange={(event) => { if (event.target.value) onCity(event.target.value === "__nearby__" ? "" : event.target.value); }}>
+      <option value="">Chọn thành phố</option>{allowLocation && <option value="__nearby__">Vị trí gần bạn</option>}{cities.map((city) => <option key={city} value={city}>{city}</option>)}
+    </select>;
 }

@@ -186,7 +186,8 @@ export async function forecastForAssistant(input) {
   const { today } = vietnamNowParts();
   const date = typeof input.date === "string" && isoDatePattern.test(input.date) ? input.date : today;
   const forecast = await loadForecast(city, district, today, place);
-  return { location: forecast.location, date, current: forecast.current,
+  return { location: forecast.location, date, timeZone: "Asia/Ho_Chi_Minh",
+    units: { temperature: "°C", rain: "%", wind: "km/h" }, current: forecast.current,
     day: forecast.days[date] || null, hours: forecast.hours.filter((hour) => hour.time.startsWith(`${date}T`)).slice(0, 24),
     updatedAt: forecast.updatedAt };
 }
