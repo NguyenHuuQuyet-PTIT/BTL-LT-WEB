@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
-import { ArrowRight, Trophy } from "lucide-react";
+import { ArrowRight, Flag, Plus, Trophy, UsersRound } from "lucide-react";
 import { ConfirmDialog, ErrorNotice } from "../components/Common";
 import { matchTeam, TournamentBracket, TournamentCatalog, TournamentFacts, TournamentHero, TournamentPageHeading, TournamentStatus, TournamentTree } from "../components/TournamentView";
 import { api } from "../lib/api";
@@ -23,7 +23,7 @@ function useManagementData(path) {
   return { ...(state?.key === key ? state : {}), retry: () => setReload((count) => count + 1) };
 }
 
-function CreateTournament({ courts, base }) {
+function CreateTournament({ courts, base, existing, onCompleted }) {
   const navigate = useNavigate();
   const [courtId, setCourtId] = useState(courts[0]._id);
   const [busy, setBusy] = useState(false);
@@ -36,16 +36,17 @@ function CreateTournament({ courts, base }) {
     setError("");
     const data = Object.fromEntries(new FormData(event.currentTarget));
     try {
-      const { tournament } = await api(endpoint, { method: "POST", body: {
+      const { tournament } = await api(existing ? `${endpoint}/${existing._id}/complete` : endpoint, { method: "POST", body: {
         ...data, maxTeams: Number(data.maxTeams), teamSize: Number(data.teamSize), penaltyShootout: data.penaltyShootout === "on",
       } });
-      navigate(`${base}/${tournament._id}`, { replace: true });
+      if (existing) onCompleted();
+      else navigate(`${base}/${tournament._id}`, { replace: true });
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
-  return <section className="panel tournament-section" aria-labelledby="tournament-create-heading">
+  return <section className="panel tournament-section" aria-label={existing ? "Hoàn thiện thông tin giải" : undefined} aria-labelledby={existing ? undefined : "tournament-create-heading"}>
     <form className="form-stack tournament-form" onSubmit={submit}>
-      <label className="field"><span>Tên giải</span><input name="name" required maxLength={100} /></label>
+      <label className="field"><span>Tên giải</span><input name="name" required maxLength={100} defaultValue={existing?.name || ""} /></label>
       <label className="field"><span>Địa điểm thi đấu</span><select name="courtId" value={courtId} onChange={(event) => setCourtId(event.target.value)}>
         {courts.map((court) => <option key={court._id} value={court._id}>{court.name} · {court.sport}</option>)}
       </select></label>
@@ -59,7 +60,7 @@ function CreateTournament({ courts, base }) {
       <label className="field tournament-wide"><span>Điều lệ loại trực tiếp</span><textarea name="rules" required rows={4} maxLength={4000} /></label>
       {sport === "Bóng đá" && <label className="tournament-check tournament-wide"><input type="checkbox" name="penaltyShootout" defaultChecked /> Đá luân lưu khi hòa</label>}
       {error && <div className="tournament-wide"><ErrorNotice message={error} /></div>}
-      <div className="tournament-wide"><button className="button button-primary" disabled={busy}>Đăng giải đấu</button></div>
+      <div className="tournament-wide"><button className="button button-primary" disabled={busy}>{existing ? "Lưu và mở đăng ký" : "Đăng giải đấu"}</button></div>
     </form>
   </section>;
 }
@@ -68,16 +69,29 @@ export function ManageTournamentList({ admin = false }) {
   const base = `/${admin ? "admin" : "owner"}/tournaments`;
   const { state } = useLocation();
   const { data, error, retry } = useManagementData(endpoint);
+  const [filter, setFilter] = useState("all");
+  const [sport, setSport] = useState("all");
   const hasActiveCourt = data?.courts.some((court) => court.active);
-  return <div className="tournament-page">
-    <TournamentHero management />
+  const tournaments = data?.tournaments || [];
+  const visible = tournaments.filter((item) => (sport === "all" || item.sport === sport) && (filter === "all" || (filter === "waiting" ? item.isDemo : !item.isDemo && item.status === filter)));
+  const filters = [["all", "Tất cả trạng thái"], ["waiting", "Chưa mở đăng ký"], ["registration", "Đang đăng ký"], ["drafting", "Xếp lịch"], ["scheduled", "Đã công bố"], ["completed", "Đã kết thúc"]];
+  const sports = ["Cầu lông", "Bóng đá", "Tennis", "Pickleball", "Bóng rổ"];
+  return <div className="tournament-page tournament-manager-list">
+    <TournamentHero management>{hasActiveCourt && <Link className="tournament-hero-link" to={`${base}/new`}><Plus size={16} /> Mở giải mới</Link>}</TournamentHero>
     {state?.tournamentNotice && <p className="notice notice-success" role="status">{state.tournamentNotice}</p>}
     {error ? <ErrorNotice message={error} onRetry={retry} /> : !data ? <p role="status">Đang tải giải đấu…</p> : <>
       {!hasActiveCourt && <p className="notice">Cần có sân đang hoạt động để mở giải.</p>}
-      <TournamentCatalog tournaments={data.tournaments} base={base} />
-      {hasActiveCourt && <div className="tournament-actions tournament-create-actions">
-        <Link className="button" to={`${base}/new`}>Mở giải</Link>
-      </div>}
+      <div className="tournament-overview-stats" aria-label="Tổng quan giải đấu">
+        <div><span className="tournament-stat-icon"><Trophy size={19} /></span><span><small>Tổng số giải</small><strong>{tournaments.length}</strong></span></div>
+        <div><span className="tournament-stat-icon is-blue"><Flag size={19} /></span><span><small>Đang đăng ký</small><strong>{tournaments.filter((item) => !item.isDemo && item.status === "registration").length}</strong></span></div>
+        <div><span className="tournament-stat-icon is-green"><UsersRound size={19} /></span><span><small>Đội đã duyệt</small><strong>{tournaments.reduce((sum, item) => sum + (Number(item.approvedCount) || 0), 0)}</strong></span></div>
+      </div>
+      <div className="tournament-list-heading"><div><h2>Danh sách giải đấu</h2><p>{admin ? "Các giải đấu trên toàn hệ thống." : "Các giải đấu tại sân bạn quản lý."}</p></div><span className="tournament-list-count">{visible.length} giải</span></div>
+      {tournaments.length > 0 && <div className="tournament-filter-bar"><div className="tournament-filter" role="group" aria-label="Lọc theo môn thể thao">
+        {[["all", "Tất cả"], ...sports.map((item) => [item, item])].map(([value, label]) => <button type="button" key={value} aria-pressed={sport === value} onClick={() => setSport(value)}>{label}</button>)}
+      </div><label className="tournament-status-filter"><span>Trạng thái</span><select aria-label="Trạng thái giải đấu" value={filter} onChange={(event) => setFilter(event.target.value)}>{filters.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label></div>}
+      {visible.length || !tournaments.length ? <TournamentCatalog tournaments={visible} base={base} /> :
+        <div className="tournament-empty"><span><Trophy size={25} /></span><h2>Chưa có giải phù hợp</h2><p>Hãy thử chọn môn hoặc trạng thái khác.</p><button type="button" onClick={() => { setFilter("all"); setSport("all"); }}>Xem tất cả giải</button></div>}
     </>}
   </div>;
 }
@@ -246,9 +260,18 @@ function canEditResult(tournament, match) {
   return Boolean(match.homeTeam && match.awayTeam && ["drafting", "scheduled", "completed"].includes(tournament.status));
 }
 
-function TournamentManagement({ tournament: initial, base }) {
+function CompleteTournamentForm({ tournament, base, onCompleted }) {
+  const { data, error, retry } = useManagementData(endpoint);
+  const courts = data?.courts.filter((court) => court.active && court.sport === tournament.sport) || [];
+  return error ? <ErrorNotice message={error} onRetry={retry} /> : !data ? <p role="status">Đang tải danh sách sân…</p> :
+    courts.length ? <CreateTournament courts={courts} base={base} existing={tournament} onCompleted={onCompleted} /> :
+      <p className="notice">Chưa có sân {tournament.sport.toLowerCase()} đang hoạt động để mở giải.</p>;
+}
+
+function TournamentManagement({ tournament: initial, base, onCompleted }) {
   const { tournament, busy, submit, feedback } = useTournamentChanges(initial, base);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [completing, setCompleting] = useState(false);
   const approved = tournament.teams.filter((team) => team.status === "approved");
   const canCancel = tournament.status !== "completed";
   const previouslyCancelled = tournament.status === "cancelled";
@@ -256,16 +279,20 @@ function TournamentManagement({ tournament: initial, base }) {
   return <>
     <TournamentHero tournament={tournament} management>
       {tournament.matches.length > 0 && <Link className="button tournament-hero-link" to="bracket">Sơ đồ thi đấu</Link>}
-      <Link className="button button-secondary" to="schedule">
+      {!tournament.isDemo && <Link className="button button-secondary" to="schedule">
         Lịch và kết quả <ArrowRight size={16} aria-hidden="true" />
-      </Link>
+      </Link>}
     </TournamentHero>
     {feedback}
+    {tournament.isDemo && <><p className="notice">Giải chưa mở đăng ký. Hãy bổ sung sân, ngày thi đấu và điều lệ khi bạn sẵn sàng tổ chức.</p>
+      <details className="tournament-complete" onToggle={(event) => setCompleting(event.currentTarget.open)}><summary>Hoàn thiện và mở đăng ký <ArrowRight size={16} /></summary>
+        {completing && <CompleteTournamentForm tournament={tournament} base={base} onCompleted={onCompleted} />}
+      </details></>}
     <section className="panel tournament-section"><h2>Thông tin giải</h2><TournamentFacts tournament={tournament} />
-      <h3>Điều lệ</h3><p className="tournament-rules">{tournament.rules}</p>
+      <h3>Điều lệ</h3><p className="tournament-rules">{tournament.rules || "Đang cập nhật."}</p>
     </section>
     <section className="panel tournament-section"><div className="tournament-section-heading"><h2>Đơn đăng ký đội</h2>
-      {tournament.status === "registration" && <button type="button" className="button button-primary" disabled={busy || approved.length !== tournament.maxTeams}
+      {!tournament.isDemo && tournament.status === "registration" && <button type="button" className="button button-primary" disabled={busy || approved.length !== tournament.maxTeams}
         onClick={() => submit("/draw", "POST", undefined, "Đã bốc thăm. Bạn có thể xếp lịch cho từng trận.")}>Bốc thăm cặp đấu</button>}
     </div>
       {tournament.teams.length ? <div className="tournament-team-list">
@@ -303,7 +330,7 @@ function TournamentScheduleManagement({ tournament: initial, court, base }) {
   const champion = tournament.teams.find((team) => team._id === tournament.champion && team.status === "approved");
   const draft = tournament.status === "drafting";
   const hasDraftResults = draft && tournament.matches.some((match) => match.winner);
-  const canSchedule = court.active && (draft || tournament.status === "scheduled");
+  const canSchedule = Boolean(court?.active) && (draft || tournament.status === "scheduled");
 
   function publish(clearDraftResults = false) {
     return submit("/publish", "POST", { clearDraftResults }, "Đã công bố lịch và giữ khung giờ thi đấu.");
@@ -315,7 +342,7 @@ function TournamentScheduleManagement({ tournament: initial, court, base }) {
     <section className="panel tournament-section tournament-results" id="tournament-results" aria-labelledby="tournament-results-heading">
       <div className="tournament-section-heading">
         <h2 id="tournament-results-heading">Lịch và kết quả</h2>
-        {draft && <button type="button" className="button button-primary" disabled={busy || !court.active || tournament.matches.some((match) => !match.schedule)}
+        {draft && <button type="button" className="button button-primary" disabled={busy || !court?.active || tournament.matches.some((match) => !match.schedule)}
           onClick={() => { if (hasDraftResults) setPublishOpen(true); else publish(); }}>Công bố lịch</button>}
       </div>
       {publishOpen && <ConfirmDialog open title="Công bố lịch thi đấu?" confirmLabel="Công bố lịch" busy={busy}
@@ -326,7 +353,7 @@ function TournamentScheduleManagement({ tournament: initial, court, base }) {
       {champion && <div className="tournament-champion"><Trophy aria-hidden="true" />
         <span>{draft ? "Vô địch dự kiến" : "Vô địch"}</span><strong>{champion.name}</strong>
       </div>}
-      {!court.active && ["drafting", "scheduled"].includes(tournament.status) && <p>Sân đang ẩn. Hãy mở lại sân để xếp lịch.</p>}
+      {!court?.active && ["drafting", "scheduled"].includes(tournament.status) && <p>Sân đang ẩn. Hãy mở lại sân để xếp lịch.</p>}
       {tournament.matches.length ? <TournamentBracket tournament={tournament} renderActions={(match) => <>
         {canSchedule && (draft || !match.winner) && <details className="tournament-match-details"><summary>{tournament.status === "scheduled" ? "Đổi lịch trận" : "Xếp sân và giờ"}</summary>
           <ScheduleForm key={JSON.stringify(match.schedule)} match={match} tournament={tournament} court={court} busy={busy} submit={submit} />
@@ -404,6 +431,6 @@ export function ManageTournamentDetail({ admin = false, view = "overview" }) {
     {error ? <ErrorNotice message={error} onRetry={retry} /> : !data ? <p role="status">Đang tải giải đấu…</p> :
       view === "bracket" ? <TournamentBracketManagement key={id} tournament={data.tournament} base={base} /> :
         view === "schedule" ? <TournamentScheduleManagement key={id} tournament={data.tournament} court={data.court} base={base} /> :
-          <TournamentManagement key={id} tournament={data.tournament} base={base} />}
+          <TournamentManagement key={id} tournament={data.tournament} base={base} onCompleted={retry} />}
   </div>;
 }

@@ -9,15 +9,15 @@ import { isFutureSlot, vietnamNowParts } from "../lib/slots.js";
 import { footballPositions, maxTournamentPlayers } from "../../shared/tournament-roster.js";
 import { drawBracket, reserveMatchSlots, updateMatchResult, validateMatchSchedule, validateScheduleOrder, validateTournamentDate, withTournamentTransaction } from "../lib/tournament-ops.js";
 
-const publicProjection = "name sport venueName venueAddress court startDate registrationDeadline maxTeams teamSize status champion teams.status";
+const publicProjection = "name sport venueName venueAddress court startDate registrationDeadline maxTeams teamSize status champion teams.status isDemo";
 const publicDetailProjection = `${publicProjection} rules penaltyShootout matches teams._id teams.name teams.captain`;
 const listedTournamentFilter = { status: { $ne: "cancelled" } };
 const approvedTeams = (tournament) => tournament.teams.filter((team) => team.status === "approved");
-const canRegister = (tournament) => tournament.status === "registration" &&
+const canRegister = (tournament) => !tournament.isDemo && tournament.status === "registration" &&
   tournament.registrationDeadline >= vietnamNowParts().today && approvedTeams(tournament).length < tournament.maxTeams &&
   tournament.teams.length < tournament.maxTeams * 4;
-const summary = ({ _id, name, sport, venueName, venueAddress, court, startDate, registrationDeadline, maxTeams, teamSize, status, teams }) => ({
-  _id, name, sport, venueName, venueAddress, court, startDate, registrationDeadline, maxTeams, teamSize, status,
+const summary = ({ _id, name, sport, venueName, venueAddress, court, startDate, registrationDeadline, maxTeams, teamSize, status, teams, isDemo }) => ({
+  _id, name, sport, venueName, venueAddress, court, startDate, registrationDeadline, maxTeams, teamSize, status, isDemo: Boolean(isDemo),
   approvedCount: teams.filter((team) => team.status === "approved").length,
 });
 
@@ -77,14 +77,19 @@ function managedCourtScope(req) {
 
 async function getManagedTournament(req, session = null) {
   const tournament = await loadTournament(req.params.id, session);
+  if (!tournament.court) {
+    if (tournament.isDemo && req.user.role === "admin") return { tournament, court: null };
+    throw httpError(404, "Không tìm thấy giải đấu.");
+  }
   const court = await findManagedCourt({ _id: tournament.court, ...managedCourtScope(req) }, session);
   if (!court) throw httpError(404, "Không tìm thấy giải đấu.");
   return { tournament, court };
 }
 
-function mutateManagedTournament(req, mutate) {
+function mutateManagedTournament(req, mutate, { allowWaiting = false } = {}) {
   return withTournamentTransaction(async (session) => {
     const { tournament, court } = await getManagedTournament(req, session);
+    if (tournament.isDemo && !allowWaiting) throw httpError(409, "Hãy hoàn thiện thông tin giải trước khi thực hiện thao tác này.");
     await mutate(tournament, court, session);
     return tournament;
   });
@@ -105,13 +110,16 @@ tournamentsRouter.use("/manage", (_req, res, next) => {
 
 manage.get("/", async (req, res) => {
   const courts = await Court.find(managedCourtScope(req)).select("name active sport subCourts openMinute closeMinute").sort({ name: 1 }).lean();
-  const tournaments = await Tournament.find({ ...listedTournamentFilter, court: { $in: courts.map((court) => court._id) } })
+  const managedCourts = { court: { $in: courts.map((court) => court._id) } };
+  const ownership = req.user.role === "admin" ? { $or: [managedCourts, { isDemo: true, court: null }] } : managedCourts;
+  const tournaments = await Tournament.find({ ...listedTournamentFilter, ...ownership })
     .select(publicProjection).sort({ startDate: -1, _id: -1 }).lean();
   res.json({ tournaments: tournaments.map(summary), courts });
 });
 
-manage.post("/", async (req, res) => {
-  const { courtId, startDate, registrationDeadline, maxTeams, teamSize, penaltyShootout } = req.body ?? {};
+function tournamentSettings(body = {}) {
+  body = body ?? {};
+  const { courtId, startDate, registrationDeadline, maxTeams, teamSize, penaltyShootout } = body;
   if (!validateObjectId(courtId)) throw httpError(400, "Vui lòng chọn sân.");
   validateTournamentDate(startDate);
   validateTournamentDate(registrationDeadline);
@@ -119,23 +127,44 @@ manage.post("/", async (req, res) => {
     throw httpError(400, "Hạn đăng ký phải từ hôm nay đến ngày bắt đầu giải.");
   if (![2, 4, 8, 16, 32].includes(maxTeams) || !Number.isInteger(teamSize) || teamSize < 1 || teamSize > 25)
     throw httpError(400, "Chọn 2, 4, 8, 16 hoặc 32 đội và từ 1 đến 25 cầu thủ thi đấu mỗi đội.");
-  const name = textField(req.body.name, "Tên giải", 100);
-  const rules = textField(req.body.rules, "Điều lệ", 4000);
+  const name = textField(body.name, "Tên giải", 100);
+  const rules = textField(body.rules, "Điều lệ", 4000);
+  return { courtId, startDate, registrationDeadline, maxTeams, teamSize, penaltyShootout: penaltyShootout === true, name, rules };
+}
+
+manage.post("/", async (req, res) => {
+  const { courtId, ...settings } = tournamentSettings(req.body);
   const tournament = await withTournamentTransaction(async (session) => {
     const court = await findManagedCourt({ _id: courtId, active: true, ...managedCourtScope(req) }, session);
     if (!court) throw httpError(404, "Không tìm thấy sân đang hoạt động thuộc quyền quản lý của bạn.");
     const [created] = await Tournament.create([{
       court: court._id, sport: court.sport, venueName: court.name,
       venueAddress: [court.address, court.address?.includes(court.city) ? "" : court.city].filter(Boolean).join(", "),
-      name, rules, startDate, registrationDeadline, maxTeams, teamSize, penaltyShootout: penaltyShootout === true,
+      ...settings,
     }], { session });
     return created;
   });
   res.status(201).json({ tournament });
 });
 
+manage.post("/:id/complete", async (req, res) => {
+  const { courtId, ...settings } = tournamentSettings(req.body);
+  const tournament = await withTournamentTransaction(async (session) => {
+    const { tournament } = await getManagedTournament(req, session);
+    if (!tournament.isDemo) throw httpError(409, "Giải đấu đã được hoàn thiện.");
+    const court = await findManagedCourt({ _id: courtId, active: true, sport: tournament.sport, ...managedCourtScope(req) }, session);
+    if (!court) throw httpError(404, "Không tìm thấy sân đang hoạt động phù hợp với môn thể thao.");
+    Object.assign(tournament, settings, { court: court._id, venueName: court.name,
+      venueAddress: [court.address, court.address?.includes(court.city) ? "" : court.city].filter(Boolean).join(", "), isDemo: false });
+    await tournament.save({ session });
+    return tournament;
+  });
+  res.json({ tournament });
+});
+
 manage.get("/:id", async (req, res) => {
   const { tournament, court } = await getManagedTournament(req);
+  if (!court) return res.json({ tournament, court: null });
   const { _id, name, active, subCourts, openMinute, closeMinute } = court;
   res.json({ tournament, court: { _id, name, active, subCourts, openMinute, closeMinute } });
 });
@@ -215,7 +244,7 @@ manage.post("/:id/cancel", async (req, res) => {
     if (tournament.status === "completed") throw httpError(409, "Giải đã kết thúc.");
     await tournament.deleteOne({ session });
     await Booking.deleteMany({ tournament: tournament._id, source: "tournament" }, { session });
-  });
+  }, { allowWaiting: true });
   res.sendStatus(204);
 });
 

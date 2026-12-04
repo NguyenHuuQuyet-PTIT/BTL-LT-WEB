@@ -57,6 +57,9 @@
 .weather-empty svg { color: #79a9a8; }
 .weather-empty strong { color: #315968; font-size: 15px; }
 .weather-retry { border: 0; background: transparent; color: #117c78; font: inherit; font-weight: 700; cursor: pointer; }
+.management-weather .weather-nav-trigger { padding: 10px; border: 1px solid #dce9e9; background: #f8fbfb; }
+@media (max-width: 700px) { .management-weather .weather-nav-trigger { justify-content: center; width: 38px; height: 38px; padding: 0; } .management-weather .weather-nav-trigger span { display: none; } }
+@media (max-width: 480px) { .management-top-actions .management-account > div { display: none; } }
 @media (min-width: 701px) and (max-width: 1100px) { .header-inner { gap: 14px; } .main-nav { gap: 0; } .main-nav a, .weather-nav-trigger { padding: 9px 7px; font-size: 12px; } }
 @media (max-width: 700px) { .weather-desktop { display: none; } .weather-mobile { display: flex; } .weather-mobile .weather-nav-trigger { width: 36px; height: 36px; justify-content: center; padding: 0; } .weather-mobile .weather-nav-trigger span { display: none; } }
 @media (max-width: 600px) { .weather-panel { inset: 74px 12px auto; width: calc(100vw - 24px); max-height: calc(100dvh - 88px); border-radius: 19px; } .weather-panel-header { padding: 17px 17px 13px; } .weather-panel-header h2 { font-size: 20px; } .weather-panel-body { padding: 14px 16px 17px; } .weather-place .city-picker-trigger { min-width: 145px; } .weather-current { padding: 14px; } .weather-days { grid-auto-columns: 75px; } .weather-current-reading svg { width: 37px; } }

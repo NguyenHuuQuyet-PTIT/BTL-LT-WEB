@@ -1,23 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDays, MapPin, Trophy, UsersRound } from "lucide-react";
+import { ArrowUpRight, CalendarDays, MapPin, Trophy, UsersRound } from "lucide-react";
 import { buildKnockoutBracket } from "../../shared/tournament-bracket";
 import { formatDate, time } from "../lib/format";
 import "./TournamentView.css";
 
 export const teamStatus = { pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Từ chối" };
 const tournamentStatus = { registration: "Đăng ký", drafting: "Đang xếp lịch", scheduled: "Đã công bố lịch", completed: "Đã kết thúc", cancelled: "Đã hủy" };
+const sportArt = {
+  "Cầu lông": "/images/tournament-badminton.jpg",
+  "Bóng đá": "/images/tournament-football.jpg",
+  Tennis: "/images/courts/tennis-1.webp",
+  Pickleball: "/images/courts/pickleball-1.webp",
+  "Bóng rổ": "/images/courts/basketball-1.webp",
+};
 
-export function TournamentStatus({ status }) {
-  return <span className="tournament-status" data-status={status}>{tournamentStatus[status] || teamStatus[status]}</span>;
+export function TournamentStatus({ status, isDemo = false }) {
+  return <span className="tournament-status" data-status={isDemo ? "demo" : status}>{isDemo ? "Chưa mở đăng ký" : tournamentStatus[status] || teamStatus[status]}</span>;
 }
 
 export function TournamentHero({ tournament, management = false, children }) {
   return <header className={management ? "tournament-hero tournament-hero-management" : "tournament-hero"}>
     <div className="tournament-hero-content">
-      {tournament && <TournamentStatus status={tournament.status} />}
+      {tournament && <TournamentStatus status={tournament.status} isDemo={tournament.isDemo} />}
       <h1>{tournament?.name || "Giải đấu"}</h1>
-      {tournament && <p>{tournament.sport} · {tournament.maxTeams} đội · Loại trực tiếp</p>}
+      <p>{tournament ? tournament.isDemo ? `${tournament.sport} · Thông tin giải đang được cập nhật` : `${tournament.sport} · ${tournament.maxTeams} đội · Loại trực tiếp` : management ? "Tổ chức giải đấu, theo dõi từng đội và cùng chờ đón những khoảnh khắc đáng nhớ." : "Tìm một giải đấu phù hợp và sẵn sàng cho cuộc chơi tiếp theo."}</p>
       {children && <div className="tournament-hero-actions">{children}</div>}
     </div>
   </header>;
@@ -26,34 +33,39 @@ export function TournamentHero({ tournament, management = false, children }) {
 export function TournamentPageHeading({ tournament }) {
   return <header className="tournament-page-heading">
     <h1>{tournament.name}</h1>
-    <TournamentStatus status={tournament.status} />
+    <TournamentStatus status={tournament.status} isDemo={tournament.isDemo} />
   </header>;
 }
 
 export function TournamentFacts({ tournament, showApprovedCount = true }) {
   return <dl className="tournament-facts">
-    <div><dt><MapPin size={16} /> Địa điểm</dt><dd>{tournament.venueName} · {tournament.venueAddress}</dd></div>
-    <div><dt><CalendarDays size={16} /> Ngày bắt đầu</dt><dd>{formatDate(tournament.startDate)}</dd></div>
-    <div><dt><CalendarDays size={16} /> Hạn đăng ký</dt><dd>{formatDate(tournament.registrationDeadline)}</dd></div>
-    {showApprovedCount && <div><dt><UsersRound size={16} /> Số đội đã duyệt</dt><dd>{tournament.approvedCount ?? tournament.teams.filter((team) => team.status === "approved").length}/{tournament.maxTeams} đội</dd></div>}
-    <div><dt><Trophy size={16} /> Thể thức</dt><dd>{tournament.sport} · {tournament.teamSize} người mỗi đội · Loại trực tiếp</dd></div>
+    <div><dt><MapPin size={16} /> Địa điểm</dt><dd>{tournament.venueName ? [tournament.venueName, tournament.venueAddress].filter(Boolean).join(" · ") : "Đang cập nhật"}</dd></div>
+    <div><dt><CalendarDays size={16} /> Ngày bắt đầu</dt><dd>{formatDate(tournament.startDate) || "Đang cập nhật"}</dd></div>
+    <div><dt><CalendarDays size={16} /> Hạn đăng ký</dt><dd>{formatDate(tournament.registrationDeadline) || "Đang cập nhật"}</dd></div>
+    {showApprovedCount && <div><dt><UsersRound size={16} /> Số đội đã duyệt</dt><dd>{tournament.isDemo ? "Chưa mở đăng ký" : `${tournament.approvedCount ?? tournament.teams.filter((team) => team.status === "approved").length}/${tournament.maxTeams} đội`}</dd></div>}
+    <div><dt><Trophy size={16} /> Thể thức</dt><dd>{tournament.isDemo ? "Đang cập nhật" : `${tournament.sport} · ${tournament.teamSize} người mỗi đội · Loại trực tiếp`}</dd></div>
   </dl>;
 }
 
 export function TournamentCatalog({ tournaments, base }) {
-  if (!tournaments.length) return <div className="empty-state"><h2>Chưa có giải đấu</h2></div>;
+  if (!tournaments.length) return <div className="tournament-empty"><span><Trophy size={25} /></span><h2>Chưa có giải đấu</h2><p>Các giải đấu sẽ xuất hiện tại đây khi được tạo.</p></div>;
 
   return <div className="tournament-catalog-frame">
     <div className="tournament-catalog" data-single={tournaments.length === 1 || undefined}>
-      {tournaments.map((tournament) => {
+      {tournaments.map((tournament, index) => {
         const nameId = `tournament-name-${tournament._id}`;
         return <Link className="panel tournament-catalog-card" key={tournament._id}
-          to={`${base}/${tournament._id}`} aria-labelledby={nameId}>
-          <div className="tournament-catalog-card-heading">
-            <h2 id={nameId}>{tournament.name}</h2>
-            <TournamentStatus status={tournament.status} />
+          to={`${base}/${tournament._id}`} aria-labelledby={nameId} style={{ "--card-delay": `${Math.min(index, 5) * 60}ms` }}>
+          <div className="tournament-card-visual" aria-hidden="true" style={sportArt[tournament.sport] ? { backgroundImage: `linear-gradient(135deg, #123c39a3, transparent 80%), url('${sportArt[tournament.sport]}')` } : undefined}><Trophy size={24} /></div>
+          <div className="tournament-card-body">
+            <div className="tournament-card-heading"><div><span className="tournament-card-sport">{tournament.sport}</span><h2 id={nameId}>{tournament.name}</h2></div><TournamentStatus status={tournament.status} isDemo={tournament.isDemo} /></div>
+            <div className="tournament-card-meta">
+              <span><MapPin size={16} /><span><small>Địa điểm</small><strong>{tournament.venueName || "Đang cập nhật"}</strong></span></span>
+              <span><CalendarDays size={16} /><span><small>Bắt đầu</small><strong>{formatDate(tournament.startDate) || "Đang cập nhật"}</strong></span></span>
+              <span><UsersRound size={16} /><span><small>Đội đã duyệt</small><strong>{tournament.isDemo ? "Chưa mở đăng ký" : `${tournament.approvedCount || 0}/${tournament.maxTeams} đội`}</strong></span></span>
+            </div>
+            <div className="tournament-card-footer"><span>{tournament.isDemo ? "Thông tin giải đang được cập nhật" : `Hạn đăng ký: ${formatDate(tournament.registrationDeadline)}`}</span><strong>Xem chi tiết <ArrowUpRight size={17} /></strong></div>
           </div>
-          <TournamentFacts tournament={tournament} showApprovedCount={false} />
         </Link>;
       })}
     </div>
@@ -145,6 +157,7 @@ function TournamentCelebration({ tournament, champion, match }) {
 
 export function TournamentTree({ tournament, highlightTeam, champion, showSample = false, pendingSchedule = false, renderMatchAction }) {
   const final = useRef(null);
+  if (!tournament.maxTeams) return <section className="tournament-empty"><span><Trophy size={25} /></span><h2>Chưa có sơ đồ thi đấu</h2><p>Thông tin giải đấu đang được cập nhật.</p></section>;
   const preview = tournament.matches.length === 0;
   const sample = preview && showSample;
   const teams = sample ? Array.from({ length: tournament.maxTeams }, (_, index) => ({

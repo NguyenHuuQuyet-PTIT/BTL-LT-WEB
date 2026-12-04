@@ -46,18 +46,21 @@ const matchSchema = new mongoose.Schema({
   winner: objectId,
 }, { _id: false });
 
+const requiredForRegistration = function () { return !this.isDemo; };
+
 const tournamentSchema = new mongoose.Schema({
   name: { type: String, required: true, maxlength: 100 },
-  court: { type: objectId, ref: "Court", required: true, index: true },
-  venueName: { type: String, required: true },
-  venueAddress: { type: String, required: true },
+  court: { type: objectId, ref: "Court", required: requiredForRegistration, index: true },
+  venueName: { type: String, required: requiredForRegistration },
+  venueAddress: { type: String, required: requiredForRegistration },
   sport: { type: String, required: true },
-  startDate: { type: String, required: true },
-  registrationDeadline: { type: String, required: true },
-  maxTeams: { type: Number, required: true, enum: [2, 4, 8, 16, 32] },
-  teamSize: { type: Number, required: true, min: 1, max: 25 },
-  rules: { type: String, required: true, maxlength: 4000 },
+  startDate: { type: String, required: requiredForRegistration },
+  registrationDeadline: { type: String, required: requiredForRegistration },
+  maxTeams: { type: Number, required: requiredForRegistration, enum: [2, 4, 8, 16, 32] },
+  teamSize: { type: Number, required: requiredForRegistration, min: 1, max: 25 },
+  rules: { type: String, required: requiredForRegistration, maxlength: 4000 },
   penaltyShootout: { type: Boolean, default: false },
+  isDemo: { type: Boolean, default: false },
   status: { type: String, enum: ["registration", "drafting", "scheduled", "completed", "cancelled"], default: "registration" },
   teams: { type: [teamSchema], default: [] },
   matches: { type: [matchSchema], default: [] },

@@ -7,6 +7,7 @@ import { ManagementNotifications } from "./ManagementNotifications";
 import { portalUrl } from "../lib/portal";
 import AIChatWidget from "./AIChatWidget";
 import { WeatherProvider } from "./WeatherContext";
+import WeatherForecast from "./WeatherForecast";
 
 export function ManagementLayout() {
   return <WeatherProvider><ManagementShell /></WeatherProvider>;
@@ -78,7 +79,7 @@ function ManagementShell() {
       <div className="management-body">
         <header className="management-topbar">
           <div><span>Không gian quản lý</span><strong>{user.role === "admin" ? "Quản trị hệ thống" : "Chủ sân"}</strong></div>
-          <div className="management-top-actions"><ManagementNotifications user={user} /><div className="management-account"><span className="avatar">{user.name.charAt(0).toUpperCase()}</span><div><strong>{user.name}</strong><small>{user.role === "admin" ? "Quản trị viên" : "Chủ sân"}</small></div></div></div>
+          <div className="management-top-actions"><div className="management-weather"><WeatherForecast /></div><ManagementNotifications user={user} /><div className="management-account"><span className="avatar">{user.name.charAt(0).toUpperCase()}</span><div><strong>{user.name}</strong><small>{user.role === "admin" ? "Quản trị viên" : "Chủ sân"}</small></div></div></div>
         </header>
         <main className="management-content"><Outlet /></main>
       </div>

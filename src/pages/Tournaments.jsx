@@ -168,17 +168,17 @@ export function TournamentDetail({ bracket = false }) {
         pendingSchedule={tournament.status === "drafting"} />
     </> : <>
       <TournamentHero tournament={tournament}>
-        <Link className="tournament-hero-link" to={bracketLocation}>
+        {tournament.maxTeams && <Link className="tournament-hero-link" to={bracketLocation}>
           Xem sơ đồ thi đấu <ArrowRight size={16} aria-hidden="true" />
-        </Link>
+        </Link>}
       </TournamentHero>
       <div className="tournament-info-grid">
         <section className="panel tournament-section"><h2>Thông tin giải</h2><TournamentFacts tournament={tournament} />
-          <h3>Điều lệ</h3><p className="tournament-rules">{tournament.rules}</p>
+          <h3>Điều lệ</h3><p className="tournament-rules">{tournament.rules || "Đang cập nhật."}</p>
         </section>
         <section className="panel tournament-section"><h2>Đăng ký đội</h2>
           {own ? <div className="tournament-actions"><strong>{own.name}</strong><TournamentStatus status={own.status} /></div>
-            : !tournament.canRegister ? <p>Giải hiện đã đóng đăng ký hoặc đủ đội được duyệt.</p>
+            : !tournament.canRegister ? <p>{tournament.isDemo ? "Giải chưa mở đăng ký. Thông tin sẽ được cập nhật khi ban tổ chức công bố." : "Giải hiện đã đóng đăng ký hoặc đủ đội được duyệt."}</p>
               : authLoading ? <p role="status">Đang tải thông tin tài khoản…</p>
                 : !user ? <Link className="button button-primary" to={`/login?next=${encodeURIComponent(`/tournaments/${id}`)}`}>Đăng nhập để đăng ký</Link>
                   : registering ? <TeamApplication tournament={tournament} user={user} onCancel={() => setRegistering(false)}

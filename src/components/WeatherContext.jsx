@@ -39,7 +39,7 @@ export function WeatherProvider({ children }) {
     const attempt = ++sequence.current;
     const failed = (error) => {
       if (attempt !== sequence.current) return;
-      setLocationError(error?.code === 1 ? "Trình duyệt không được cấp quyền vị trí. Bạn có thể chọn thành phố bên dưới." : "Chưa lấy được vị trí thiết bị. Bạn có thể chọn thành phố bên dưới.");
+      setLocationError(error?.code === 1 ? "Trình duyệt không được cấp quyền vị trí. Bạn có thể chọn thành phố ở mục Thời tiết." : "Chưa lấy được vị trí thiết bị. Bạn có thể chọn thành phố ở mục Thời tiết.");
       setLocation({ status: "unavailable", city: "", label: "", coordinates: null, source: "device" });
     };
     if (!navigator.geolocation?.getCurrentPosition) return failed();
