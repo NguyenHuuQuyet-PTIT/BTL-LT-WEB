@@ -147,6 +147,43 @@ function normalizeTransactions(body) {
   ];
 }
 
+async function settlePayment(bookingCode, tx) {
+  return Booking.db.transaction(async (session) => {
+    const items = await Booking.find({
+      bookingCode,
+      status: { $in: ["confirmed", "pending_payment"] },
+      source: customerBookingSource,
+    }).session(session).lean();
+    const skipped = (reason) => ({ matched: false, bookingCode, reason });
+    if (!items.length) return skipped("not_found");
+    if (new Set(items.map((item) => `${item.user}:${item.court}`)).size !== 1) return skipped("ambiguous_code");
+
+    const unsettled = items.filter((item) => item.status !== "confirmed" || item.paymentStatus !== "paid");
+    const confirmedAt = new Date();
+    if (unsettled.some((item) => item.cancellationRequestedAt)) return skipped("cancellation_pending");
+    if (unsettled.some((item) => item.status === "pending_payment" && item.holdExpiresAt && item.holdExpiresAt <= confirmedAt)) {
+      return skipped("hold_expired");
+    }
+
+    const expectedAmount = items.reduce((sum, item) => sum + Number(item.price || 0), 0);
+    if (tx.amount < expectedAmount) {
+      return { ...skipped("underpaid"), expectedAmount, receivedAmount: tx.amount };
+    }
+    if (!unsettled.length) return { matched: true, bookingCode, alreadyPaid: true };
+
+    await Booking.updateMany({ _id: { $in: unsettled.map((item) => item._id) } }, [{
+      $set: {
+        status: "confirmed",
+        paymentStatus: "paid",
+        paidAt: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$paidAt", confirmedAt] },
+        holdExpiresAt: null,
+        ...(tx.ref ? { paymentRef: { $literal: tx.ref.slice(0, 100) } } : {}),
+      },
+    }], { session });
+    return { matched: true, bookingCode, amount: expectedAmount };
+  });
+}
+
 paymentsRouter.get("/status", (_req, res) => {
   const config = getPaymentConfig();
   res.json({
@@ -186,66 +223,7 @@ paymentsRouter.post("/webhook", webhookLimit, async (req, res) => {
       continue;
     }
     const bookingCode = `MD-${match[1].toUpperCase()}`;
-    const items = await Booking.find({
-      bookingCode,
-      status: { $in: ["confirmed", "pending_payment"] },
-      source: customerBookingSource,
-    }).lean();
-
-    if (!items.length) {
-      processed.push({ matched: false, bookingCode, reason: "not_found" });
-      continue;
-    }
-    const distinctOrders = new Set(items.map((item) => `${item.user}:${item.court}`));
-    if (distinctOrders.size !== 1) {
-      processed.push({ matched: false, bookingCode, reason: "ambiguous_code" });
-      continue;
-    }
-    const expectedAmount = items.reduce(
-      (sum, item) => sum + Number(item.price || 0),
-      0,
-    );
-    if (tx.amount < expectedAmount) {
-      processed.push({
-        matched: false,
-        bookingCode,
-        reason: "underpaid",
-        expectedAmount,
-        receivedAmount: tx.amount,
-      });
-      continue;
-    }
-    if (
-      items.every(
-        (item) => item.status === "confirmed" && item.paymentStatus === "paid",
-      )
-    ) {
-      processed.push({ matched: true, bookingCode, alreadyPaid: true });
-      continue;
-    }
-
-    const confirmedAt = new Date();
-    await Booking.updateMany(
-      {
-        _id: { $in: items.map((item) => item._id) },
-        status: { $in: ["confirmed", "pending_payment"] },
-        source: customerBookingSource,
-      },
-      [{
-        $set: {
-          status: "confirmed",
-          paymentStatus: "paid",
-          paidAt: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$paidAt", confirmedAt] },
-          holdExpiresAt: null,
-          ...(tx.ref ? { paymentRef: { $literal: tx.ref.slice(0, 100) } } : {}),
-        },
-      }],
-    );
-    processed.push({
-      matched: true,
-      bookingCode,
-      amount: expectedAmount,
-    });
+    processed.push(await settlePayment(bookingCode, tx));
   }
 
   res.json({ error: 0, ok: true, success: true, processed });
