@@ -1,7 +1,7 @@
 import { Router } from "express";
 import mongoose from "mongoose";
 import { rateLimit } from "express-rate-limit";
-import { Court, SPORTS, bookableCourt } from "../models/Court.js";
+import { Court, SPORTS, bookableCourt, directoryIllustrationUrl } from "../models/Court.js";
 import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { Review, recomputeCourtRating } from "../models/Review.js";
 import { Upload } from "../models/Upload.js";
@@ -159,7 +159,10 @@ function normalizeSubCourtPhotos(value, subCourts) {
 function publicCourt(court) {
   if (court.directoryOnly) {
     const { _id, name, sport, city, district, address, imageUrl } = court;
-    return { _id, name, sport, city, district, address, imageUrl, directoryOnly: true, bookingEnabled: false };
+    return {
+      _id, name, sport, city, district, address, imageUrl,
+      photoIllustrative: !imageUrl || imageUrl === directoryIllustrationUrl, directoryOnly: true, bookingEnabled: false,
+    };
   }
   const { seedKey, ...details } = court;
   const subCourts =

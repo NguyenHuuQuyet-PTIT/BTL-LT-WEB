@@ -80,3 +80,4 @@ courtSchema.index(
 
 export const Court = mongoose.model("Court", courtSchema);
 export const bookableCourt = { directoryOnly: { $ne: true } };
+export const directoryIllustrationUrl = "/images/courts/badminton-directory.jpg";

@@ -1,0 +1,891 @@
+[
+  {
+    "seedKey": "hanoi-directory:clb-cau-long-hai-lam-hoang-mai-ha-noi",
+    "imageUrl": "/images/courts/verified-5af4da22e4b2e09e.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/clb-cau-long-hai-lam-hoang-mai-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "CLB Cầu Lông Hải Lâm",
+    "expectedAddress": "100 P. Yên Duyên, Phường Yên Sở, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-19-5-thanh-tri",
+    "imageUrl": "/images/courts/verified-caad9b7f965dd3d4.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-19-5-f-M2ZRw",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân 19/5",
+    "expectedAddress": "Sân cầu lông 19/5 thôn Văn, Thanh Liệt, Thanh Trì, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-298-ngoc-hoi-thanh-tri",
+    "imageUrl": "/images/courts/verified-7aa65ffb5c8917eb.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-298-ngoc-hoi-f-LRfSF",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân 298 Ngọc Hồi",
+    "expectedAddress": "Số 50 ngõ 298/33 đường Ngọc Hồi, Yên Ngưu, Tam Hiệp, Thanh Trì, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-cta-co-so-phan-ba-vanh-bac-tu-liem",
+    "imageUrl": "/images/courts/verified-58184780a094e0ac.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-cta-bac-tu-liem-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân CTA Badminton - Cơ sở Phan Bá Vành",
+    "expectedAddress": "Số 99, ngõ 2 Phan Bá Vành, Phường Phú Diễn, Bắc Từ Liêm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-cta-van-hoi-bac-tu-liem",
+    "imageUrl": "/images/courts/verified-0a32553b493cb062.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-cta-van-hoi-f-L2MXg",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân CTA Văn Hội",
+    "expectedAddress": "Ngõ 35/1 Văn Hội, Đức Thắng, Bắc Từ Liêm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-dai-thanh-thanh-tri",
+    "imageUrl": "/images/courts/verified-6f3ca13f95ba7fce.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-dai-thanh-f-yvjR2",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Đại Thanh",
+    "expectedAddress": "61-63 Phan Trọng Tuệ, đối diện KĐT Đại Thanh, Thanh Trì, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-dinh-le-da-ton-gia-lam",
+    "imageUrl": "/images/courts/verified-463d80e9a48b3e1e.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-dinh-le-da-ton-f-QvCG2",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Đĩnh Lê - Đa Tốn",
+    "expectedAddress": "Ngõ 15 Đa Tốn, Đa Tốn, Gia Lâm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-dinkzone-pickleball-hai-ba-trung",
+    "imageUrl": "/images/courts/verified-1793d9976a8f5821.webp",
+    "sourcePage": "https://thegioithethao.vn/dinkzone-pickleball-badminton-f-2Qbhy",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Dinkzone Pickleball & Badminton",
+    "expectedAddress": "65 Ngõ 124 Phố Vĩnh Tuy, Phường Vĩnh Tuy, Hai Bà Trưng, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-jqk-300-nguyen-xien-thanh-tri",
+    "imageUrl": "/images/courts/verified-cf10d57468029a84.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-jqk-300-nguyen-xien-f-Drgkw",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân JQK 300 Nguyễn Xiển",
+    "expectedAddress": "Ngõ 1 đường Tân Triều Mới, xã Tân Triều, huyện Thanh Trì, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-level-pickleball-cau-giay",
+    "imageUrl": "/images/courts/verified-b13e7a1d819379ef.webp",
+    "sourcePage": "https://thegioithethao.vn/level-pickleball-badminton-f-g09Qj",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Level Pickleball & Badminton",
+    "expectedAddress": "Level Fitness Center tầng 6 - Số 9 Phạm Văn Đồng, Mai Dịch, Cầu Giấy, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-mqb-minh-quang-thuong-tin",
+    "imageUrl": "/images/courts/verified-8009b95d4de97494.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-minh-quang-mqb-f-d5sWb",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân MQB (Minh Quang Badminton)",
+    "expectedAddress": "Số 9 đường Văn Chỉ, thôn Đại Lộ, xã Hồng Vân, Thường Tín, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-nguyen-van-huyen-cau-giay",
+    "imageUrl": "/images/courts/verified-af841dc2e702eefd.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-nguyen-van-huyen-f-jdlZf",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Nguyễn Văn Huyên",
+    "expectedAddress": "Số 85 Nguyễn Văn Huyên, Phường Nghĩa Đô, Cầu Giấy, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-nha-thi-dau-tay-ho-tay-ho",
+    "imageUrl": "/images/courts/verified-56e2c57d772648da.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-nha-thi-dau-tay-ho-f-oyrLw",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Nhà thi đấu Tây Hồ",
+    "expectedAddress": "101 Xuân La, Tây Hồ, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-phuc-long-6-le-van-thiem-thanh-xuan",
+    "imageUrl": "/images/courts/verified-9477123029d7f5c9.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-phuc-long-6-le-van-thiem-f-GNqAx",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Phúc Long - 6 Lê Văn Thiêm",
+    "expectedAddress": "Số 6 Lê Văn Thiêm, Phường Nhân Chính, Thanh Xuân, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-phuong-linh-hoang-mai",
+    "imageUrl": "/images/courts/verified-d61f6d4b663320e2.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-phuong-linh-f-PnsVF",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Long Phương Linh",
+    "expectedAddress": "151 P. Yên Duyên, Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-quoc-hoc-long-bien-long-bien",
+    "imageUrl": "/images/courts/verified-5087ef50b58fd02c.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-quoc-hoc-f-SafeB",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Quốc Học - Long Biên",
+    "expectedAddress": "134 Đức Giang, Phường Đức Giang, Long Biên, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-shd-yen-be-hoai-duc",
+    "imageUrl": "/images/courts/verified-9a5487d74a8570e8.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-yen-be-f-aBFfm",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân SHĐ Badminton Yên Bệ",
+    "expectedAddress": "Ngõ 66 Đ. Yên Bệ, Kim Chung, Hoài Đức, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-so-1-nguyen-canh-di-hoang-mai",
+    "imageUrl": "/images/courts/verified-3941400610fdfc90.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-so-1-nguyen-canh-di-f-uWBcq",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Số 1 Nguyễn Cảnh Dị",
+    "expectedAddress": "1 P. Nguyễn Cảnh Dị, Định Công, Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-ta-cap-2-nhi-khe-thuong-tin",
+    "imageUrl": "/images/courts/verified-4c6f4d83247c536e.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-cap-2-nhi-khe-f-uwlxm",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân TA - Cấp 2 Nhị Khê",
+    "expectedAddress": "Trường THCS Nhị Khê, Thường Tín, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-ta-cap-2-van-binh-thuong-tin",
+    "imageUrl": "/images/courts/verified-81a9d99ff4fa1374.webp",
+    "sourcePage": "https://thegioithethao.vn/cau-long-cap-2-van-binh-f-JtDdp",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân TA - Cấp 2 Văn Bình",
+    "expectedAddress": "Trường THCS Văn Bình, Thường Tín, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-tien-dinh-tan-mai-hoang-mai",
+    "imageUrl": "/images/courts/verified-a13cc0bed72c989b.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-tien-dinh-sport-tan-mai-f-1Yejw",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Tiến Dinh Sport - Tân Mai",
+    "expectedAddress": "XVJ3+WJ8, Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-to-ngoc-van-tay-ho",
+    "imageUrl": "/images/courts/verified-8556928693d037a7.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-ngo-11-to-ngoc-van-f-UtGCS",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Tô Ngọc Vân",
+    "expectedAddress": "Số 19 Ngõ 11 Tô Ngọc Vân, Quảng An, Tây Hồ, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-vui-ecopark-bat-trang-gia-lam",
+    "imageUrl": "/images/courts/verified-bbdf0a04c1464917.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-vui-sport-ecopark-bat-trang-f-SJ7k9",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Vui Sport - Ecopark Bát Tràng",
+    "expectedAddress": "61 ngõ 8 Đường Bát Khối, Hồng Hà, Bát Tràng, Gia Lâm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:hanoi-xoai-arena-1-pickleball-hoang-mai",
+    "imageUrl": "/images/courts/verified-68d37a120806c590.webp",
+    "sourcePage": "https://thegioithethao.vn/xoai-arena-1-pickleball-cau-long-38-dai-tu-f-41YtJ",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Xoài Arena 1 - Pickleball & Cầu Lông",
+    "expectedAddress": "Ngõ 38 Đại Từ, Phường Đại Kim, Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:nha-thi-dau-dai-hoc-su-pham-ha-noi-cau-giay-ha-noi",
+    "imageUrl": "/images/courts/verified-e207da5e87e3596a.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/nha-thi-dau-dai-hoc-su-pham-ha-noi-cau-giay-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Nhà Thi Đấu Đại Học Sư Phạm Hà Nội",
+    "expectedAddress": "cổng, 136, Xuân Thủy, 2 Trường Đại học Sư phạm Hà Nội, Phường Dịch Vọng Hậu, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-12-khuat-duy-tien-thanh-xuan-ha-noi",
+    "imageUrl": "/images/courts/verified-c6112676d6db82f9.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-12-khuat-duy-tien-f-lxKVr",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông 12 Khuất Duy Tiến",
+    "expectedAddress": "12 Khuất Duy Tiến, Phường Thanh Xuân Trung, Quận Thanh Xuân, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-1991-club-thanh-tri-ha-noi",
+    "imageUrl": "/images/courts/verified-2187086807b4c361.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-1991-club-thanh-tri-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông 1991 Club",
+    "expectedAddress": "286 Đ.Nguyễn Xiển, Triều Khúc, Thanh Trì, Huyện Thanh Trì, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-31-khuong-ha-quan-thanh-xuan-ha-noi",
+    "imageUrl": "/images/courts/verified-54dc008a7812c4b8.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-31-khuong-ha-quan-thanh-xuan-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông 31 Khương Hạ",
+    "expectedAddress": "31 P. Khương Hạ, Khương Đình, Thanh Xuân, Hà Nội, Việt Nam, Phường Khương Đình, Quận Thanh Xuân, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-3t-thanh-tri-ha-noi",
+    "imageUrl": "/images/courts/verified-6986a0685c35b73c.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-3t-thanh-tri-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông 3T",
+    "expectedAddress": "96 Đ. Tựu Liệt, Tt Văn Điển, Huyện Thanh Trì, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-402-phuc-dien-nam-tu-liem-ha-noi",
+    "imageUrl": "/images/courts/verified-bd06ff30fbf84237.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-402-phuc-dien-nam-tu-liem-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông 402 Phúc Diễn",
+    "expectedAddress": "402 Phúc Diễn, Xuân Phương, Phường Xuân Phương, Quận Nam Từ Liêm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-41-phuong-liet-thanh-xuan-ha-noi",
+    "imageUrl": "/images/courts/verified-8557f187d8b543a2.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-41-phuong-liet-f-hwc3p",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông 41 Phương Liệt",
+    "expectedAddress": "41 P. Phương Liệt, Phường Phương Liệt, Quận Thanh Xuân, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-50-hoang-mai-ha-noi",
+    "imageUrl": "/images/courts/verified-e760583a5a2be95b.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-50-hoang-mai-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông 50",
+    "expectedAddress": "50 P. Nguyễn Duy Trinh, Phường Hoàng Liệt, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-ac-32-dai-tu-hoang-mai-ha-noi",
+    "imageUrl": "/images/courts/verified-d7f50e86cee279a6.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-a-c-32-dai-tu-f-zsJhW",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông A&C 32 Đại Từ",
+    "expectedAddress": "32 P. Đại Từ, Phường Đại Kim, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-atus-badminton-ha-dong-ha-noi",
+    "imageUrl": "/images/courts/verified-8f40f5829fc55215.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-atus-badminton-ha-dong-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông ATUS Badminton",
+    "expectedAddress": "52 Đ. Hữu Hưng, Dương Nội, Hà Đông, Hà Nội, Phường Dương Nội, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-aurora-badminton-co-so-1-hoang-mai-ha-noi",
+    "imageUrl": "/images/courts/verified-fa816a48dc916738.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-aurora-badminton-co-so-1-hoang-mai-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Aurora Badminton Cơ sở 1",
+    "expectedAddress": "Sân Cầu lông Nhà thi đấu Đền Lừ Hồ, Đền Lừ 3, Phường Hoàng Văn Thụ, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-ba-la-ha-dong-ha-noi",
+    "imageUrl": "/images/courts/verified-44474007de3510de.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-ba-la-ha-dong-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Ba La",
+    "expectedAddress": "44 P. Ba La, Phường Phú Lương, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-ban-co-yeu-chinh-phu-dong-da-ha-noi",
+    "imageUrl": "/images/courts/verified-1e965e57df5046a7.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-ban-co-yeu-chinh-phu-dong-da-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông ban cơ yếu chính phủ",
+    "expectedAddress": "107 Nguyễn Chí Thanh, Đống Đa, Hà Nội, Đống Đa, Hà Nội, Phường Cát Linh, Quận Đống Đa, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-black-pink-co-so-dinh-cong-hoang-mai-ha-noi",
+    "imageUrl": "/images/courts/verified-82c07a57a35222af.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-black-pink-co-so-dinh-cong-hoang-mai-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông Black Pink - Cơ sở Định Công",
+    "expectedAddress": "120 Định Công, Phường Định Công, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-bop-pham-hong-thai-ba-dinh-ha-noi",
+    "imageUrl": "/images/courts/verified-7a5a1628c1637e65.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-bop-pham-hong-thai-ba-dinh-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Bop Phạm Hồng Thái",
+    "expectedAddress": "Nhà thể chất trường THPT Phạm Hồng Thái, 01 Nguyễn Văn Ngọc, Phường Cống Vị, Quận Ba Đình, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-dien-luc-cau-giay-ha-noi",
+    "imageUrl": "/images/courts/verified-c611f1c09f287bcd.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-dien-luc-cau-giay-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông điện lực",
+    "expectedAddress": "235 Hoàng Quốc Việt, Khu tập thể Nghĩa Tân, Phường Nghĩa Tân, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-dinh-lang-long-bien-ha-noi",
+    "imageUrl": "/images/courts/verified-9af4191b650274e2.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-dinh-lang-long-bien-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Đình Làng",
+    "expectedAddress": "6 P. Lệ Mật, Phường Việt Hưng, Quận Long Biên, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-doan-thanh-nien-truong-thpt-khuong-dinh-thanh-xuan-ha-noi",
+    "imageUrl": "/images/courts/verified-1b9d52ce3dde660a.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-doan-thanh-nien-truong-thpt-khuong-dinh-f-sDYyw",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu Lông Đoàn Thanh Niên Trường THPT Khương Đình",
+    "expectedAddress": "29/78 P. Khương Hạ, Phường Khương Đình, Quận Thanh Xuân, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-duc-thao-hoang-mai-ha-noi",
+    "imageUrl": "/images/courts/verified-bd0ea3245e2b6920.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-duc-thao-18-tam-trinh-f-9xpvl",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Đức Thảo",
+    "expectedAddress": "18 Đ. Tam Trinh, Phường Mai Động, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-duong-song-2-lang-yen-ha-noi",
+    "imageUrl": "/images/courts/verified-b8850645dc4c9a41.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-duong-song-2-lang-yen-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Đường Sông 2",
+    "expectedAddress": "Công ty đường sông 2, phố Lãng yên, Phường Thanh Lương, Quận Hai Bà Trưng, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-fleet-badminton-court-dong-da-ha-noi",
+    "imageUrl": "/images/courts/verified-be7e307b1ce23344.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-fleet-badminton-court-dong-da-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Fleet Badminton court",
+    "expectedAddress": "2R6G+Mw5, Phường Nam Đồng, Quận Đống Đa, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-gia-dinh-1980-dong-da-ha-noi",
+    "imageUrl": "/images/courts/verified-91a59fb631dcf369.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-gia-dinh-1980-dong-da-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Gia Đình 1980",
+    "expectedAddress": "Sân 3 - Nhà Thể Dục Trường Học Viện Ngân Hàng, Chùa Bộc, Phường Trung Liệt, Quận Đống Đa, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-ha-cau-ha-dong-ha-noi",
+    "imageUrl": "/images/courts/verified-39945260f72dbeb2.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-ha-cau-ha-dong-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông Hà Cầu",
+    "expectedAddress": "Xq8H+Fwg, Phường Hà Cầu, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-hg-thanh-tri-ha-noi",
+    "imageUrl": "/images/courts/verified-224d7c94ca9f4f1d.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-hg-thanh-tri-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông HG",
+    "expectedAddress": "Ng. 512 Đ. Ngọc Hồi, Xã Vĩnh Quỳnh, Huyện Thanh Trì, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-hh-hoang-huy-bac-tu-liem-ha-noi",
+    "imageUrl": "/images/courts/verified-446a6b4e4a4ad7f8.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-hh-hoang-huy-bac-tu-liem-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông HH (Hoàng Huy)",
+    "expectedAddress": "451 Ng. 68 Đ.Phú Diễn, Phường Phú Diễn, Quận Bắc Từ Liêm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-hk-sport-hoan-kiem-ha-noi",
+    "imageUrl": "/images/courts/verified-c71a5abec0e67a5d.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-hk-sport-hoan-kiem-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông HK Sport",
+    "expectedAddress": "223 Đ. Hồng Hà, Phường Phúc Tân, Quận Hoàn Kiếm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-hoc-vien-chinh-tri-ho-chi-minh-cau-giay-ha-noi",
+    "imageUrl": "/images/courts/verified-36fc85b15c569902.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-hoc-vien-chinh-tri-ho-chi-minh-cau-giay-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Học Viện Chính Trị Hồ Chí Minh",
+    "expectedAddress": "P. Phạm Tuấn Tài, Phường Dịch Vọng, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-kdt-ao-sao-hoang-mai-ha-noi",
+    "imageUrl": "/images/courts/verified-9131a7e5061ca609.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-kdt-ao-sao-f-3Z9o6",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông KĐT Ao Sào",
+    "expectedAddress": "Xvf2+Pmg, đường TT5, Phường Thịnh Liệt, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-la-duong-sports-ha-dong-ha-noi",
+    "imageUrl": "/images/courts/verified-dd537a41d756c1a6.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-la-duong-sports-ha-dong-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông La Dương Sports",
+    "expectedAddress": "321 Đt72, La Dương, Phường Dương Nội, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-la-khe-ha-dong-ha-noi",
+    "imageUrl": "/images/courts/verified-2e322417a95d131c.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-la-khe-ha-dong-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông La Khê",
+    "expectedAddress": "Xq96+Q2J, làng La Khê, Phường La Khê, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-lizunex-tu-liem-ha-noi",
+    "imageUrl": "/images/courts/verified-dcdb514fc25bcc8c.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-lizunex-tu-liem-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông Lizunex",
+    "expectedAddress": "158 Đường Phú Diễn, Phường Cầu Diễn, Quận Nam Từ Liêm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-minh-toan-cau-giay-ha-noi",
+    "imageUrl": "/images/courts/verified-d25e067de8e3a39d.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-minh-toan-cau-giay-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Minh Toàn",
+    "expectedAddress": "86 P. Dương Đình Nghệ, Phường Yên Hòa, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-nguyen-khoai-hoang-mai-ha-noi",
+    "imageUrl": "/images/courts/verified-8f997e868a305bd1.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-nguyen-khoai-hoang-mai-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông Nguyễn Khoái",
+    "expectedAddress": "658 Nguyễn Khoái, Phường Thanh Trì, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-nha-thi-dau-cau-giay-quan-cau-giay-ha-noi",
+    "imageUrl": "/images/courts/verified-1cb4e70ae163e090.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-nha-thi-dau-cau-giay-f-nESN9",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông nhà thi đấu Cầu Giấy",
+    "expectedAddress": "35 P. Trần Quý Kiên, Dịch Vọng, Cầu Giấy, Hà Nội, Việt Nam, Phường Dịch Vọng, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-nha-thi-dau-dai-hoc-thuy-loi-dong-da-ha-noi",
+    "imageUrl": "/images/courts/verified-8bf0125f1986e922.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-nha-thi-dau-dai-hoc-thuy-loi-dong-da-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Nhà Thi Đấu Đại học Thủy Lợi",
+    "expectedAddress": "2R4H+394, Ng. 95 P. Chùa Bộc, Phường Trung Liệt, Quận Đống Đa, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-nha-van-hoa-phuong-mai-dich-cau-giay-ha-noi",
+    "imageUrl": "/images/courts/verified-cc84d8a86f58ca62.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-nha-van-hoa-phuong-mai-dich-cau-giay-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Nhà Văn Hóa Phường Mai Dịch",
+    "expectedAddress": "1 P. Trần Bình, Mai Dịch, Phường Mai Dịch, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-quan-nhan-thanh-xuan-ha-noi",
+    "imageUrl": "/images/courts/verified-12422c6430bdcb84.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-quan-nhan-thanh-xuan-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Quan Nhân",
+    "expectedAddress": "17 Ngõ 134 Quan Nhân, Phường Nhân Chính, Quận Thanh Xuân, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-quan-thanh-ba-dinh-ha-noi",
+    "imageUrl": "/images/courts/verified-afc7764ca9fb2eaf.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-quan-thanh-ba-dinh-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông Quán Thánh",
+    "expectedAddress": "115 Quán Thánh, Quận Ba Đình, Hà Nội, Ba Đình, Hà Nội, Phường Cống Vị, Quận Ba Đình, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-quoc-viet-badminton-ha-dong-ha-noi",
+    "imageUrl": "/images/courts/verified-50284bf2d28d5fbf.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-quoc-viet-badminton-ha-dong-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Quốc Việt Badminton",
+    "expectedAddress": "948 Đ. Quang Trung, Phường Quang Trung, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-qvbadminton-usilk-ha-dong-ha-noi",
+    "imageUrl": "/images/courts/verified-dabb93c92b096f79.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-qvbadminton-usilk-ha-dong-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông QVBadminton Usilk",
+    "expectedAddress": "chung cư Usilk 101, Khu đô thị Văn Khê, Phường La Khê, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-tay-mo-nam-tu-liem-ha-noi",
+    "imageUrl": "/images/courts/verified-4fc7847f69900cff.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-tay-mo-nam-tu-liem-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông Tây Mỗ",
+    "expectedAddress": "Trường CĐ công nghệ cao - Hà nội, Nhuệ Giang, Tây Mỗ, Phường Xuân Phương, Quận Nam Từ Liêm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-thcs-phu-do-nam-tu-liem-ha-noi",
+    "imageUrl": "/images/courts/verified-2564829b66d2efb0.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-thcs-phu-do-nam-tu-liem-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông THCS Phú Đô",
+    "expectedAddress": "2Q6C+V6V, làng Phú Đô, Phường Phú Đô, Quận Nam Từ Liêm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-thinh-liet-hoang-mai-ha-noi",
+    "imageUrl": "/images/courts/verified-5a793d5166c7ac7b.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-thinh-liet-hoang-mai-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Thịnh Liệt",
+    "expectedAddress": "Uỷ ban nhân dân, Giáp Nhị, Phường Thịnh Liệt, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-thph-xuan-dinh-bac-tu-liem-ha-noi",
+    "imageUrl": "/images/courts/verified-f1248a213f4c65aa.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-ptth-xuan-dinh-bac-tu-liem-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông THPH Xuân Đỉnh",
+    "expectedAddress": "176 Đ. Xuân Đỉnh, Phường Xuân Đỉnh, Quận Bắc Từ Liêm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-to-12-phuong-nghia-do-cau-giay-ha-noi",
+    "imageUrl": "/images/courts/verified-d5dd09cd03b51bdc.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-to-12-phuong-nghia-do-cau-giay-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông tổ 12 phường Nghĩa Đô",
+    "expectedAddress": "Sâu trong, Ngõ 78, Đường Võ Chí Công, Phường Nghĩa Đô, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-to-9-dong-mai-ha-dong-ha-noi",
+    "imageUrl": "/images/courts/verified-04d0ef293190151c.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-to-9-dong-mai-ha-dong-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông tổ 9 Đồng Mai",
+    "expectedAddress": "Tổ 9, Y Sơn, Phường Đồng Mai, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-tonkin-nam-tu-liem-ha-noi",
+    "imageUrl": "/images/courts/verified-1ff3d8c6105a4b6e.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-tonkin-nam-tu-liem-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông Tonkin",
+    "expectedAddress": "Đường Âu Lạc 3, Phường Tây Mỗ, Quận Nam Từ Liêm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-trung-tam-bong-ban-cau-long-duy-hung-ba-dinh-ha-noi",
+    "imageUrl": "/images/courts/verified-78c91ff46a671ade.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-trung-tam-bong-ban-cau-long-duy-hung-ba-dinh-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông Trung Tâm Bóng Bàn - Cầu Lông Duy Hưng",
+    "expectedAddress": "120 P. Đốc Ngữ, Phường Vĩnh Phúc, Quận Ba Đình, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-truong-cao-dang-thuong-mai-du-lich-ha-noi-cau-giay-ha-noi",
+    "imageUrl": "/images/courts/verified-625a4ad7c7e719bf.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-truong-cao-dang-thuong-mai-du-lich-ha-noi-f-u3Vfq",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông, Trường Cao đẳng Thương mại & Du lịch Hà Nội",
+    "expectedAddress": "43/26 P. Doãn Kế Thiện, Tổ Dân Phố Số 18, Phường Dịch Vọng Hậu, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-truong-cap-3-quang-trung-dong-da-ha-noi",
+    "imageUrl": "/images/courts/verified-a8c3eedeefd690f1.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-truong-cap-3-quang-trung-dong-da-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Trường Cấp 3 Quang Trung",
+    "expectedAddress": "178 Đ. Láng, Phường Thịnh Quang, Quận Đống Đa, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-truong-tieu-hoc-le-quy-don-ha-dong-ha-noi",
+    "imageUrl": "/images/courts/verified-83de14710c33fb5b.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-truong-tieu-hoc-le-quy-don-ha-dong-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Trường Tiểu Học Lê Quý Đôn",
+    "expectedAddress": "Xp8R+7Jc, Dương Kinh, Phường Dương Nội, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-tvc-cau-giay-ha-noi",
+    "imageUrl": "/images/courts/verified-6f52ce9d90bdeb63.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-tvc-cau-giay-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông TVC",
+    "expectedAddress": "2Qgp+8Wf, Ng. 9 Phạm Văn Bạch, Phường Yên Hòa, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-us-badminton-trinh-van-bo-bac-tu-liem-ha-noi",
+    "imageUrl": "/images/courts/verified-23730680473b8de4.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-us-badminton-trinh-van-bo-bac-tu-liem-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông US Badminton Trịnh Văn Bô",
+    "expectedAddress": "Cụm công nghiệp vừa và nhỏ Từ Liêm, Đ.Cn 3, Phường Minh Khai, Quận Bắc Từ Liêm, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-vina-badminton-tong-cuc-5-thanh-tri-ha-noi",
+    "imageUrl": "/images/courts/verified-495067fc24380252.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-vina-badminton-tong-cuc-5-thanh-tri-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân cầu lông Vina Badminton - Tổng Cục 5",
+    "expectedAddress": "Đ. Số 1, Tổng Cục 5, Xã Tân Triều, Huyện Thanh Trì, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:san-cau-long-vu-huu-thanh-xuan-ha-noi",
+    "imageUrl": "/images/courts/verified-39f5138dd6fb5427.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-vu-huu-thanh-xuan-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Sân Cầu Lông Vũ Hữu",
+    "expectedAddress": "266 P. Vũ Hữu, Trung Văn, Phường Thanh Xuân Bắc, Quận Thanh Xuân, Hà Nội"
+  },
+  {
+    "seedKey": "hanoi-directory:sieuthicaulong-san-cau-long-180-tran-duy-hung-quan-cau-giay-ha-noi",
+    "imageUrl": "/images/courts/verified-74144f48e55e4324.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-180-tran-duy-hung-quan-cau-giay-ha-noi"
+  },
+  {
+    "seedKey": "hanoi-directory:sieuthicaulong-san-cau-long-ba-dinh-badminton-academy-ba-dinh-ha-noi",
+    "imageUrl": "/images/courts/verified-70b10d2a3bfc9c61.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-ba-dinh-badminton-academy-ba-dinh-ha-noi"
+  },
+  {
+    "seedKey": "hanoi-directory:sieuthicaulong-san-cau-long-thuy-linh-hoang-mai-ha-noi",
+    "imageUrl": "/images/courts/verified-a913599df010e020.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-thuy-linh-hoang-mai-ha-noi"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-pickleball-38-co-linh-f-7ghic",
+    "imageUrl": "/images/courts/verified-080a776ab89c1eca.webp",
+    "sourcePage": "https://thegioithethao.vn/pickleball-38-co-linh-f-7GHIC"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-bong-chinh-nguyen-f-4dowu",
+    "imageUrl": "/images/courts/verified-41c88874d305ddc6.webp",
+    "sourcePage": "https://thegioithethao.vn/san-bong-chinh-nguyen-f-4doWU"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-bong-da-the-one-gamuda-f-sdrw8",
+    "imageUrl": "/images/courts/verified-6ce2b99d8b901ff7.webp",
+    "sourcePage": "https://thegioithethao.vn/san-bong-da-the-one-gamuda-f-SDRW8"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-bong-dinh-cong-ha-f-hvzlc",
+    "imageUrl": "/images/courts/verified-b1fcd281faa71b4d.webp",
+    "sourcePage": "https://thegioithethao.vn/san-bong-dinh-cong-ha-f-hvZLc"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-bong-hong-quang-f-vjobx",
+    "imageUrl": "/images/courts/verified-92d9ed9cb040a70f.webp",
+    "sourcePage": "https://thegioithethao.vn/san-bong-hong-quang-f-vjObX"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-bong-yen-xa-f-1uzd4",
+    "imageUrl": "/images/courts/verified-7861c61c651d5ce1.webp",
+    "sourcePage": "https://thegioithethao.vn/san-bong-yen-xa-f-1uzd4"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-cau-long-96-chua-ha-f-q0qkb",
+    "imageUrl": "/images/courts/verified-153c57e5713dfaa1.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-96-chua-ha-f-Q0qKB"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-cau-long-an-an-f-owznu",
+    "imageUrl": "/images/courts/verified-87a046060975a8fe.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-an-an-f-oWzNU"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-cau-long-nha-thi-dau-bach-khoa-ha-noi-f-jzobz",
+    "imageUrl": "/images/courts/verified-4314523d0dfeed80.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-nha-thi-dau-bach-khoa-ha-noi-f-jZObz"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-cau-long-nha-van-hoa-phuong-dich-vong-hau-f-wah92",
+    "imageUrl": "/images/courts/verified-8e6d4f6a7780f50d.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-nha-van-hoa-phuong-dich-vong-hau-f-wAH92"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-cau-long-tien-dinh-sport-f-u9gtp",
+    "imageUrl": "/images/courts/verified-a4a889a883e97292.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-tien-dinh-sport-f-u9GTp"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-cau-long-tvc-ton-that-thuyet-f-kda5k",
+    "imageUrl": "/images/courts/verified-7f9a0bb0701a1e55.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-tvc-ton-that-thuyet-f-Kda5k"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-pickleball-ace-club-pullman-hanoi-f-ufq2h",
+    "imageUrl": "/images/courts/verified-81fc67b4b00fef5b.webp",
+    "sourcePage": "https://thegioithethao.vn/san-pickleball-ace-club-pullman-hanoi-f-UfQ2H"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-pickleball-cau-long-army-club-f-qjpvu",
+    "imageUrl": "/images/courts/verified-d34763e390c4aa34.webp",
+    "sourcePage": "https://thegioithethao.vn/san-pickleball-cau-long-army-club-f-QjpVU"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-pickleball-flc-f-namvt",
+    "imageUrl": "/images/courts/verified-d7fb2a11a04ef360.webp",
+    "sourcePage": "https://thegioithethao.vn/san-pickleball-flc-f-namVT"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-pickleball-ho-dinh-cong-f-5owu0",
+    "imageUrl": "/images/courts/verified-f40142d28ae76c27.webp",
+    "sourcePage": "https://thegioithethao.vn/san-pickleball-ho-dinh-cong-f-5OWu0"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-pickleball-meomeo-f-gwqdy",
+    "imageUrl": "/images/courts/verified-0b46e60d6593851e.webp",
+    "sourcePage": "https://thegioithethao.vn/san-pickleball-meomeo-f-GwqDY"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-pickleball-my-dinh-cung-the-thao-duoi-nuoc-my-dinh-f-83dyi",
+    "imageUrl": "/images/courts/verified-543f8ef5610ec8d9.webp",
+    "sourcePage": "https://thegioithethao.vn/san-pickleball-my-dinh-cung-the-thao-duoi-nuoc-my-dinh-f-83dyi"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-pickleball-new-sports-f-gylla",
+    "imageUrl": "/images/courts/verified-294a2128a19115b4.webp",
+    "sourcePage": "https://thegioithethao.vn/san-pickleball-new-sports-f-gYLla"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-pickleball-so-3-le-trong-tan-f-l1ran",
+    "imageUrl": "/images/courts/verified-60cd854d1781c1cc.webp",
+    "sourcePage": "https://thegioithethao.vn/san-pickleball-so-3-le-trong-tan-f-l1rAN"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-pickleball-trung-tam-t2t-f-xv45t",
+    "imageUrl": "/images/courts/verified-b37979274c36899b.webp",
+    "sourcePage": "https://thegioithethao.vn/san-pickleball-trung-tam-t2t-f-xV45t"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-pickleball-viet-duc-pickie-club-f-ybugl",
+    "imageUrl": "/images/courts/verified-c3c615a73ba11e34.webp",
+    "sourcePage": "https://thegioithethao.vn/san-pickleball-viet-duc-pickie-club-f-yBuGl"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-pickleball-zone-9-f-bm3vr",
+    "imageUrl": "/images/courts/verified-469f2d17334ebb82.webp",
+    "sourcePage": "https://thegioithethao.vn/san-pickleball-zone-9-f-Bm3Vr"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-quynh-chi-pickleball-286-nguyen-xien-f-dqgxn",
+    "imageUrl": "/images/courts/verified-c1562ff56a6f6506.webp",
+    "sourcePage": "https://thegioithethao.vn/san-quynh-chi-pickleball-286-nguyen-xien-f-DqGxn"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-sammy-pickleball-park-f-yabce",
+    "imageUrl": "/images/courts/verified-bbed19ffc43eca5d.webp",
+    "sourcePage": "https://thegioithethao.vn/san-sammy-pickleball-park-f-yaBCE"
+  },
+  {
+    "seedKey": "hanoi-directory:thegioithethao-san-top-pickleball-f-bjlid",
+    "imageUrl": "/images/courts/verified-ed056927c90a97fe.webp",
+    "sourcePage": "https://thegioithethao.vn/san-top-pickleball-f-bjliD"
+  },
+  {
+    "seedKey": "hanoi-directory:trung-tam-day-cau-long-duc-thao-cs2-ba-dinh-ha-noi",
+    "imageUrl": "/images/courts/verified-a79a186a8fc25c5e.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/trung-tam-day-cau-long-duc-thao-cs2-ba-dinh-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-directory.jpg",
+    "expectedName": "Trung Tâm Dạy Cầu Lông Đức Thảo CS2",
+    "expectedAddress": "52 P. Tân Ấp, Phường Phúc Xá, Quận Ba Đình, Hà Nội"
+  },
+  {
+    "seedKey": "venue-01",
+    "imageUrl": "/images/courts/verified-8a84616226c3541f.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-tieu-vuong-quoc-cau-long-long-bien-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-1.jpg",
+    "expectedName": "Sân cầu lông Tiểu Vương Quốc",
+    "expectedAddress": "Cuối ngách 94/89 phố Thượng Thanh, Việt Hưng"
+  },
+  {
+    "seedKey": "venue-02",
+    "imageUrl": "/images/courts/verified-63c7de7db05ad0aa.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-tdt-f-M396f",
+    "replaceImageUrl": "/images/courts/badminton-2.jpg",
+    "expectedName": "Sân cầu lông TDT",
+    "expectedAddress": "314 phố Bùi Xương Trạch, Khương Đình"
+  },
+  {
+    "seedKey": "venue-04",
+    "imageUrl": "/images/courts/verified-27fc4787a69cfe9d.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-nha-thi-dau-gia-lam-f-06Mrf",
+    "replaceImageUrl": "/images/courts/badminton-1.jpg",
+    "expectedName": "Sân cầu lông Nhà thi đấu Gia Lâm",
+    "expectedAddress": "437 đường Nguyễn Đức Thuận, Trâu Quỳ"
+  },
+  {
+    "seedKey": "venue-05",
+    "imageUrl": "/images/courts/verified-26288fc60bf039ae.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-phuc-long-tay-ho-ha-noi",
+    "replaceImageUrl": "/images/courts/badminton-2.jpg",
+    "expectedName": "Sân cầu lông Phúc Long – 76 An Dương",
+    "expectedAddress": "Số 9A ngõ 76 ngách 35 An Dương, Yên Phụ"
+  },
+  {
+    "seedKey": "venue-06",
+    "imageUrl": "/images/courts/verified-79eb1ff713a98fb0.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-swin-hoc-vien-chinh-tri-f-qWYws",
+    "replaceImageUrl": "/images/court-badminton.jpg",
+    "expectedName": "Sân cầu Swin – Học viện Chính trị",
+    "expectedAddress": "Khu Dịch vụ Dọc Bún 1, La Khê"
+  },
+  {
+    "seedKey": "venue-08",
+    "imageUrl": "/images/courts/verified-f2ebdc359b658e2d.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-minh-anh-bac-tu-liem-f-OeHxC",
+    "replaceImageUrl": "/images/courts/badminton-2.jpg",
+    "expectedName": "Sân cầu lông Minh Anh",
+    "expectedAddress": "Số 392 đường Bờ Tây Sông Nhuệ, Cổ Nhuế 2"
+  },
+  {
+    "seedKey": "venue-09",
+    "imageUrl": "/images/courts/verified-4049b330462a19ea.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-canh-ho-thanh-xuan-ha-noi",
+    "replaceImageUrl": "/images/court-badminton.jpg",
+    "expectedName": "Sân cầu lông Cảnh Hồ – 173B Trường Chinh",
+    "expectedAddress": "173B đường Trường Chinh, Khương Mai"
+  },
+  {
+    "seedKey": "venue-10",
+    "imageUrl": "/images/courts/verified-48e1946b2874b3a2.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-chau-sa-f-sCxJE",
+    "replaceImageUrl": "/images/courts/badminton-1.jpg",
+    "expectedName": "Sân cầu lông Châu Sa – Tôn Thất Tùng",
+    "expectedAddress": "Số 10 Tôn Thất Tùng, Khương Thượng"
+  },
+  {
+    "seedKey": "venue-13",
+    "imageUrl": "/images/courts/verified-6f97acab1dcec9c6.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-phuc-long-27-le-van-luong-f-m7NoJ",
+    "replaceImageUrl": "/images/courts/badminton-1.jpg",
+    "expectedName": "Sân cầu lông Phúc Long – 27 Lê Văn Lương",
+    "expectedAddress": "Số 6 ngõ 27 Lê Văn Lương, Nhân Chính"
+  },
+  {
+    "seedKey": "venue-14",
+    "imageUrl": "/images/courts/verified-2ee764c94fc9e5cd.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-521-minh-khai-f-ZLNF9",
+    "replaceImageUrl": "/images/courts/badminton-2.jpg",
+    "expectedName": "Trung tâm TDTT Cầu lông 521 Minh Khai",
+    "expectedAddress": "521 phố Minh Khai, Vĩnh Tuy"
+  },
+  {
+    "seedKey": "venue-15",
+    "imageUrl": "/images/courts/verified-87c71c120eee95ec.webp",
+    "sourcePage": "https://sieuthicaulong.vn/san-cau-long/ha-noi/san-cau-long-hung-hai-long-bien-long-bien-ha-noi",
+    "replaceImageUrl": "/images/court-badminton.jpg",
+    "expectedName": "Sân cầu lông Hùng Hải Sport",
+    "expectedAddress": "Phố Nguyễn Thế Rục, Ngọc Thụy"
+  },
+  {
+    "seedKey": "venue-35",
+    "imageUrl": "/images/courts/verified-1d6b6774a7e2a73b.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-khanh-trang-f-t2DNW",
+    "replaceImageUrl": "/images/court-badminton.jpg",
+    "expectedName": "Sân Cầu lông Khánh Trang",
+    "expectedAddress": "2D Lãng Yên, Bạch Đằng"
+  },
+  {
+    "seedKey": "venue-38",
+    "imageUrl": "/images/courts/verified-32da43a523f99886.webp",
+    "sourcePage": "https://thegioithethao.vn/san-cau-long-tam-hung-f-BCJZw",
+    "replaceImageUrl": "/images/court-badminton.jpg",
+    "expectedName": "Sân cầu lông Tam Hưng",
+    "expectedAddress": "21 đường số 1, thôn Hưng Giáo, Tam Hưng"
+  }
+]

@@ -400,7 +400,7 @@ function CourtDetailPage({ id, search }) {
       </div>
       <figure className="court-directory-image">
         <CourtVisual court={court} className="detail-cover" />
-        <figcaption>Ảnh minh họa</figcaption>
+        {court.photoIllustrative !== false && <figcaption>Ảnh minh họa</figcaption>}
       </figure>
       <p>Sân này hiện có thông tin địa điểm. Lịch và giá đặt online chưa mở trên Mân Đàn.FC.</p>
     </div>

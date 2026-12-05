@@ -38,7 +38,7 @@ export function CourtVisual({ court, className = "", thumbnail = false }) {
       <img
         className={className}
         src={imageUrl}
-        alt={court.directoryOnly ? `Ảnh minh họa ${court.sport.toLowerCase()}` : `Hình ảnh ${court.name}`}
+        alt={court.directoryOnly && court.photoIllustrative !== false ? `Ảnh minh họa ${court.sport.toLowerCase()}` : `Hình ảnh ${court.name}`}
         loading="lazy"
         onError={() => setFailedImages((images) => [...images, imageUrl])}
       />
@@ -62,6 +62,9 @@ export function CourtCard({ court, date }) {
     Number.isFinite(court.minPricePerHour) &&
     Number.isFinite(court.maxPricePerHour) &&
     court.minPricePerHour < court.maxPricePerHour;
+  const listingLabel = court.directoryOnly
+    ? (court.photoIllustrative === false ? "Tra cứu địa điểm" : "Ảnh minh họa")
+    : (court.catalogImported ? "Lịch tham khảo" : "Đặt online");
   return (
     <article className="court-card">
       <Link
@@ -71,7 +74,7 @@ export function CourtCard({ court, date }) {
       >
         <CourtVisual court={court} thumbnail />
         <span className="sport-label">{court.sport}</span>
-        <span className="court-online-badge">{court.directoryOnly ? "Ảnh minh họa" : court.catalogImported ? "Lịch tham khảo" : "Đặt online"}</span>
+        <span className="court-online-badge">{listingLabel}</span>
       </Link>
       <div className="court-card-content">
         <h3>
