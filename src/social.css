@@ -126,7 +126,6 @@
 .team-share-row .social-text-button { grid-column: 2; grid-row: 1 / span 2; font-size: 10px; }
 .ai-chat-widget { position: fixed; z-index: 1200; right: 22px; bottom: 22px; display: grid; justify-items: end; gap: 10px; }
 .ai-chat-launcher { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; background: linear-gradient(135deg, #167d70, #249f88); padding: 13px 17px; color: white; box-shadow: 0 12px 32px #0d51474d; font: inherit; font-size: 13px; font-weight: 750; cursor: pointer; }
-.ai-chat-launcher:hover { transform: translateY(-1px); }
 .ai-chat-launcher.is-open { width: 46px; height: 46px; justify-content: center; padding: 0; }
 .ai-chat-panel { display: flex; flex-direction: column; width: min(370px, calc(100vw - 30px)); height: min(540px, calc(100vh - 105px)); overflow: hidden; border: 1px solid #d8e9e2; border-radius: 20px; background: #fff; box-shadow: 0 22px 70px #12382d33; }
 .ai-chat-header { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #e9f0ed; padding: 14px; }
@@ -180,7 +179,7 @@
 
 /* Chat launcher: show the Mân Đàn.FC logo until the visitor opens the assistant. */
 .ai-chat-launcher { position: relative; display: grid; place-items: center; width: 68px; height: 68px; padding: 0; border: 2px solid #d7f1eb; border-radius: 50%; background: #fff; box-shadow: 0 9px 28px #0a5e5550, 0 0 0 5px #12a88c19; cursor: pointer; transition: transform .18s ease, box-shadow .18s ease; }
-.ai-chat-launcher:hover { transform: translateY(-3px) scale(1.03); box-shadow: 0 13px 32px #0a5e555c, 0 0 0 7px #12a88c20; }
+.ai-chat-launcher:hover { box-shadow: 0 13px 32px #0a5e555c, 0 0 0 7px #12a88c20; }
 .ai-chat-launcher:focus-visible { outline: 3px solid #45c2b1; outline-offset: 3px; }
 .ai-chat-launcher .brand-icon { width: 47px; height: 47px; border-radius: 50%; background: #e9f7f3; }
 .ai-chat-launcher .brand-icon-orbit { inset: -3px; }

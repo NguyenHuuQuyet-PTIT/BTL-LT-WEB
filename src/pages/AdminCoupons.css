@@ -14,16 +14,6 @@
 
 .management-portal .coupons-page .coupon-hero .page-heading { margin: 0; }
 
-.management-portal .coupon-hero .button-primary {
-  --coupon-button-fill: linear-gradient(115deg, #6942b9, #573394);
-  background: var(--coupon-button-fill);
-  transition-property: filter, transform, box-shadow;
-}
-.management-portal .coupon-hero .button-primary:hover:not(:disabled) {
-  background: var(--coupon-button-fill);
-  filter: brightness(.94);
-}
-
 .coupon-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 220px) auto;

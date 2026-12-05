@@ -173,8 +173,8 @@ html::-webkit-scrollbar { display: none; }
 .footer-invitation { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 22px; border-bottom: 1px solid #dcd5e8; }
 .footer-invitation p { margin: 0 0 6px; color: #705b8d; font-size: 10px; font-weight: 700; letter-spacing: .12em; }
 .footer-invitation h2 { margin: 0; color: #302b40; font-size: clamp(20px, 1.7vw, 25px); line-height: 1.3; }
-.footer-find { display: inline-flex; justify-content: center; align-items: center; gap: 10px; flex: none; padding: 11px 15px; border-radius: 10px; background: #ded5ec; color: #49365f; font-size: 12px; font-weight: 700; transition: background .2s, transform .2s; }
-.footer-find:hover { background: #d2c5e4; transform: translateY(-2px); }
+.footer-find { display: inline-flex; justify-content: center; align-items: center; gap: 10px; flex: none; padding: 11px 15px; border-radius: 10px; background: #ded5ec; color: #49365f; font-size: 12px; font-weight: 700; transition: background-color .2s; }
+.footer-find:hover { background-color: #d2c5e4; }
 .footer-columns { display: grid; grid-template-columns: 1.65fr 1fr 1fr 1.25fr; gap: 28px; padding: 25px 0 30px; }
 .footer-brand { display: inline-flex; align-items: center; gap: 9px; font-size: 20px; line-height: 1.2; }
 .footer-brand .brand-icon { width: 35px; height: 35px; }
@@ -209,5 +209,4 @@ html::-webkit-scrollbar { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .footer-find { transition: none; }
-  .footer-find:hover { transform: none; }
 }

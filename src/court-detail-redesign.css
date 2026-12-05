@@ -223,7 +223,7 @@
 .court-detail-page .summary-total { gap: 7px; margin: 13px 0 9px; padding: 10px 0 5px; border-color: var(--detail-line); color: #335460; }
 .court-detail-page .summary-total strong { color: #075b55; font-size: clamp(22px, 2.5vw, 29px); font-variant-numeric: tabular-nums; text-align: right; }
 .court-detail-page .booking-continue { gap: 9px; min-height: 47px; background: linear-gradient(115deg, #086259, #164869); color: #fff; }
-.court-detail-page .booking-continue:hover:not(:disabled) { background: #054f50; }
+.court-detail-page .booking-continue:hover:not(:disabled, :active) { filter: brightness(.94); box-shadow: 0 7px 18px #1a5e6540; }
 .court-detail-page .summary-note { display: flex; align-items: start; justify-content: center; gap: 6px; margin-top: 11px; color: var(--detail-muted); font-size: 11px; text-align: left; }
 .court-detail-page .summary-note svg { flex: none; color: var(--detail-accent); }
 .booking-review-dock { display: none; }

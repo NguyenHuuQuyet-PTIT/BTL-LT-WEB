@@ -80,14 +80,13 @@
   background: #edf2ff;
   color: #354a86;
   cursor: pointer;
-  transition: background-color .2s ease, color .2s ease, border-color .2s ease, transform .2s ease, box-shadow .2s ease;
+  transition: background-color .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease;
 }
 .weather-close { border-color: #ffffff69; background: #ffffff1f; color: white; }
 .weather-close:hover { background: #fff; color: #342b68; }
 .weather-navigation { display: flex; gap: 6px; }
 .weather-navigation button { width: 32px; height: 32px; }
 .weather-navigation button:hover:not(:disabled) {
-  transform: translateY(-2px);
   border-color: #455ac5;
   background: #455ac5;
   color: white;
@@ -347,7 +346,7 @@
   background: linear-gradient(155deg, #fff, var(--tone-fill));
   color: var(--tone-ink);
   font: inherit;
-  transition: transform .22s cubic-bezier(.17, .82, .38, 1), box-shadow .22s ease, border-color .22s ease;
+  transition: box-shadow .22s ease, border-color .22s ease;
 }
 .weather-day { min-height: 104px; padding: 7px 2px; cursor: pointer; }
 .weather-day[aria-pressed="true"] {
@@ -402,7 +401,7 @@
 .weather-hour strong { color: #283757; font-size: 16px; line-height: 1.2; }
 @media (hover: hover) {
   .weather-day:hover,
-  .weather-hour:hover { transform: translateY(-2px); box-shadow: 0 6px 13px #161d5752; }
+  .weather-hour:hover { box-shadow: 0 6px 13px #161d5752; }
   .weather-day:hover > svg,
   .weather-hour:hover > svg { transform: scale(1.14) rotate(-7deg); }
   .weather-day:hover { border-color: var(--tone-sky); }
@@ -502,9 +501,6 @@
   .weather-hour,
   .weather-day > svg,
   .weather-hour > svg { transition: none; }
-  .weather-navigation button:hover:not(:disabled),
-  .weather-day:hover,
-  .weather-hour:hover,
   .weather-day:hover > svg,
   .weather-hour:hover > svg { transform: none; }
 }

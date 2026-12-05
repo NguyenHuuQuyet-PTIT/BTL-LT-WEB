@@ -220,21 +220,21 @@ textarea {
   font-size: 13px;
   font-weight: 700;
   transition:
-    background 0.18s,
+    background-color 0.18s,
     color 0.18s,
     border-color 0.18s,
-    transform 0.18s,
+    filter 0.18s,
     box-shadow 0.18s;
 }
 .button:not(:disabled):active {
-  transform: scale(0.98);
+  filter: brightness(.91);
 }
 .button-primary {
-  background: var(--teal);
+  background-color: var(--teal);
   color: #fff;
 }
 .button-primary:hover:not(:disabled) {
-  background: var(--teal-dark);
+  background-color: var(--teal-dark);
   box-shadow: 0 5px 16px #078c912b;
 }
 .button-secondary {
@@ -506,12 +506,9 @@ main {
   background: white;
   overflow: hidden;
   box-shadow: 0 3px 14px #1b45450a;
-  transition:
-    transform 0.2s,
-    box-shadow 0.2s;
+  transition: box-shadow 0.2s;
 }
 .court-card:hover {
-  transform: translateY(-3px);
   box-shadow: 0 12px 30px #15423c15;
 }
 .court-image {
@@ -1823,8 +1820,8 @@ body { color: var(--ink); }
 .brand-dot, .footer-brand span { color: #16aebc; }
 .main-nav a { color: #526a7a; }
 .main-nav a:hover, .main-nav a.active { color: #0e5f9d; background: #eaf6fb; }
-.button-primary { background: #0d446e; color: #fff; }
-.button-primary:hover:not(:disabled) { background: #09618d; box-shadow: 0 8px 22px #0d446e24; }
+.button-primary { background-color: #0d446e; color: #fff; }
+.button-primary:hover:not(:disabled) { background-color: #09618d; box-shadow: 0 8px 22px #0d446e24; }
 .hero-wrap { background: #fff; padding-bottom: 28px; }
 .hero {
   --pointer-x: 0px;
@@ -1884,7 +1881,7 @@ body { color: var(--ink); }
 .court-card { border-color: #e4eef2; border-radius: 14px; box-shadow: 0 4px 20px #173b4f0a; animation: card-appear .5s both; }
 .court-card:nth-child(3n + 2) { animation-delay: .06s; }
 .court-card:nth-child(3n) { animation-delay: .12s; }
-.court-card:hover { transform: translateY(-5px); box-shadow: 0 14px 32px #17415a1a; }
+.court-card:hover { box-shadow: 0 14px 32px #17415a1a; }
 @keyframes card-appear { from { opacity: 0; transform: translateY(13px); } to { opacity: 1; transform: translateY(0); } }
 .court-image { background: #dff4f6; aspect-ratio: 1.9; }
 .court-image img, .court-image .court-art { width: 100%; height: 100%; }
@@ -2093,11 +2090,11 @@ body { color: var(--ink); }
 .home-page .section-heading h2 { color: #193e47; font-size: 30px; }
 .home-page .section-heading p { font-size: 13px; color: #70888a; }
 .home-page .sport-filters { gap: 9px; margin-bottom: 28px; }
-.home-page .sport-filter { border-color: #dcebe7; background: #fff; color: #566f72; transition: color .2s, border-color .2s, background .2s, transform .2s; }
-.home-page .sport-filter:hover { border-color: #8ecdc3; color: #087b77; transform: translateY(-2px); }
+.home-page .sport-filter { border-color: #dcebe7; background: #fff; color: #566f72; transition: color .2s, border-color .2s, background-color .2s; }
+.home-page .sport-filter:hover { border-color: #8ecdc3; color: #087b77; }
 .home-page .sport-filter.selected { background: #d8f1e9; border-color: #d8f1e9; color: #08776f; }
 .home-page .court-card { border: 1px solid #e2eeea; border-radius: 18px; box-shadow: 0 7px 24px #1c554b0b; }
-.home-page .court-card:hover { transform: translateY(-5px); box-shadow: 0 16px 35px #1c554b1c; }
+.home-page .court-card:hover { box-shadow: 0 16px 35px #1c554b1c; }
 .home-page .court-card-content { padding: 21px; }
 .home-page .sport-label { border-radius: 20px; color: #136e68; padding: 7px 11px; }
 .home-page .court-link { border-radius: 10px; background: #edf8f5; color: #11766f; }
@@ -2125,7 +2122,6 @@ body { color: var(--ink); }
 }
 @media (prefers-reduced-motion: reduce) {
   .home-page .hero-picture { transform: none; }
-  .home-page .sport-filter:hover, .home-page .court-card:hover { transform: none; }
 }
 
 /* Opening scene and discovery occupy separate screens. */
@@ -2156,13 +2152,11 @@ body { color: var(--ink); }
 }
 
 /* Content enters gently as it reaches the viewport. */
-.home-discovery .reveal-ready { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s ease; }
+.home-discovery .reveal-ready { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s ease, box-shadow .2s ease; }
 .home-discovery .court-card.reveal-ready { animation: none; }
 .home-discovery .reveal-ready.is-revealed, .home-discovery .reveal-ready:focus-within { opacity: 1; transform: none; }
-.home-discovery .court-card.reveal-ready.is-revealed:hover { transform: translateY(-5px); }
 @media (prefers-reduced-motion: reduce) {
   .home-discovery .reveal-ready { opacity: 1; transform: none; transition: none; }
-  .home-discovery .court-card.reveal-ready.is-revealed:hover { transform: none; }
 }
 
 /* The opening scene recedes as the visitor scrolls into the courts. */
@@ -3885,11 +3879,10 @@ h1, h2 {
   text-decoration: none;
   color: inherit;
   flex-wrap: wrap;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  transition: box-shadow 0.18s ease;
 }
 
 .revenue-shortcut-card:hover {
-  transform: translateY(-2px);
   box-shadow: 0 12px 28px #0f3a4a14;
 }
 

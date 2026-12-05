@@ -93,13 +93,13 @@
   border: 1px solid var(--nav-line);
   border-radius: 13px;
   color: var(--nav-ink);
-  background: linear-gradient(125deg, #fff, var(--nav-wash));
+  background: linear-gradient(125deg, #fff, transparent) var(--nav-wash);
   box-shadow: 0 2px 5px #24375506;
   font-size: 13px;
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
-  transition: transform .2s ease, box-shadow .24s ease, border-color .24s ease, background-color .24s ease;
+  transition: box-shadow .24s ease, border-color .24s ease, background-color .24s ease;
 }
 
 .customer-header :is(.customer-nav-icon, .weather-nav-trigger > svg) {
@@ -129,20 +129,13 @@
   .customer-header :is(.main-nav > .customer-nav-link, .weather-nav-trigger):hover {
     border-color: color-mix(in srgb, var(--nav-ink) 40%, var(--nav-line));
     box-shadow: 0 5px 13px color-mix(in srgb, var(--nav-ink) 16%, transparent);
-    background: linear-gradient(125deg, var(--nav-wash), var(--nav-highlight));
-    transform: translateY(-2px);
+    background-color: var(--nav-highlight);
   }
   .customer-header :is(.customer-nav-link:hover .customer-nav-label, .weather-nav-trigger:hover > span) {
-    animation: customer-nav-label-lift .38s cubic-bezier(.22, .72, .3, 1) both;
+    transform: translate(1px, -1px);
   }
   .customer-header :is(.customer-nav-link:hover .customer-nav-icon > svg, .weather-nav-trigger:hover > svg) { transform: rotate(-8deg) scale(1.08); }
 }
-@keyframes customer-nav-label-lift {
-  0% { transform: translate(0); }
-  55% { transform: translate(2px, -3px); }
-  100% { transform: translate(1px, -1px); }
-}
-
 .customer-header :is(.main-nav > .project-support-trigger, .project-support-mobile) {
   border: 1px solid transparent;
   border-radius: 999px;
@@ -242,8 +235,7 @@
   .customer-header :is(.main-nav > .customer-nav-link, .weather-nav-trigger, .weather-nav-trigger > *, .customer-nav-icon > svg, .customer-nav-label) {
     transition: none;
   }
-  .customer-header :is(.main-nav > .customer-nav-link:hover, .weather-nav-trigger:hover, .weather-nav-trigger:hover > *, .customer-nav-link:hover .customer-nav-icon > svg, .customer-nav-link:hover .customer-nav-label) {
-    animation: none;
+  .customer-header :is(.weather-nav-trigger:hover > *, .customer-nav-link:hover .customer-nav-icon > svg, .customer-nav-link:hover .customer-nav-label) {
     transform: none;
   }
 }

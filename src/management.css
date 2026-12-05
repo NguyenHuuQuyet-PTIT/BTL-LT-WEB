@@ -145,9 +145,8 @@
 .management-portal :is(.stat-card strong, .management-table-heading h2) { color: var(--ink); }
 .management-portal .stat-icon { background: #efe5fa; color: #65449c; }
 .management-portal .stat-card:nth-child(3n + 2) .stat-icon { background: #fbe9df; color: #985035; }
-.management-portal :is(.management-stat-link, .revenue-shortcut-card, .tournament-catalog-card) { transition: transform .2s, box-shadow .2s, border-color .2s; }
+.management-portal :is(.management-stat-link, .revenue-shortcut-card, .tournament-catalog-card) { transition: box-shadow .2s, border-color .2s; }
 .management-portal :is(.management-stat-link, .revenue-shortcut-card, .tournament-catalog-card):hover {
-  transform: translateY(-2px);
   border-color: #b99ade;
   box-shadow: 0 14px 32px #583b7720;
 }
@@ -157,7 +156,7 @@
 
 .management-portal .button { border-radius: 10px; }
 .management-portal .button-primary { border-color: transparent; background: linear-gradient(115deg, #6942b9, #573394); color: #fff; box-shadow: 0 4px 10px #56319925; }
-.management-portal .button-primary:hover:not(:disabled) { background: #4d2b88; }
+.management-portal .button-primary:hover:not(:disabled, :active) { filter: brightness(.94); box-shadow: 0 6px 16px #56319940; }
 .management-portal .button-secondary { border-color: #ded1e9; background: #fff; color: #543780; }
 .management-portal .button-secondary:hover:not(:disabled) { border-color: #b99ade; background: #f5edfc; }
 .management-portal :is(.text-link, .back-link):not(.danger-text) { color: var(--mg-accent-deep); }
@@ -431,5 +430,4 @@
 @media (prefers-reduced-motion: reduce) {
   .management-portal .rev-kpi-hero::after,
   .management-portal :is(.rev-mini-bar i, .rev-health-bar .paid, .rev-leader-fill) { animation: none; transition: none; }
-  .management-portal :is(.management-stat-link, .revenue-shortcut-card, .tournament-catalog-card):hover { transform: none; }
 }
