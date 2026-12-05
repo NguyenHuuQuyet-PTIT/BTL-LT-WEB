@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CalendarDays, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { ErrorNotice } from "../components/Common";
@@ -9,8 +9,19 @@ import { portalUrl } from "../lib/portal";
 import { consumeGoogleLogin, markGoogleLogin } from "../lib/authSignals";
 import { store } from "../store";
 
+function managementDestination(role, next) {
+  const isAdmin = role === "admin";
+  const home = isAdmin ? "/admin" : "/owner/stats";
+  if (!next) return home;
+
+  const { pathname, search, hash } = new URL(next, window.location.origin);
+  const allowed = isAdmin ? /^\/admin(?:\/|$)/ : /^\/owner(?:\/|$)/;
+  const isAuthPage = /^\/owner\/(?:login|forgot-password)\/?$/i.test(pathname);
+  return allowed.test(pathname) && !isAuthPage ? `${pathname}${search}${hash}` : home;
+}
+
 export default function Auth({ register = false, management = false }) {
-  const { login, register: createAccount } = useAuth();
+  const { user, loading, login, register: createAccount } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [values, setValues] = useState({
@@ -39,20 +50,29 @@ export default function Auth({ register = false, management = false }) {
   const safeNext = next?.length <= 1000 && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") && !/[\u0000-\u001f\u007f]/.test(next) ? next : "";
   const otherBase = register ? "/login" : "/register";
   const otherLink = `${otherBase}${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ""}`;
+
+  if (management && loading) return (
+    <div className="container page-space" aria-busy="true" aria-label="Đang kiểm tra phiên đăng nhập">
+      <div className="skeleton skeleton-detail" />
+    </div>
+  );
+  if (management && (user?.role === "owner" || user?.role === "admin")) {
+    return <Navigate to={managementDestination(user.role, safeNext)} replace />;
+  }
+
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
     setError("");
     consumeGoogleLogin();
     try {
-      const account = await (register
+      await (register
         ? createAccount({ ...values, role: "customer" })
         : login({ identifier: values.identity, password: values.password }));
-      const allowedNext = management
-        ? account.role === "admin" ? /^\/admin(?:\/|$)/.test(safeNext) : /^\/owner(?:\/|$)/.test(safeNext)
-        : !/^\/(owner|admin)(?:\/|$)/.test(safeNext);
-      const destination = safeNext && allowedNext ? safeNext : management ? (account.role === "admin" ? "/admin" : "/owner/stats") : "/";
-      navigate(destination, { replace: true });
+      if (!management) {
+        const destination = safeNext && !/^\/(owner|admin)(?:\/|$)/.test(safeNext) ? safeNext : "/";
+        navigate(destination, { replace: true });
+      }
     } catch (err) {
       setError(err.message);
     } finally {
