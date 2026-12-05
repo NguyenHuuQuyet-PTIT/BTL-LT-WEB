@@ -139,7 +139,7 @@ export function ManagementNotifications({ user }) {
         <button type="button" onClick={markAllRead} disabled={busy || !data.unreadCount}><CheckCheck size={16} /> Đọc tất cả</button>
       </div>
       {error && <p className="management-notification-error" role="alert">{error}</p>}
-      <div className="management-notification-list">
+      <div className="management-notification-list" role="group" aria-label="Danh sách thông báo" tabIndex={0}>
         {data.notifications.length ? data.notifications.map((item) => {
           const info = details[item.type] || details.booking_created;
           const Icon = info.Icon;

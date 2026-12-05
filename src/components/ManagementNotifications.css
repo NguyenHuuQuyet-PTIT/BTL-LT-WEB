@@ -10,7 +10,8 @@
 .management-notification-heading span { color: #738d91; font-size: 12px; }
 .management-notification-heading button { display: inline-flex; align-items: center; gap: 5px; padding: 5px; border: 0; background: transparent; color: #087e80; font-size: 12px; font-weight: 700; cursor: pointer; }
 .management-notification-heading button:disabled { opacity: .45; cursor: default; }
-.management-notification-list { max-height: min(440px, 60vh); overflow-y: auto; overscroll-behavior: contain; }
+.management-notification-list { max-height: min(440px, 60vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.management-notification-list::-webkit-scrollbar { display: none; }
 .management-notification-item { display: flex; align-items: flex-start; gap: 11px; width: 100%; padding: 14px 16px; text-align: left; border: 0; border-bottom: 1px solid #eff4f3; background: #fff; color: #203e4a; cursor: pointer; }
 .management-notification-item:hover { background: #f5faf9; }
 .management-notification-item.is-unread { background: #eff9f7; }
