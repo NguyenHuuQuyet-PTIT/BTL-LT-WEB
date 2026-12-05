@@ -812,7 +812,6 @@ export function OwnerStats() {
       </Link>
       <div className="owner-header">
         <div className="page-heading">
-          <p className="section-kicker">TỔNG QUAN</p>
           <h1>Thống kê sân</h1>
           <p>Thông tin được tổng hợp từ các lịch đặt đã xác nhận.</p>
         </div>
@@ -1114,7 +1113,6 @@ export function OwnerSchedule({ admin = false }) {
     <div className="container page-space page-enter">
       <div className="owner-header">
         <div className="page-heading">
-          <p className="section-kicker">{admin ? "QUẢN TRỊ HỆ THỐNG" : "KHÔNG GIAN CHỦ SÂN"}</p>
           <h1>Lịch &amp; khóa giờ</h1>
           <p>Theo dõi lịch đặt theo ngày, khóa giờ bảo trì hoặc đặt tại quầy.</p>
         </div>
@@ -1174,7 +1172,7 @@ export function OwnerSchedule({ admin = false }) {
               )}
             </div>
           ) : (
-            <div className="matrix-scroll">
+            <div className="matrix-scroll" role="region" aria-label="Lịch các sân con theo giờ" tabIndex={0}>
               <table className="matrix-table">
                 <thead>
                   <tr>
@@ -1205,6 +1203,7 @@ export function OwnerSchedule({ admin = false }) {
                             <button
                               type="button"
                               className={`slot matrix-cell owner-cell ${cls}`}
+                              aria-pressed={slot.status === "free" ? isPickingLock : undefined}
                               onClick={() => {
                                 if (slot.status === "free") {
                                   setActiveCell(null);
