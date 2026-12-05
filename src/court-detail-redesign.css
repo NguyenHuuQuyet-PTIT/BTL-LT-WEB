@@ -242,6 +242,7 @@
 .catalog-slot-list { list-style: none; margin: 0; padding: 0; }
 .catalog-subcourts { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 17px; }
 .catalog-subcourts li { padding: 5px 12px; border-radius: 99px; background: #e7f4ee; color: #205840; font-size: .84rem; }
+.catalog-schedule .price-table { white-space: normal; }
 .catalog-schedule .price-table th,
 .catalog-schedule .price-table td { padding-inline: clamp(5px, 1.5vw, 14px); }
 .catalog-schedule-slots { margin-top: 18px; }
