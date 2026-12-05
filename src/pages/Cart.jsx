@@ -293,6 +293,10 @@ export default function Cart() {
     } catch (err) {
       const current = store.getState().cart;
       if (!mountedRef.current || current.scope !== userId || cartFingerprint(current) !== fingerprint) return;
+      if (err.code === "COUPON_EXHAUSTED") {
+        setCouponRequest({ context: couponContext, error: err.message });
+        return;
+      }
       setError(err.message);
       if (err.status === 409) {
         if (quote) setCouponRequest({ context: couponContext, error: "Vui lòng kiểm tra và áp dụng lại mã giảm giá." });

@@ -150,19 +150,19 @@ function CouponEditor({ coupon, onClose, onSaved }) {
 
 function CouponCard({ coupon, onEdit, onToggle, busy }) {
   const status = couponStatus(coupon);
-  const count = coupon.usageCount ?? 0;
+  const redeemed = coupon.redeemedCount ?? 0;
+  const heldExhaustion = status === "exhausted" && redeemed < coupon.usageLimit;
   const canToggle = status !== "expired" && status !== "exhausted";
   return <article className="coupon-card">
     <div className="coupon-card-ticket">
-      <div className="coupon-card-top"><code>{coupon.code}</code><span className={`coupon-state coupon-state-${status}`}>{statusLabels[status]}</span></div>
+      <div className="coupon-card-top"><code>{coupon.code}</code><span className={`coupon-state coupon-state-${status}`} title={heldExhaustion ? "Có lượt đang được giữ cho đơn chờ thanh toán." : undefined}>{statusLabels[status]}</span></div>
       <p className="coupon-cut">{coupon.type === "percent" ? `${coupon.value}%` : money(coupon.value)}</p>
       <h2>{coupon.label || "Ưu đãi đặt sân"}</h2>
     </div>
     <div className="coupon-card-details">
       <dl>
         <div><dt><CalendarDays size={15} aria-hidden="true" /> Áp dụng</dt><dd>{formatDateTime(coupon.startsAt)} – {formatDateTime(coupon.expiresAt)}</dd></div>
-        <div><dt>Lượt đã dùng / giữ</dt><dd>{count}{coupon.usageLimit > 0 && ` / ${coupon.usageLimit}`}</dd></div>
-        {coupon.redeemedCount !== undefined && coupon.redeemedCount !== count && <div><dt>Lượt đã thanh toán</dt><dd>{coupon.redeemedCount}</dd></div>}
+        <div><dt>Lượt đã dùng</dt><dd>{redeemed}{coupon.usageLimit > 0 && ` / ${coupon.usageLimit}`}</dd></div>
         {coupon.perUserLimit > 0 && <div><dt>Mỗi khách</dt><dd>{coupon.perUserLimit} lượt</dd></div>}
         {coupon.minSubtotal > 0 && <div><dt>Đơn tối thiểu</dt><dd>{money(coupon.minSubtotal)}</dd></div>}
         {coupon.type === "percent" && coupon.maxDiscount > 0 && <div><dt>Giảm tối đa</dt><dd>{money(coupon.maxDiscount)}</dd></div>}
