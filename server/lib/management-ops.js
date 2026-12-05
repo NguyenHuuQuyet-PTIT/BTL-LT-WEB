@@ -19,6 +19,7 @@ function shiftVietnamDate(daysDelta) {
 }
 
 export async function getScheduleData({ court, date }) {
+  if (court.directoryOnly) throw httpError(409, "Sân tra cứu chưa mở lịch đặt trên hệ thống.");
   try {
     validateDate(date);
   } catch (error) {
@@ -83,6 +84,7 @@ export async function getScheduleData({ court, date }) {
 }
 
 export async function createOwnerLocks({ court, userId, date, items, note = "", session: existingSession = null }) {
+  if (court.directoryOnly) throw httpError(409, "Sân tra cứu chưa mở lịch đặt trên hệ thống.");
   if (typeof note !== "string" || note.trim().length > 200)
     throw httpError(400, "Ghi chú khóa giờ tối đa 200 ký tự.");
   const cleanNote = note.trim() || "Khóa lịch tại quầy";

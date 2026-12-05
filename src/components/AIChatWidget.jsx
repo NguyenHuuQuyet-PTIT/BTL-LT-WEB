@@ -385,7 +385,7 @@ function ChatSession({ scope, user }) {
       }
       if (Object.hasOwn(data, "discovery")) setDiscovery(data.discovery ?? null);
       append({ role: "assistant", content: reply, discovery: data.discovery,
-        ...(management && { report: data.report, availability: data.availability, proposal: data.proposal }) });
+        ...(management && { report: data.report, bookingDetails: data.bookingDetails, availability: data.availability, proposal: data.proposal }) });
     } catch (sendError) {
       if (!controller.signal.aborted && !resetChangedSession(sendError)) setError(sendError.message || "Chưa gửi được tin nhắn. Bạn thử lại nhé.");
     } finally {
@@ -451,9 +451,20 @@ function ChatSession({ scope, user }) {
   );
 }
 
-function Message({ role, content, report, availability, proposal, discovery, confirmed, confirming, confirmError, anchor, management, onConfirm, onNavigate }) {
+function Message({ role, content, report, bookingDetails, availability, proposal, discovery, confirmed, confirming, confirmError, anchor, management, onConfirm, onNavigate }) {
   return <><div className={`ai-chat-message is-${role}`} data-chat-anchor={anchor}>{role === "assistant" && <span className="ai-chat-message-icon"><Sparkles size={14} /></span>}<p>{content}</p></div>
     {report && <div className="ai-manage-card"><strong>Báo cáo sân của bạn</strong><dl><div><dt>Sân đang hoạt động</dt><dd>{report.courtCount}</dd></div><div><dt>Lượt đặt</dt><dd>{report.totalBookings}</dd></div><div><dt>Đã thanh toán</dt><dd>{money(report.paidRevenue)}</dd></div><div><dt>Doanh thu dự kiến</dt><dd>{money(report.estimatedRevenue)}</dd></div></dl></div>}
+    {management && bookingDetails?.items.length > 0 && <div className="ai-manage-card">
+      <strong>Lịch đã đặt trong báo cáo</strong>
+      <ul className="ai-manage-bookings">
+        {bookingDetails.items.map((item) => <li key={item.id}>
+          <b>{item.customerName}</b>
+          <span>{item.courtName}{item.subCourt ? ` · ${item.subCourt}` : ""}</span>
+          <small>{formatDate(item.date)} · {time(item.startMinute)} · {item.paid ? "Đã thanh toán" : "Chưa thanh toán"}</small>
+        </li>)}
+      </ul>
+      {bookingDetails.total > bookingDetails.items.length && <small>Còn {bookingDetails.total - bookingDetails.items.length} khung giờ trong báo cáo.</small>}
+    </div>}
     {availability && <div className="ai-manage-card"><strong>{availability.court.name} · {formatDate(availability.date)}</strong><p>{availability.free.length ? `${availability.free.length} khung giờ trống (30 phút):` : "Không có khung giờ trống."}</p><div className="ai-manage-slots">{availability.free.slice(0, 12).map(({ subCourt, startMinute }) => <span key={`${subCourt}:${startMinute}`}>{subCourt} · {time(startMinute)}</span>)}</div>{availability.free.length > 12 && <small>Và {availability.free.length - 12} khung giờ khác trong lịch quản lý.</small>}</div>}
     {discovery?.courts?.length > 0 && <DiscoveryCard discovery={discovery} management={management} onNavigate={onNavigate} />}
     {management && proposal && <ProposalCard proposal={proposal} confirmed={confirmed} confirming={confirming} error={confirmError} onConfirm={onConfirm} />}

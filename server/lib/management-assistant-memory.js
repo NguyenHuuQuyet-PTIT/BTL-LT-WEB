@@ -15,6 +15,8 @@ const rangeFollowups = [
   [/^(?:tat ca|toan bo|tu truoc toi nay)$/, "all"],
 ];
 const allCourtsFollowup = /^(?:tat ca san|ca cac san|toan bo san|toan he thong)$/;
+const bookedByQuestion = /^(?:nhung |co )?ai (?:da |vua )?dat(?: (?:san|lich|gio|cho))?$/;
+const bookedByList = /^(?:danh sach|ten) (?:(?:khach|nguoi) (?:da )?dat(?: (?:san|lich|gio|cho))?|(?:don|luot) dat)$/;
 
 function memoryKey(req) {
   const secret = process.env.JWT_SECRET;
@@ -87,6 +89,13 @@ export function classifyManagementTurn({ message, history, memory, today = vietn
   const proposalReference = /^(?:thao tac|de xuat) (?:do|ay)$/.test(subjectReference);
   const reportReference = /^(?:bao cao|doanh thu) (?:do|ay)$/.test(subjectReference);
   const scheduleReference = /^(?:lich|lich trong) (?:do|ay)$/.test(subjectReference);
+  const bookingQuestion = words.replace(/^(?:cho (?:toi|minh) )?(?:xem|liet ke|kiem tra) /, "")
+    .replace(/ (?:v|vay|the|roi|a|nhe|nha)$/, "");
+  if (bookedByQuestion.test(bookingQuestion) || bookedByList.test(bookingQuestion)) {
+    return memory?.kind === "report"
+      ? { kind: "bookingDetails", args: { range: memory.range, courtName: memory.courtName }, courtId: memory.courtId }
+      : { kind: "bookingDetailsNeedsReport" };
+  }
   if (memory?.kind === "proposal" && (sameSubject || proposalReference)) return { kind: "ack" };
   if (memory?.kind === "report") {
     const period = words.replace(/^(?:the |con )?(?:xem )?(?:bao cao |doanh thu )?/, "").replace(/ (?:thi sao|nhe|nha|di)$/, "");

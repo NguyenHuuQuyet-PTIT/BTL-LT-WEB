@@ -102,6 +102,9 @@
 .ai-manage-card dl div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid #edf5f2; }
 .ai-manage-card dd { margin: 0; color: #067b6f; font-weight: 700; }
 .ai-manage-card p { margin: 8px 0; }
+.ai-manage-bookings { margin: 8px 0; padding: 0; list-style: none; }
+.ai-manage-bookings li { display: grid; gap: 1px; padding: 6px 0; border-top: 1px solid #edf5f2; overflow-wrap: anywhere; }
+.ai-manage-bookings small { color: #52706b; }
 .ai-manage-slots { display: flex; flex-wrap: wrap; gap: 5px; }
 .ai-manage-slots span { padding: 4px 7px; border-radius: 7px; background: #edf8f4; color: #226b62; }
 .ai-proposal { border-color: #a8ded0; background: linear-gradient(145deg, #f3fcf8, #fff); }

@@ -1,5 +1,5 @@
 import { Booking } from "../models/Booking.js";
-import { Court, SPORTS } from "../models/Court.js";
+import { Court, SPORTS, bookableCourt } from "../models/Court.js";
 import { forecastForAssistant } from "../routes/weather.js";
 import { assessWeatherSlots } from "../../src/lib/weather-suggestions.js";
 import { isShortAcknowledgement, normalizeMessage, recentCourtRecommendation, refersToCourtRecommendation } from "./assistant-topics.js";
@@ -361,7 +361,7 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
 
   if (user && user.role !== "admin" && (user.role !== "owner" || !validId(String(user._id)))) return null;
   const scope = user?.role === "owner" ? { owner: user._id } : {};
-  const catalog = await Court.find({ ...scope, active: true }).sort({ _id: 1 }).limit(maxCourts + 1)
+  const catalog = await Court.find({ ...scope, active: true, ...bookableCourt }).sort({ _id: 1 }).limit(maxCourts + 1)
     .select("name sport city district address openMinute closeMinute subCourts").lean();
   const courtsById = new Map(catalog.slice(0, maxCourts).map((court) => [String(court._id), court]));
   const byName = namesInText([...courtsById.values()], words);
@@ -388,7 +388,7 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
   if (ordinalCourt && !activeCourtId) return resultFor("Bạn chọn một sân trong danh sách vừa gợi ý hoặc gửi tên sân nhé.", state);
   let candidates = [...courtsById.values()];
   if (activeCourtId) {
-    const selected = courtsById.get(activeCourtId) || await Court.findOne({ ...scope, _id: activeCourtId, active: true })
+    const selected = courtsById.get(activeCourtId) || await Court.findOne({ ...scope, _id: activeCourtId, active: true, ...bookableCourt })
       .select("name sport city district address openMinute closeMinute subCourts").lean();
     if (!selected) return resultFor("Sân này hiện không có trong phạm vi tìm kiếm. Bạn có thể chọn sân khác nhé.", state);
     candidates = [selected];

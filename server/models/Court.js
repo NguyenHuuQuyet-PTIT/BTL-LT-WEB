@@ -53,9 +53,9 @@ const courtSchema = new mongoose.Schema(
     description: { type: String, trim: true, maxlength: 2000, default: "" },
     imageUrl: { type: String, trim: true, maxlength: 500, default: "" },
     contactPhone: { type: String, trim: true, maxlength: 30, default: "" },
-    pricePerHour: { type: Number, required: true, min: 0, max: 100000000 },
-    openMinute: { type: Number, required: true, min: 0, max: 1410 },
-    closeMinute: { type: Number, required: true, min: 30, max: 1440 },
+    pricePerHour: { type: Number, required: function () { return !this.directoryOnly; }, min: 0, max: 100000000 },
+    openMinute: { type: Number, required: function () { return !this.directoryOnly; }, min: 0, max: 1410 },
+    closeMinute: { type: Number, required: function () { return !this.directoryOnly; }, min: 30, max: 1440 },
     subCourts: { type: [String], default: () => ["Sân 1"] },
     priceRules: { type: [priceRuleSchema], default: () => [] },
     amenities: { type: [String], default: () => [] },
@@ -65,6 +65,7 @@ const courtSchema = new mongoose.Schema(
     ratingCount: { type: Number, default: 0, min: 0 },
     seedKey: { type: String, trim: true },
     catalogImported: { type: Boolean, default: false },
+    directoryOnly: { type: Boolean, default: false },
     referencePrice: { type: String, trim: true, maxlength: 200, default: "" },
     referenceReview: { type: String, trim: true, maxlength: 500, default: "" },
     active: { type: Boolean, default: true, index: true },
@@ -78,3 +79,4 @@ courtSchema.index(
 );
 
 export const Court = mongoose.model("Court", courtSchema);
+export const bookableCourt = { directoryOnly: { $ne: true } };

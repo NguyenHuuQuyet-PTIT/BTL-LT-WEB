@@ -3,7 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
 import crypto from "node:crypto";
 import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
-import { Court } from "../models/Court.js";
+import { Court, bookableCourt } from "../models/Court.js";
 import { User } from "../models/User.js";
 import { requireAuth } from "../middleware/auth.js";
 import { getSlotPrice, isFutureSlot, validateBooking } from "../lib/slots.js";
@@ -63,7 +63,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
     throw httpError(400, "Ghi chú tối đa 200 ký tự.");
   }
   const cleanNote = note.trim();
-  const court = await Court.findOne({ _id: courtId, active: true }).lean();
+  const court = await Court.findOne({ _id: courtId, active: true, ...bookableCourt }).lean();
   if (!court) throw httpError(404, "Sân không còn hoạt động.");
   const courtSubCourts =
     Array.isArray(court.subCourts) && court.subCourts.length
@@ -191,7 +191,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
     await session.withTransaction(async () => {
       // Serialize new bookings with court edits and visibility changes.
       const currentCourt = await Court.updateOne(
-        { _id: court._id, active: true, updatedAt: court.updatedAt ?? null },
+        { _id: court._id, active: true, ...bookableCourt, updatedAt: court.updatedAt ?? null },
         { $inc: { __v: 1 } },
         { session, timestamps: false },
       );

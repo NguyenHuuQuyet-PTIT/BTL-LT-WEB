@@ -1,7 +1,7 @@
 import { Router } from "express";
 import mongoose from "mongoose";
 import { rateLimit } from "express-rate-limit";
-import { Court, SPORTS } from "../models/Court.js";
+import { Court, SPORTS, bookableCourt } from "../models/Court.js";
 import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { Review, recomputeCourtRating } from "../models/Review.js";
 import { Upload } from "../models/Upload.js";
@@ -157,6 +157,10 @@ function normalizeSubCourtPhotos(value, subCourts) {
 }
 
 function publicCourt(court) {
+  if (court.directoryOnly) {
+    const { _id, name, sport, city, district, address, imageUrl } = court;
+    return { _id, name, sport, city, district, address, imageUrl, directoryOnly: true, bookingEnabled: false };
+  }
   const { seedKey, ...details } = court;
   const subCourts =
     Array.isArray(court.subCourts) && court.subCourts.length
@@ -312,12 +316,15 @@ courtsRouter.get("/", async (req, res) => {
     throw httpError(400, "Khoảng giá không hợp lệ.");
   }
   if (minPrice !== null || maxPrice !== null) {
+    Object.assign(query, bookableCourt);
     query.pricePerHour = {
       ...(minPrice !== null ? { $gte: minPrice } : {}),
       ...(maxPrice !== null ? { $lte: maxPrice } : {}),
     };
   }
+  if (["price_asc", "price_desc"].includes(req.query.sort)) Object.assign(query, bookableCourt);
   if (req.query.availableOnly === "1") {
+    Object.assign(query, bookableCourt);
     const targetDate = typeof req.query.date === "string" && req.query.date ? req.query.date : vietnamNowParts().today;
     try {
       validateDate(targetDate);
@@ -421,6 +428,7 @@ courtsRouter.get("/:id", async (req, res) => {
     .lean();
   if (!court) throw httpError(404, "Không tìm thấy sân.");
   const detail = publicCourt(court);
+  if (court.directoryOnly) return res.json({ court: detail });
   const priceTable = buildCourtPriceTable(detail);
   const hourlyPrices = priceTable.map((row) => row.pricePerHour);
   res.json({
@@ -439,6 +447,7 @@ courtsRouter.get("/:id/availability", async (req, res) => {
   const court = await Court.findOne({
     _id: req.params.id,
     active: true,
+    ...bookableCourt,
   }).lean();
   if (!court) throw httpError(404, "Không tìm thấy sân.");
   try {

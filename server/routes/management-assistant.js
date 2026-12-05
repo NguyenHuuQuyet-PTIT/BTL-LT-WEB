@@ -2,7 +2,7 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { requireAuth, requireManager, resolveAuthUser } from "../middleware/auth.js";
 import { AssistantProposal } from "../models/AssistantProposal.js";
-import { Court } from "../models/Court.js";
+import { Court, bookableCourt } from "../models/Court.js";
 import { assistantQuota } from "../lib/assistant-quota.js";
 import { buildRevenueStats, getScheduleData } from "../lib/management-ops.js";
 import { httpError } from "../lib/http.js";
@@ -33,15 +33,15 @@ const normalize = (value) => value.normalize("NFC").trim().replace(/\s+/gu, " ")
 
 async function findCourt(user, courtName) {
   if (typeof courtName !== "string" || !courtName.trim() || courtName.length > 100) return null;
-  const courts = await Court.find(scope(user)).select("name sport active city subCourts openMinute closeMinute").lean();
+  const courts = await Court.find({ ...scope(user), ...bookableCourt }).select("name sport active city subCourts openMinute closeMinute").lean();
   const matches = courts.filter((court) => normalize(court.name) === normalize(courtName));
   return matches.length === 1 ? matches[0] : null;
 }
 
-async function report(user, args, rememberedCourtId) {
+async function report(user, args, rememberedCourtId, includeBookingDetails = false) {
   if (!args || !["all", "7d", "30d", "month"].includes(args.range) || typeof args.courtName !== "string") throw httpError(400, "Yêu cầu báo cáo không hợp lệ.");
   const filter = rememberedCourtId ? { ...scope(user), _id: rememberedCourtId } : scope(user);
-  const courts = await Court.find(filter).select("name active").lean();
+  const courts = await Court.find({ ...filter, ...bookableCourt }).select("name active").lean();
   const singleCourt = Boolean(rememberedCourtId || args.courtName.trim());
   const selected = !rememberedCourtId && singleCourt
     ? courts.filter((court) => normalize(court.name) === normalize(args.courtName))
@@ -50,6 +50,20 @@ async function report(user, args, rememberedCourtId) {
     return { reply: "Mình chưa xác định được sân thuộc quyền quản lý. Bạn hãy cho biết chính xác tên sân nhé." };
   }
   const data = await buildRevenueStats({ courtIds: selected.map((court) => court._id), activeCourtCount: selected.filter((court) => court.active).length, range: args.range });
+  if (includeBookingDetails) {
+    return {
+      selectedCourt: singleCourt ? selected[0] : null,
+      reply: data.totalBookings ? "Đây là các khung giờ đã đặt trong báo cáo bạn vừa xem." : "Kỳ báo cáo vừa xem chưa có khung giờ đã đặt.",
+      bookingDetails: {
+        total: data.totalBookings,
+        items: data.recent.slice(0, 12).map((booking) => ({
+          id: String(booking._id), customerName: booking.user?.name || "Tên khách không còn lưu",
+          courtName: booking.court?.name || "Sân thể thao", subCourt: booking.subCourt,
+          date: booking.date, startMinute: booking.startMinute, paid: booking.paymentStatus === "paid",
+        })),
+      },
+    };
+  }
   return { reply: "Đây là báo cáo tính từ dữ liệu sân thuộc quyền của bạn.", selectedCourt: singleCourt ? selected[0] : null, report: {
     range: args.range, courtCount: data.courtCount, totalBookings: data.totalBookings, paidBookings: data.paidBookings,
     estimatedRevenue: data.estimatedRevenue, paidRevenue: data.paidRevenue, courtBreakdown: data.courtBreakdown,
@@ -58,12 +72,12 @@ async function report(user, args, rememberedCourtId) {
 
 async function availability(user, args, rememberedCourtId) {
   if (!rememberedCourtId && typeof args?.courtName === "string" && !args.courtName.trim()) {
-    const courts = await Court.find({ ...scope(user), active: true }).select("name sport city").sort({ name: 1 }).limit(21).lean();
+    const courts = await Court.find({ ...scope(user), active: true, ...bookableCourt }).select("name sport city").sort({ name: 1 }).limit(21).lean();
     if (!courts.length) return { reply: "Chưa có sân đang hoạt động trong phạm vi quản lý của bạn." };
     return { reply: `Bạn có thể chọn một sân để mình kiểm tra lịch: ${courts.slice(0, 20).map((court) => `${court.name} (${court.sport}, ${court.city})`).join("; ")}.${courts.length > 20 ? " Danh sách đang hiển thị 20 sân đầu." : ""} Bạn muốn xem sân nào?` };
   }
   const court = rememberedCourtId
-    ? await Court.findOne({ ...scope(user), _id: rememberedCourtId }).select("name sport active city subCourts openMinute closeMinute").lean()
+    ? await Court.findOne({ ...scope(user), _id: rememberedCourtId, ...bookableCourt }).select("name sport active city subCourts openMinute closeMinute").lean()
     : await findCourt(user, args?.courtName);
   if (!court) return { reply: "Mình chưa xác định được sân thuộc quyền quản lý. Bạn hãy cho biết chính xác tên sân nhé." };
   const data = await getScheduleData({ court, date: args?.date });
@@ -105,6 +119,9 @@ managementAssistantRouter.post("/chat", rateLimit({ windowMs: 10 * 60 * 1000, li
   };
   if (turn.kind === "outside") return send({ reply: scopeReply });
   if (turn.kind === "invalidDate") return send({ reply: "Ngày này không hợp lệ. Bạn gửi lại theo dạng ngày/tháng/năm nhé." });
+  if (turn.kind === "bookingDetailsNeedsReport") {
+    return send({ reply: "Bạn mở báo cáo theo sân và kỳ muốn xem, rồi hỏi mình ai đã đặt. Ví dụ: Xem báo cáo doanh thu 7 ngày qua." });
+  }
 
   const discoveryContext = memory?.kind === "discovery" ? memory.context
     : memory?.kind === "availability" ? {
@@ -138,9 +155,9 @@ managementAssistantRouter.post("/chat", rateLimit({ windowMs: 10 * 60 * 1000, li
       : "Được. Bạn muốn xem lịch trống hay báo cáo doanh thu?";
     return send({ reply });
   }
-  const sendReport = async (args, rememberedCourtId) => {
-    const { selectedCourt, ...output } = await report(req.user, args, rememberedCourtId);
-    return send(output, output.report ? {
+  const sendReport = async (args, rememberedCourtId, includeBookingDetails = false) => {
+    const { selectedCourt, ...output } = await report(req.user, args, rememberedCourtId, includeBookingDetails);
+    return send(output, output.report || output.bookingDetails ? {
       kind: "report", range: args.range, courtName: selectedCourt?.name ?? "",
       courtId: selectedCourt ? String(selectedCourt._id) : null,
     } : null);
@@ -151,10 +168,11 @@ managementAssistantRouter.post("/chat", rateLimit({ windowMs: 10 * 60 * 1000, li
       kind: "availability", courtId: output.availability.court.id, courtName: output.availability.court.name, date: output.availability.date,
     } : null);
   };
-  if (turn.kind === "report" || turn.kind === "availability") {
+  if (["report", "bookingDetails", "availability"].includes(turn.kind)) {
     await assistantQuota.consume(req.ip, Date.now(), "management");
     await refreshManager(req);
-    return turn.kind === "report" ? sendReport(turn.args, turn.courtId) : sendAvailability(turn.args, turn.courtId);
+    return turn.kind === "availability" ? sendAvailability(turn.args, turn.courtId)
+      : sendReport(turn.args, turn.courtId, turn.kind === "bookingDetails");
   }
   if (!turn.relevant && !discoveryContext?.criteria) return send({ reply: scopeReply });
   const key = process.env.MANAGEMENT_OPENAI_API_KEY?.trim();

@@ -38,7 +38,7 @@ export function CourtVisual({ court, className = "", thumbnail = false }) {
       <img
         className={className}
         src={imageUrl}
-        alt={`Hình ảnh ${court.name}`}
+        alt={court.directoryOnly ? `Ảnh minh họa ${court.sport.toLowerCase()}` : `Hình ảnh ${court.name}`}
         loading="lazy"
         onError={() => setFailedImages((images) => [...images, imageUrl])}
       />
@@ -54,7 +54,7 @@ export function CourtVisual({ court, className = "", thumbnail = false }) {
 }
 
 export function CourtCard({ court, date }) {
-  const locationText = court.catalogImported ? court.address : [court.address, court.district, court.city]
+  const locationText = court.catalogImported || court.directoryOnly ? court.address : [court.address, court.district, court.city]
     .filter(Boolean)
     .join(", ");
   const subCount = court.subCourts?.length || 1;
@@ -71,7 +71,7 @@ export function CourtCard({ court, date }) {
       >
         <CourtVisual court={court} thumbnail />
         <span className="sport-label">{court.sport}</span>
-        <span className="court-online-badge">{court.catalogImported ? "Lịch tham khảo" : "Đặt online"}</span>
+        <span className="court-online-badge">{court.directoryOnly ? "Ảnh minh họa" : court.catalogImported ? "Lịch tham khảo" : "Đặt online"}</span>
       </Link>
       <div className="court-card-content">
         <h3>
@@ -82,7 +82,7 @@ export function CourtCard({ court, date }) {
         <p className="court-address">
           <MapPin size={15} /> <span>{locationText}</span>
         </p>
-        {Number.isInteger(court.openMinute) && Number.isInteger(court.closeMinute) && (
+        {!court.directoryOnly && Number.isInteger(court.openMinute) && Number.isInteger(court.closeMinute) && (
           <p className="court-hours">
             <Clock3 size={14} /> {time(court.openMinute)} – {time(court.closeMinute)} · {subCount} sân
             {court.ratingCount > 0 && (
@@ -93,11 +93,11 @@ export function CourtCard({ court, date }) {
           </p>
         )}
         <div className="court-card-bottom">
-          <div className="court-card-price">
+          {!court.directoryOnly && <div className="court-card-price">
             {hasPriceRange && <small className="price-from">Từ </small>}
             <strong>{money(hasPriceRange ? court.minPricePerHour : court.pricePerHour)}</strong>
             <small> / giờ</small>
-          </div>
+          </div>}
           <Link
             className="court-link"
             to={`/courts/${court._id}${date ? `?date=${date}` : ""}`}
