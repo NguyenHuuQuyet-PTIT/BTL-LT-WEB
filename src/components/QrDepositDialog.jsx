@@ -1,328 +1,257 @@
-import { useEffect, useRef, useState } from "react";
-import { Check, CheckCircle2, Clock3, Copy, Loader2, QrCode, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Check, CheckCircle2, Clock3, Copy, Loader2, QrCode, ShieldCheck, X } from "lucide-react";
 import { api } from "../lib/api";
-import { money } from "../lib/format";
+import { formatDateTime, money } from "../lib/format";
+import { isOrderPaid, isPaymentUnavailable, readOrderPayment, watchOrderPayment } from "../lib/orderPayment";
 import { ErrorNotice } from "./Common";
-import "../court-detail-redesign.css";
+import "../pages/Checkout.css";
 
-function formatCountdown(expiresAt, nowMs) {
-  if (!expiresAt) return "";
-  const diffSec = Math.max(0, Math.floor((new Date(expiresAt).getTime() - nowMs) / 1000));
-  const mins = String(Math.floor(diffSec / 60)).padStart(2, "0");
-  const secs = String(diffSec % 60).padStart(2, "0");
-  return `${mins}:${secs}`;
+export function QrDepositDialog({ open, order, ...props }) {
+  if (!open || !order?.bookingCode) return null;
+  return <PaymentDialog key={`${order.userId ?? "customer"}:${order.bookingCode}`} order={order} {...props} />;
 }
 
-export function QrDepositDialog({
-  open,
+function PaymentDialog({
   order,
   onClose,
   onClaimed,
   mode = "bookings",
-  initialPayment = null,
+  initialPayment,
   onPaid,
+  onViewBooking,
   onCancelHold,
-  onExpired,
+  onUnavailable,
   cancellingHold = false,
 }) {
+  const { bookingCode: code, userId } = order;
   const dialogRef = useRef(null);
-  const [payment, setPayment] = useState(initialPayment);
-  const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const watcherRef = useRef(null);
+  const callbacks = useRef({ onPaid, onUnavailable });
+  callbacks.current = { onPaid, onUnavailable };
+  const titleId = useId();
+  const [status, setStatus] = useState(null);
+  const [quote, setQuote] = useState(null);
   const [error, setError] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
+  const [claiming, setClaiming] = useState(false);
+  const [claimSent, setClaimSent] = useState(false);
   const [copiedField, setCopiedField] = useState("");
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  const code = order?.bookingCode || "";
+  const [nowMs, setNowMs] = useState(Date.now);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    if (open) {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let bankDetails = initialPayment?.bookingCode === code ? initialPayment : null;
+    let loadingQuote = false;
+    let latest = null;
+    let failures = 0;
+
+    function onError(reason) {
+      if (controller.signal.aborted) return;
+      if (isPaymentUnavailable(reason)) {
+        setUnavailable(true);
+        setQuote(null);
+        controller.abort();
+        watcherRef.current?.stop();
+        callbacks.current.onUnavailable?.(code, reason);
+      }
+      failures += 1;
+      if (!latest || failures >= 3 || isPaymentUnavailable(reason)) setError(reason.message);
+    }
+
+    async function onStatus(next) {
+      if (controller.signal.aborted) return;
+      latest = next;
+      failures = 0;
+      setStatus(next);
       setError("");
-      setCopiedField("");
-      setNowMs(Date.now());
-      if (initialPayment && (!code || initialPayment.bookingCode === code)) {
-        setPayment(initialPayment);
+      if (isOrderPaid(next)) {
+        callbacks.current.onPaid?.(code);
+        return;
       }
-      dialogRef.current?.showModal();
-    } else {
-      dialogRef.current?.close();
-    }
-  }, [open, code, initialPayment]);
-
-  useEffect(() => {
-    if (!open || !code) return;
-    let active = true;
-    let settled = false;
-    let failCount = 0;
-
-    async function fetchPayment(initial = false) {
-      if (initial) setLoading(true);
+      if (next.paymentStatus !== "unpaid" || loadingQuote) return;
+      if (bankDetails?.amount === next.amount) {
+        setQuote(bankDetails);
+        return;
+      }
+      setQuote(null);
+      loadingQuote = true;
       try {
-        const data = await api(
-          `/bookings/group/${encodeURIComponent(code)}/payment`,
-          order?.userId ? { headers: { "X-Cart-User": order.userId } } : {},
-        );
-        if (!active) return;
-        failCount = 0;
-        setError("");
-        setPayment(data);
-        if (data.paymentStatus === "paid" && !settled) {
-          settled = true;
-          onClaimed?.();
-          onPaid?.(code);
+        const nextQuote = await readOrderPayment(code, userId, { withQr: true, signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if (isOrderPaid(nextQuote) || nextQuote.paymentStatus !== "unpaid") {
+          watcherRef.current?.refresh();
+        } else if (latest.paymentStatus === "unpaid" && latest.amount === nextQuote.amount) {
+          bankDetails = nextQuote;
+          setQuote(nextQuote);
         }
-      } catch (err) {
-        if (!active) return;
-        if (err.status === 410 && !settled) {
-          settled = true;
-          onExpired?.(err.message);
-          return;
-        }
-        failCount += 1;
-        if (initial || failCount >= 3) {
-          setError(err.message);
-        }
+      } catch (reason) {
+        if (isPaymentUnavailable(reason)) onError(reason);
+        else if (!controller.signal.aborted) setError(reason.message);
       } finally {
-        if (active && initial) setLoading(false);
+        loadingQuote = false;
       }
     }
 
-    const hasPrefetched = Boolean(
-      initialPayment && initialPayment.bookingCode === code,
-    );
-    fetchPayment(!hasPrefetched);
-    const timer = setInterval(() => {
-      if (!settled) fetchPayment(false);
-    }, 3000);
+    watcherRef.current = watchOrderPayment(code, userId, { onStatus, onError });
     return () => {
-      active = false;
-      clearInterval(timer);
+      controller.abort();
+      watcherRef.current?.stop();
+      watcherRef.current = null;
     };
-  }, [open, code, order?.userId]);
+  }, [code, userId, initialPayment, retry]);
 
-  const holdExpiresAt = payment?.holdExpiresAt || order?.holdExpiresAt || null;
-  const displayAmount = payment?.amount ?? Number(order?.totalPrice || 0);
-  const currentStatus = payment?.paymentStatus || order?.paymentStatus || "unpaid";
-  const countdownText =
-    holdExpiresAt && currentStatus !== "paid"
-      ? formatCountdown(holdExpiresAt, nowMs)
-      : "";
+  const paid = isOrderPaid(status);
+  const holdExpiresAt = status ? status.holdExpiresAt : order.holdExpiresAt;
+  const remaining = holdExpiresAt ? new Date(holdExpiresAt).getTime() - nowMs : null;
+  const expired = remaining !== null && remaining <= 0;
+  const countdown = remaining !== null && remaining > 0
+    ? [Math.floor(Math.ceil(remaining / 1000) / 60), Math.ceil(remaining / 1000) % 60].map((piece) => String(piece).padStart(2, "0")).join(":")
+    : "";
+  const amount = status?.amount ?? order.totalPrice;
+  const reviewing = !paid && (status?.paymentStatus === "pending_review" || claimSent);
+  const currentQuote = quote?.amount === status?.amount ? quote : null;
+  const showQr = Boolean(!unavailable && !expired && !paid && !reviewing && status?.paymentStatus === "unpaid" && currentQuote?.configured && currentQuote.qrDataUrl);
 
   useEffect(() => {
-    if (!open || !holdExpiresAt || currentStatus === "paid") return;
+    if (!holdExpiresAt || paid || unavailable) return;
     const tick = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(tick);
-  }, [open, holdExpiresAt, currentStatus]);
+  }, [holdExpiresAt, paid, unavailable]);
+
+  useEffect(() => {
+    if (!copiedField) return;
+    const timer = setTimeout(() => setCopiedField(""), 1800);
+    return () => clearTimeout(timer);
+  }, [copiedField]);
 
   async function copyText(field, value) {
-    if (!value) return;
     try {
-      await navigator.clipboard?.writeText(String(value));
+      await navigator.clipboard.writeText(String(value));
       setCopiedField(field);
-      setTimeout(() => {
-        setCopiedField((cur) => (cur === field ? "" : cur));
-      }, 1800);
     } catch {
-      /* Clipboard optional */
+      setError("Không thể sao chép tự động. Bạn có thể sao chép thông tin hiển thị trên màn hình.");
     }
   }
 
   async function claimPayment() {
-    if (!code) return;
-    setBusy(true);
+    if (!showQr || claiming) return;
+    setClaiming(true);
     setError("");
     try {
-      await api(
-        `/bookings/group/${encodeURIComponent(code)}/deposit-claim`,
-        { method: "PATCH", ...(order?.userId ? { headers: { "X-Cart-User": order.userId } } : {}) },
-      );
-      setPayment((cur) => (cur ? { ...cur, paymentStatus: "pending_review" } : cur));
+      await api(`/bookings/group/${encodeURIComponent(code)}/deposit-claim`, {
+        method: "PATCH",
+        ...(userId && { headers: { "X-Cart-User": userId } }),
+      });
+      setClaimSent(true);
       onClaimed?.();
-    } catch (err) {
-      setError(err.message);
+      watcherRef.current?.refresh();
+    } catch (reason) {
+      setError(reason.message);
+      watcherRef.current?.refresh();
     } finally {
-      setBusy(false);
+      setClaiming(false);
     }
   }
 
-  return (
-    <dialog
-      ref={dialogRef}
-      className="dialog qr-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === dialogRef.current) onClose();
-      }}
-    >
-      {order && (
-        <div className="dialog-body qr-dialog-body">
-          <div className="qr-dialog-head">
-            <div>
-              <span className="section-kicker">THANH TOÁN VIETQR</span>
-              <h2>Chuyển khoản đặt sân</h2>
-              <p className="qr-heading-note">Quét mã hoặc chuyển khoản theo thông tin bên dưới.</p>
-            </div>
-            <div className="qr-head-right">
-              {countdownText && (
-                <span className="qr-countdown-pill" title="Thời gian giữ khung giờ">
-                  <Clock3 size={13} /> Giữ chỗ: <strong className="rev-num">{countdownText}</strong>
-                </span>
-              )}
-              <button
-                type="button"
-                className="qr-close-btn"
-                aria-label="Đóng mã QR"
-                onClick={onClose}
-              >
-                <X size={18} />
-              </button>
-            </div>
-          </div>
-
-          {error && <ErrorNotice message={error} />}
-
-          {loading ? (
-            <div className="skeleton skeleton-detail" />
-          ) : currentStatus === "paid" ? (
-            <div className="qr-paid-state" role="status">
-              <CheckCircle2 size={36} />
-              <div>
-                <strong>Thanh toán thành công! Sân đã được xác nhận.</strong>
-                <p>
-                  Đơn <strong>{code}</strong> đã hoàn tất thanh toán đủ{" "}
-                  <strong>{money(displayAmount)}</strong>.
-                  {mode === "cart" ? " Đang chuyển sang lịch đặt..." : ""}
-                </p>
-              </div>
-            </div>
-          ) : payment && !payment.configured ? (
-            <div className="qr-unconfigured">
-              <p>
-                Tài khoản ngân hàng nhận VietQR chưa được cấu hình trên máy chủ (<code>PAYMENT_BANK_CODE</code>,{" "}
-                <code>PAYMENT_ACCOUNT_NO</code>). Sau khi cấu hình trong <code>.env</code>, mã QR động sẽ tự sinh tại đây.
-              </p>
-              <p>
-                Số tiền cần thanh toán: <strong>{money(displayAmount)}</strong> · Mã đơn: <strong>{code}</strong>
-              </p>
-            </div>
-          ) : payment ? (
-            <div className="qr-card-box">
-              <div className="qr-svg-wrap" aria-label={`Mã VietQR đơn ${code}`}>
-                <img
-                  src={payment.qrDataUrl}
-                  alt={`Mã VietQR thanh toán đơn ${code}`}
-                  width="180"
-                  height="180"
-                />
-                <span className="qr-brand-tag">
-                  <QrCode size={13} /> VietQR · NAPAS247
-                </span>
-              </div>
-
-              <div className="qr-bank-details">
-                <div className="qr-bank-row">
-                  <span>Ngân hàng</span>
-                  <strong>{payment.bankName}</strong>
-                </div>
-                <div className="qr-bank-row">
-                  <span>Số tài khoản</span>
-                  <div className="qr-val-copy">
-                    <strong className="rev-num">{payment.accountNo}</strong>
-                    <button
-                      type="button"
-                      className="qr-mini-copy"
-                      aria-label="Sao chép số tài khoản"
-                      onClick={() => copyText("account", payment.accountNo)}
-                    >
-                      {copiedField === "account" ? <Check size={12} /> : <Copy size={12} />}
-                      {copiedField === "account" ? "Đã chép" : "Chép"}
-                    </button>
-                  </div>
-                </div>
-                {payment.accountName && (
-                  <div className="qr-bank-row">
-                    <span>Chủ tài khoản</span>
-                    <strong>{payment.accountName}</strong>
-                  </div>
-                )}
-                <div className="qr-bank-row">
-                  <span>Số tiền</span>
-                  <strong className="qr-amount rev-num">{money(displayAmount)}</strong>
-                </div>
-                <div className="qr-bank-row is-last">
-                  <span>Nội dung CK</span>
-                  <div className="qr-val-copy">
-                    <strong className="qr-code-tag">{code}</strong>
-                    <button
-                      type="button"
-                      className="qr-mini-copy is-accent"
-                      onClick={() => copyText("code", code)}
-                    >
-                      {copiedField === "code" ? <Check size={12} /> : <Copy size={12} />}
-                      {copiedField === "code" ? "Đã chép" : "Sao chép"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-
-          {currentStatus !== "paid" && payment?.configured && (
-            <div className="qr-status-live">
-              <Loader2 size={15} className="spin" />
-              <span>
-                {currentStatus === "pending_review"
-                  ? "Đã báo chuyển khoản! Đang chờ hệ thống tự đối soát hoặc quản trị viên / chủ sân xác nhận..."
-                  : payment.webhookEnabled
-                    ? "Giữ chỗ 30 phút. Chuyển khoản đúng mã để hệ thống tự động xác nhận, hoặc bấm \"Tôi đã chuyển khoản đủ\" để quản trị viên / chủ sân duyệt."
-                    : "Giữ chỗ 30 phút. Sau khi chuyển khoản, bấm \"Tôi đã chuyển khoản đủ\" để quản trị viên / chủ sân xác nhận sân cho bạn."}
-              </span>
-            </div>
-          )}
-
-          <div className="qr-dialog-footer">
-            <div className="qr-footer-left">
-              {mode === "cart" && currentStatus !== "paid" && onCancelHold && (
-                <button
-                  type="button"
-                  className="button button-secondary danger-text"
-                  disabled={cancellingHold}
-                  onClick={onCancelHold}
-                >
-                  {cancellingHold ? "Đang gửi..." : "Yêu cầu hủy giữ chỗ"}
-                </button>
-              )}
-            </div>
-            <div className="qr-footer-right">
-              <button type="button" className="button button-secondary" onClick={onClose}>
-                {mode === "cart" && currentStatus !== "paid" ? "Thu gọn" : "Đóng"}
-              </button>
-              {mode === "cart" && currentStatus === "paid" && onPaid && (
-                <button
-                  type="button"
-                  className="button button-primary"
-                  onClick={() => onPaid(code)}
-                >
-                  Xem lịch đặt ngay
-                </button>
-              )}
-              {currentStatus === "unpaid" && (
-                <button
-                  type="button"
-                  className="button button-primary"
-                  disabled={busy || loading}
-                  onClick={claimPayment}
-                >
-                  {busy ? "Đang gửi..." : "Tôi đã chuyển khoản đủ"}
-                </button>
-              )}
-            </div>
-          </div>
+  const retryPayment = () => { setError(""); setUnavailable(false); setRetry((value) => value + 1); };
+  let details;
+  if (paid) {
+    details = <div className="checkout-payment-message is-paid" role="status">
+      <CheckCircle2 size={30} aria-hidden="true" />
+      <div><strong>Lịch đặt đã được xác nhận</strong>
+        <p>Đã nhận đủ {money(amount)} cho đơn {code}.{status.paidAt && <> Đối soát lúc {formatDateTime(status.paidAt)}.</>}</p>
+      </div>
+    </div>;
+  } else if (unavailable) {
+    details = <div className="checkout-payment-message is-unavailable" role="status">
+      <Clock3 size={23} aria-hidden="true" />
+      <div><strong>Phiên này không thể nhận thêm thanh toán</strong><p>Xem trạng thái mới nhất trong lịch đặt.</p></div>
+    </div>;
+  } else if (status?.paymentStatus === "partial") {
+    details = <div className="checkout-payment-message is-unavailable" role="status">
+      <ShieldCheck size={23} aria-hidden="true" />
+      <div><strong>Đơn đã thanh toán một phần</strong><p>Liên hệ sân để đối soát trước khi chuyển khoản thêm.</p></div>
+    </div>;
+  } else if (reviewing) {
+    details = <div className="checkout-payment-message is-waiting" role="status">
+      <ShieldCheck size={24} aria-hidden="true" />
+      <div><strong>Đã gửi báo chuyển khoản</strong><p>Hệ thống đang đối soát giao dịch. Kiểm tra kết quả tại đây hoặc trong lịch đặt.</p></div>
+    </div>;
+  } else if (showQr) {
+    details = <>
+      <div className="qr-card-box">
+        <div className="qr-svg-wrap">
+          <img src={currentQuote.qrDataUrl} alt={`Mã VietQR thanh toán đơn ${code}`} width="184" height="184" />
+          <span className="qr-brand-tag"><QrCode size={14} aria-hidden="true" /> VietQR · NAPAS247</span>
         </div>
-      )}
+        <dl className="qr-bank-details">
+          <div className="qr-bank-row"><dt>Ngân hàng</dt><dd>{currentQuote.bankName}</dd></div>
+          <div className="qr-bank-row"><dt>Số tài khoản</dt><dd className="qr-val-copy">
+            <strong className="rev-num">{currentQuote.accountNo}</strong>
+            <button type="button" className="qr-mini-copy" aria-label="Sao chép số tài khoản" onClick={() => copyText("account", currentQuote.accountNo)}>
+              {copiedField === "account" ? <Check size={13} /> : <Copy size={13} />} {copiedField === "account" ? "Đã chép" : "Sao chép"}
+            </button>
+          </dd></div>
+          {currentQuote.accountName && <div className="qr-bank-row"><dt>Chủ tài khoản</dt><dd>{currentQuote.accountName}</dd></div>}
+          <div className="qr-bank-row is-last"><dt>Nội dung</dt><dd className="qr-val-copy">
+            <strong className="qr-code-tag">{code}</strong>
+            <button type="button" className="qr-mini-copy" aria-label="Sao chép nội dung chuyển khoản" onClick={() => copyText("code", code)}>
+              {copiedField === "code" ? <Check size={13} /> : <Copy size={13} />} {copiedField === "code" ? "Đã chép" : "Sao chép"}
+            </button>
+          </dd></div>
+        </dl>
+      </div>
+      <div className="checkout-payment-message is-waiting" role="status">
+        <Loader2 size={18} className="spin" aria-hidden="true" />
+        <div><strong>Đang chờ chuyển khoản</strong><p>{currentQuote.webhookEnabled ? "Kết quả tự cập nhật khi hệ thống nhận được đúng số tiền và nội dung." : "Sau khi chuyển đúng số tiền và nội dung, báo chuyển khoản để chủ sân đối soát."}</p></div>
+      </div>
+    </>;
+  } else if (currentQuote && !currentQuote.configured) {
+    details = <div className="checkout-payment-message is-unavailable" role="status">
+      <ShieldCheck size={23} aria-hidden="true" />
+      <div><strong>VietQR hiện chưa khả dụng</strong><p>Kiểm tra lại sau hoặc liên hệ sân để được hỗ trợ.</p></div>
+    </div>;
+  } else if (!error) {
+    details = <div className="checkout-payment-message is-waiting" role="status">
+      <Loader2 size={18} className="spin" aria-hidden="true" />
+      <strong>{expired ? "Đang kiểm tra thời hạn giữ chỗ…" : "Đang kiểm tra thông tin thanh toán…"}</strong>
+    </div>;
+  }
+
+  return (
+    <dialog ref={dialogRef} className="dialog qr-dialog checkout-payment-dialog" aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.target === dialogRef.current) onClose(); }}>
+      <div className="dialog-body qr-dialog-body">
+        <header className="qr-dialog-head">
+          <div>
+            <p className="checkout-payment-label"><QrCode size={16} aria-hidden="true" /> VietQR</p>
+            <h2 id={titleId}>{paid ? "Thanh toán thành công" : "Chuyển khoản đặt sân"}</h2>
+          </div>
+          <button type="button" className="qr-close-btn" aria-label="Đóng mã QR" onClick={onClose}><X size={20} /></button>
+        </header>
+        <div className="checkout-payment-total">
+          <div><span>{paid ? "Số tiền đã nhận" : "Số tiền thanh toán"}</span><strong>{money(amount)}</strong></div>
+          {countdown && !paid && !unavailable && <span className="qr-countdown-pill" title="Thời gian giữ chỗ"><Clock3 size={15} aria-hidden="true" /><span>Giữ chỗ <strong className="rev-num">{countdown}</strong></span></span>}
+        </div>
+        {error && <ErrorNotice message={error} onRetry={!unavailable ? retryPayment : undefined} />}
+        {details}
+        <footer className="qr-dialog-footer">
+          {mode === "cart" && showQr && onCancelHold && <button type="button" className="button button-secondary danger-text" disabled={cancellingHold || claiming} onClick={onCancelHold}>{cancellingHold ? "Đang gửi..." : "Yêu cầu hủy giữ chỗ"}</button>}
+          <div className="qr-footer-right">
+            <button type="button" className="button button-secondary" onClick={onClose}>{mode === "cart" && !paid && !unavailable ? "Thu gọn" : "Đóng"}</button>
+            {paid && onViewBooking && <button type="button" className="button button-primary" onClick={onViewBooking}>Xem lịch đặt ngay</button>}
+            {showQr && <button type="button" className="button button-primary" disabled={claiming || cancellingHold} onClick={claimPayment}>{claiming ? "Đang gửi..." : "Tôi đã chuyển khoản đủ"}</button>}
+          </div>
+        </footer>
+      </div>
     </dialog>
   );
 }

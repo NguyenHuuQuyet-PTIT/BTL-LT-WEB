@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { User } from "../models/User.js";
-import { Court, customerBookableCourt } from "../models/Court.js";
+import { Court, customerBookableCourt, requiresVenueApproval } from "../models/Court.js";
 import { hasCatalogSchedule } from "../lib/catalog-schedule.js";
 import { isLocalCourtImage } from "../lib/court-images.js";
 import { Booking } from "../models/Booking.js";
@@ -58,7 +58,7 @@ cartRouter.get("/", async (req, res) => {
   }
 
   const court = await Court.findOne({ _id: draft.court, ...customerBookableCourt })
-    .select("name imageUrl sport pricePerHour priceRules subCourts address active directoryOnly").lean();
+    .select("name imageUrl sport pricePerHour priceRules subCourts address active directoryOnly verifiedForCheckout").lean();
   if (!court) return res.json({ cart: null, checkout: null });
   const bookings = await pendingGroup(req.user._id, draft);
   if (draft.bookingCode && bookings.length && (bookings.some((item) => item.cancellationRequestedAt) || bookings.every((item) =>
@@ -77,9 +77,9 @@ cartRouter.get("/", async (req, res) => {
     startMinute: item.startMinute,
     price: activeHold ? priceBySlot.get(`${item.subCourt}:${item.startMinute}`) : getSlotPrice(court, draft.date, item.startMinute),
   })).sort((a, b) => a.subCourt.localeCompare(b.subCourt, "vi") || a.startMinute - b.startMinute);
-  const { priceRules, ...publicCourt } = court;
+  const { priceRules, verifiedForCheckout, ...publicCourt } = court;
   if (court.directoryOnly && !isLocalCourtImage(court.imageUrl)) publicCourt.imageUrl = "";
-  const cart = { court: { ...publicCourt, bookingRequiresConfirmation: court.directoryOnly === true }, date: draft.date, items };
+  const cart = { court: { ...publicCourt, bookingRequiresConfirmation: requiresVenueApproval(court) }, date: draft.date, items };
   const checkout = activeHold ? {
     fingerprint: draft.fingerprint,
     userId: String(req.user._id),

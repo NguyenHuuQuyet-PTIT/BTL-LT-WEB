@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, CalendarPlus, CheckCheck, CircleDollarSign, X, XCircle } from "lucide-react";
+import { Bell, CalendarPlus, CheckCheck, CircleDollarSign, CircleCheck, X, XCircle } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { BOOKING_CHANGE_EVENT } from "../lib/bookingChanges";
@@ -9,6 +9,7 @@ import "./ManagementNotifications.css";
 const details = {
   booking_created: { title: "Lịch đặt mới", action: "vừa đặt", Icon: CalendarPlus },
   payment_claimed: { title: "Khách báo đã chuyển khoản", action: "báo đã chuyển khoản cho", Icon: CircleDollarSign },
+  payment_confirmed: { title: "Thanh toán thành công", action: "đã thanh toán", Icon: CircleCheck },
   cancellation_requested: { title: "Yêu cầu hủy lịch", action: "yêu cầu hủy", Icon: XCircle },
 };
 

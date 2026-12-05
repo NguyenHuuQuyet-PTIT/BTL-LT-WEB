@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 
 const bookingNotificationSchema = new mongoose.Schema({
-  type: { type: String, enum: ["booking_created", "payment_claimed", "cancellation_requested"], required: true },
+  type: { type: String, enum: ["booking_created", "payment_claimed", "payment_confirmed", "cancellation_requested"], required: true },
   court: { type: mongoose.Schema.Types.ObjectId, ref: "Court", required: true, index: true },
   customer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   booking: { type: mongoose.Schema.Types.ObjectId, ref: "Booking", required: true },

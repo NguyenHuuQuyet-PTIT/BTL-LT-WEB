@@ -248,7 +248,7 @@ adminRouter.patch("/bookings/:id/approve", async (req, res) => {
   res.json(
     await approveBookingDeposit({
       bookingId: req.params.id,
-      allowedCourtIds: null,
+      manager: req.user,
       applyToGroup: req.body?.applyToGroup !== false,
     }),
   );

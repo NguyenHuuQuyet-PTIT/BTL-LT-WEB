@@ -279,6 +279,8 @@ export function CourtForm({ admin = false }) {
   const backPath = admin ? "/admin/courts" : "/owner/courts";
   const [values, setValues] = useState(initial);
   const [directoryOnly, setDirectoryOnly] = useState(false);
+  const [instantCheckout, setInstantCheckout] = useState(false);
+  const [verifiedRates, setVerifiedRates] = useState(false);
   const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -292,15 +294,9 @@ export function CourtForm({ admin = false }) {
       .then((data) => {
         if (!active) return;
         const { court } = data;
-        const preview = court.schedulePreview;
-        const fields = preview ? {
-          ...court,
-          ...preview,
-          priceRules: preview.priceTable,
-          pricePerHour: preview.priceTable[0]?.pricePerHour,
-        } : court;
         setDirectoryOnly(Boolean(court.directoryOnly));
-        setValues(Object.fromEntries(Object.keys(initial).map((key) => [key, fields[key] ?? initial[key]])));
+        setInstantCheckout(court.directoryOnly === true && court.bookingEnabled && !court.bookingRequiresConfirmation);
+        setValues(Object.fromEntries(Object.keys(initial).map((key) => [key, court[key] ?? initial[key]])));
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -406,6 +402,7 @@ export function CourtForm({ admin = false }) {
         method: id ? "PUT" : "POST",
         body: {
           ...values,
+          ...(directoryOnly && { verifiedForCheckout: instantCheckout, confirmedVenueRates: verifiedRates }),
           pricePerHour: Number(values.pricePerHour),
           openMinute: Number(values.openMinute),
           closeMinute: Number(values.closeMinute),
@@ -721,6 +718,16 @@ export function CourtForm({ admin = false }) {
             </div>
           )}
         </div>
+
+        {directoryOnly && <fieldset className="field court-checkout-settings">
+          <legend>Thanh toán VietQR</legend>
+          <label><input type="checkbox" checked={instantCheckout} onChange={(event) => {
+            setInstantCheckout(event.target.checked);
+            setVerifiedRates(false);
+          }} /> Cho khách thanh toán ngay khi chọn giờ</label>
+          <small>Nếu tắt, từng yêu cầu cần được duyệt trước khi khách nhận mã VietQR.</small>
+          {instantCheckout && <label><input type="checkbox" required checked={verifiedRates} onChange={(event) => setVerifiedRates(event.target.checked)} /> Tôi đã xác nhận giờ, số sân con và giá với cơ sở.</label>}
+        </fieldset>}
 
         <div className="field">
           <span>

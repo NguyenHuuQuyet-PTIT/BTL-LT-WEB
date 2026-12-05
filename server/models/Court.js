@@ -67,6 +67,7 @@ const courtSchema = new mongoose.Schema(
     catalogImported: { type: Boolean, default: false },
     directoryOnly: { type: Boolean, default: false },
     acceptsBookingRequests: { type: Boolean, default: false },
+    verifiedForCheckout: { type: Boolean, default: false },
     referencePrice: { type: String, trim: true, maxlength: 200, default: "" },
     referenceReview: { type: String, trim: true, maxlength: 500, default: "" },
     active: { type: Boolean, default: true, index: true },
@@ -82,4 +83,5 @@ courtSchema.index(
 export const Court = mongoose.model("Court", courtSchema);
 export const bookableCourt = { directoryOnly: { $ne: true } };
 export const customerBookableCourt = { $or: [bookableCourt, { directoryOnly: true, acceptsBookingRequests: true }] };
+export const requiresVenueApproval = (court) => court.directoryOnly === true && court.verifiedForCheckout !== true;
 export const directoryIllustrationUrl = "/images/courts/badminton-directory.jpg";

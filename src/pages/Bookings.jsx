@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CalendarDays, Clock3, MapPin, QrCode } from "lucide-react";
+import { useAuth } from "../AuthContext";
 import { api } from "../lib/api";
 import { useLiveData } from "../lib/useLiveRevenue";
 import { formatDate, isFutureSlot, money, time } from "../lib/format";
@@ -60,7 +61,7 @@ function groupBookingsByOrder(bookings) {
       ),
       totalPrice,
       hasConfirmed: confirmedItems.length > 0,
-      awaitingPayment: activeItems.some((item) => item.status === "pending_payment" && item.venueConfirmedAt),
+      awaitingPayment: activeItems.some((item) => item.status === "pending_payment"),
       awaitingVenue: group.items.some((item) => item.status === "requested"),
       hasActive: activeItems.length > 0,
       hasCancellationRequest: activeItems.some((item) => item.cancellationRequestedAt),
@@ -70,6 +71,16 @@ function groupBookingsByOrder(bookings) {
 }
 
 export default function Bookings() {
+  const { user } = useAuth();
+  return <BookingHistory key={user.id} userId={user.id} />;
+}
+
+function canOpenPayment(group) {
+  return Boolean(group.bookingCode) && (group.hasConfirmed || group.awaitingPayment) &&
+    !group.hasCancellationRequest && !["paid", "partial"].includes(group.paymentStatus);
+}
+
+function BookingHistory({ userId }) {
   const [params] = useSearchParams();
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -98,6 +109,8 @@ export default function Bookings() {
   const highlightOrder = highlightCode
     ? groups.find((group) => group.bookingCode === highlightCode)
     : null;
+  const paid = highlightOrder?.hasConfirmed && highlightOrder.paymentStatus === "paid";
+  const booked = highlightOrder?.hasConfirmed && params.get("paid") !== "1";
   return (
     <div className="container page-space page-enter">
       <div className="page-heading">
@@ -105,29 +118,20 @@ export default function Bookings() {
         <h1>Lịch đặt sân</h1>
         <p>Xem lại các khung giờ bạn đã đặt.</p>
       </div>
-      {params.get("success") && (
+      {params.get("success") === "1" && (paid || booked) && (
         <div className="notice notice-success booking-success-banner" role="status">
           <span>
-            Đặt sân thành công{highlightCode ? ` (Mã đơn ${highlightCode})` : ""}. Bạn có thể xem lịch của mình bên dưới.
+            {paid ? "Thanh toán thành công" : "Đặt sân thành công"} (Mã đơn {highlightOrder.bookingCode}). Bạn có thể xem lịch của mình bên dưới.
           </span>
-          {highlightOrder && highlightOrder.hasConfirmed && !highlightOrder.hasCancellationRequest && !["paid", "partial"].includes(highlightOrder.paymentStatus) && (
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => setQrOrder(highlightOrder)}
-            >
-              <QrCode size={16} /> Thanh toán VietQR
-            </button>
-          )}
         </div>
       )}
-      {params.get("cancelRequested") && (
+      {params.get("cancelRequested") === "1" && highlightOrder?.hasCancellationRequest && (
         <div className="notice notice-success booking-success-banner" role="status">
-          Đã gửi yêu cầu hủy{highlightCode ? ` cho đơn ${highlightCode}` : ""}. Lịch vẫn được giữ cho đến khi quản lý xác nhận.
+          Đã gửi yêu cầu hủy cho đơn {highlightOrder.bookingCode}. Lịch vẫn được giữ cho đến khi quản lý xác nhận.
         </div>
       )}
-      {params.get("requested") && <div className="notice notice-success booking-success-banner" role="status">
-        Đã gửi yêu cầu{highlightCode ? ` ${highlightCode}` : ""}. VietQR sẽ hiện khi sân xác nhận lịch và giá.
+      {params.get("requested") === "1" && highlightOrder?.awaitingVenue && <div className="notice notice-success booking-success-banner" role="status">
+        Đã gửi yêu cầu {highlightOrder.bookingCode}. VietQR sẽ hiện khi sân xác nhận lịch và giá.
       </div>}
       {(error || loadError) && (
         <ErrorNotice
@@ -155,9 +159,9 @@ export default function Bookings() {
                   <div className="order-card-total">
                     <span>{group.awaitingVenue ? "Tổng dự kiến" : group.hasActive ? "Tổng lịch còn hiệu lực" : "Tổng đơn"}</span>
                     <strong>{money(group.totalPrice)}</strong>
-                    {(group.hasConfirmed || group.awaitingPayment) && !group.hasCancellationRequest && !["paid", "partial"].includes(group.paymentStatus) && group.bookingCode && (
+                    {canOpenPayment(group) && (
                       <button type="button" className="button button-secondary qr-open-btn" onClick={() => setQrOrder(group)}>
-                        <QrCode size={15} /> Thanh toán VietQR
+                        <QrCode size={15} /> {group.paymentStatus === "pending_review" ? "Xem trạng thái thanh toán" : "Thanh toán VietQR"}
                       </button>
                     )}
                   </div>
@@ -234,9 +238,11 @@ export default function Bookings() {
       </ConfirmDialog>
       <QrDepositDialog
         open={Boolean(qrOrder)}
-        order={qrOrder}
+        order={qrOrder && { ...qrOrder, userId }}
         onClose={() => setQrOrder(null)}
         onClaimed={() => setRefresh((value) => value + 1)}
+        onPaid={() => setRefresh((value) => value + 1)}
+        onUnavailable={() => setRefresh((value) => value + 1)}
       />
     </div>
   );
