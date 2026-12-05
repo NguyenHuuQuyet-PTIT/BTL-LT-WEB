@@ -7,6 +7,7 @@ import { Review, recomputeCourtRating } from "../models/Review.js";
 import { Upload } from "../models/Upload.js";
 import { User } from "../models/User.js";
 import { requireAuth, requireManager, requireOwner, resolveAuthUser } from "../middleware/auth.js";
+import { catalogSchedule, hasCatalogSchedule } from "../lib/catalog-schedule.js";
 import {
   buildCourtPriceTable,
   buildSlots,
@@ -162,6 +163,7 @@ function publicCourt(court) {
     return {
       _id, name, sport, city, district, address, imageUrl,
       photoIllustrative: !imageUrl || imageUrl === directoryIllustrationUrl, directoryOnly: true, bookingEnabled: false,
+      ...(hasCatalogSchedule(court) && { hasSchedulePreview: true }),
     };
   }
   const { seedKey, ...details } = court;
@@ -318,14 +320,13 @@ courtsRouter.get("/", async (req, res) => {
   ) {
     throw httpError(400, "Khoảng giá không hợp lệ.");
   }
-  if (minPrice !== null || maxPrice !== null) {
-    Object.assign(query, bookableCourt);
+  if (minPrice !== null || maxPrice !== null || ["price_asc", "price_desc"].includes(req.query.sort)) {
     query.pricePerHour = {
+      $type: "number",
       ...(minPrice !== null ? { $gte: minPrice } : {}),
       ...(maxPrice !== null ? { $lte: maxPrice } : {}),
     };
   }
-  if (["price_asc", "price_desc"].includes(req.query.sort)) Object.assign(query, bookableCourt);
   if (req.query.availableOnly === "1") {
     Object.assign(query, bookableCourt);
     const targetDate = typeof req.query.date === "string" && req.query.date ? req.query.date : vietnamNowParts().today;
@@ -431,7 +432,10 @@ courtsRouter.get("/:id", async (req, res) => {
     .lean();
   if (!court) throw httpError(404, "Không tìm thấy sân.");
   const detail = publicCourt(court);
-  if (court.directoryOnly) return res.json({ court: detail });
+  if (court.directoryOnly) {
+    if (detail.hasSchedulePreview) detail.schedulePreview = catalogSchedule(court);
+    return res.json({ court: detail });
+  }
   const priceTable = buildCourtPriceTable(detail);
   const hourlyPrices = priceTable.map((row) => row.pricePerHour);
   res.json({

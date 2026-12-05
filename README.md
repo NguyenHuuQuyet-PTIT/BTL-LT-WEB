@@ -50,7 +50,7 @@ Chạy `node --test test-chatbot` hoặc `node --test server/tests/assistant.tes
 
 ## Chạy dự án
 
-Để nạp danh mục tra cứu Hà Nội, tạo tài khoản admin hoặc chủ sân trước. Chạy `node scripts/import-court-directory.js` để xem trước, sau đó thêm `--apply` để ghi vào MongoDB. Ảnh sân được phục vụ từ chính website.
+Để nạp danh mục sân, tạo tài khoản admin hoặc chủ sân trước. Chạy `node scripts/import-court-directory.js` để xem trước, sau đó thêm `--apply` để ghi vào MongoDB và ẩn các sân mẫu cũ. Ảnh được lưu trên website, lịch và giá nhập từ danh mục được hiển thị ở chế độ mô phỏng.
 
 ```bash
 npm run dev

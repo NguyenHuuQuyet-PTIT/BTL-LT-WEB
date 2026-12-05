@@ -68,6 +68,7 @@ cartRouter.get("/", async (req, res) => {
   const heldItems = bookings.filter((item) => item.status === "pending_payment");
   const activeHold = heldItems.length && bookings.every((item) => !item.cancellationRequestedAt) &&
     heldItems.every((item) => item.holdExpiresAt && new Date(item.holdExpiresAt) > new Date());
+  if (!court.active && !activeHold) return res.json({ cart: null, checkout: null });
   const priceBySlot = new Map(bookings.map((item) => [`${item.subCourt}:${item.startMinute}`, item.price]));
   const items = draft.items.map((item) => ({
     subCourt: item.subCourt,
