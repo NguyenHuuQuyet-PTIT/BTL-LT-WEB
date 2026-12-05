@@ -247,7 +247,11 @@ export default function Cart() {
     try {
       await flushCart(user.id);
       const current = store.getState().cart;
-      if (!mountedRef.current || current.scope !== userId || cartFingerprint(current) !== fingerprint) return;
+      if (!mountedRef.current || current.scope !== userId) return;
+      if (cartFingerprint(current) !== fingerprint) {
+        setError("Giỏ đặt sân vừa thay đổi. Hãy kiểm tra lại lịch trước khi thanh toán.");
+        return;
+      }
       const created = await api("/bookings", {
         method: "POST",
         headers: { "X-Cart-User": user.id },
@@ -261,10 +265,7 @@ export default function Cart() {
         },
       });
       const latest = store.getState().cart;
-      if (!mountedRef.current || latest.scope !== userId || cartFingerprint(latest) !== fingerprint) {
-        if (latest.scope === userId) refreshCartScope(userId);
-        return;
-      }
+      if (!mountedRef.current || latest.scope !== userId) return;
       if (created.requiresPayment) {
         const nextPending = {
           fingerprint,
@@ -282,7 +283,7 @@ export default function Cart() {
         openPayment(nextPending.bookingCode);
         return;
       }
-      dispatch(clearCart());
+      if (!latest.checkout && cartFingerprint(latest) === fingerprint) dispatch(clearCart());
       const codeParam = created.bookingCode
         ? `&code=${encodeURIComponent(created.bookingCode)}`
         : "";

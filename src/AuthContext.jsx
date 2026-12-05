@@ -4,7 +4,7 @@ import { api } from "./lib/api";
 import { clearAssistantSession } from "./lib/assistant-session";
 import { portalForPath } from "./lib/portal";
 import { AUTH_SIGNAL_KEY, consumeGoogleLogin, publishAuthChange } from "./lib/authSignals";
-import { activateCartScope, currentGuestCart, flushCart, removeGuestCart, store, suspendCartScope } from "./store";
+import { activateCartScope, currentGuestCart, flushCart, refreshCartScope, removeGuestCart, store, suspendCartScope } from "./store";
 
 const AuthContext = createContext(null);
 
@@ -64,6 +64,9 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (portal !== "customer") return undefined;
+    let checking = false;
+    let active = true;
+
     function refreshSession() {
       sessionVersion.current += 1;
       suspendCartScope();
@@ -76,20 +79,40 @@ export function AuthProvider({ children }) {
         refreshSession();
       }
     }
-    function onVisible() {
-      if (document.visibilityState !== "visible" || !store.getState().cart.ready || Date.now() - lastFocusCheck.current < 500) return;
-      lastFocusCheck.current = Date.now();
-      refreshSession();
+    async function onVisible() {
+      const { ready, scope } = store.getState().cart;
+      const now = Date.now();
+      if (document.visibilityState !== "visible" || !ready || checking || now - lastFocusCheck.current < 500) return;
+      lastFocusCheck.current = now;
+      const version = sessionVersion.current;
+      checking = true;
+      try {
+        // Keep the checkout mounted while validating the same account in the background.
+        const account = await readSession(portal);
+        if (!active || version !== sessionVersion.current || store.getState().cart.scope !== scope) return;
+        if ((account?.id ?? "guest") !== scope) refreshSession();
+        else if (account) {
+          setSessions((current) => current.customer.user === user && user?.id === account.id
+            ? { ...current, customer: { ...current.customer, user: account } }
+            : current);
+          refreshCartScope(account.id);
+        }
+      } catch {
+        // The next focus can retry. Account-scoped requests still validate the session on the server.
+      } finally {
+        checking = false;
+      }
     }
     window.addEventListener("storage", onStorage);
     window.addEventListener("focus", onVisible);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      active = false;
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [portal]);
+  }, [portal, user]);
 
   const value = useMemo(() => {
     async function acceptAccount(account) {

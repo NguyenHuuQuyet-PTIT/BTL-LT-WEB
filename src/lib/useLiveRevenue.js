@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { BOOKING_CHANGE_EVENT, BOOKING_CHANGE_STORAGE_KEY } from "./bookingChanges";
 
-export function useLiveData(path, revision = 0) {
+export function useLiveData(path, revision = 0, customerId) {
   const [state, setState] = useState({ data: null, error: "" });
 
   useEffect(() => {
@@ -21,7 +21,7 @@ export function useLiveData(path, revision = 0) {
         return;
       }
       loading = true;
-      api(path)
+      api(path, customerId ? { headers: { "X-Cart-User": customerId } } : undefined)
         .then((data) => {
           if (active) setState({ data, error: "" });
         })
@@ -59,7 +59,7 @@ export function useLiveData(path, revision = 0) {
       window.removeEventListener("focus", refreshIfVisible);
       document.removeEventListener("visibilitychange", refreshIfVisible);
     };
-  }, [path, revision]);
+  }, [path, revision, customerId]);
 
   return state;
 }

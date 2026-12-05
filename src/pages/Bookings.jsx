@@ -106,7 +106,7 @@ function BookingHistory({ userId }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [refresh, setRefresh] = useState(0);
-  const { data, error: loadError } = useLiveData("/bookings/mine", refresh);
+  const { data, error: loadError } = useLiveData("/bookings/mine", refresh, userId);
   const bookings = data?.bookings || [];
   const loading = !data && !loadError;
   const [cancel, setCancel] = useState(null);
