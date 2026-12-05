@@ -2,30 +2,168 @@
 html { scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; }
 
+:root {
+  --customer-gutter: clamp(16px, 2.1vw, 48px);
+  --customer-header-height: clamp(78px, 5.8vw, 112px);
+}
+
+.site-header.customer-header { height: var(--customer-header-height); }
+.customer-header .header-inner,
+.home-page .hero-content { width: calc(100% - 2 * var(--customer-gutter)); max-width: none; }
+.home-page .catalog-section { width: calc(100% - 2 * clamp(16px, 1.45vw, 40px)); max-width: none; }
+.customer-header .weather-panel {
+  inset-block-start: calc(var(--customer-header-height) + 8px);
+  max-height: min(705px, calc(100dvh - var(--customer-header-height) - 24px));
+}
+.location-prompt { top: max(calc(var(--customer-header-height) + 8px), env(safe-area-inset-top)); }
+
+.home-page .hero-wrap {
+  --hero-height: max(320px, calc(100svh - var(--customer-header-height)));
+  height: calc(var(--hero-height) + 55svh);
+}
+.home-page .hero { height: var(--hero-height); }
+.home-page .hero-scroll { bottom: clamp(24px, 5svh, 52px); }
+.home-page .hero-scene { --hero-focus-x: 50%; background-position: var(--hero-focus-x) center; }
+.home-page .hero-scene .waterfall-video { object-position: var(--hero-focus-x) center; }
+
+@media (max-aspect-ratio: 1/1) {
+  .home-page .hero-scene { --hero-focus-x: 62%; }
+}
+
 .home-page .home-discovery {
   padding-top: clamp(36px, 5vw, 68px);
   background: #f5faf8;
 }
+.home-page .search-container { width: min(1580px, calc(100% - 2 * var(--customer-gutter))); max-width: none; }
 .home-page .search-submit { margin-left: 10px; }
 .home-page .catalog-section { padding-top: clamp(42px, 4vw, 62px); padding-bottom: 78px; }
 .home-page .section-heading { align-items: end; margin-bottom: 24px; }
-.home-page .section-heading h2 { font-size: clamp(27px, 2.5vw, 36px); line-height: 1.2; }
-.home-page .section-heading p { margin-top: 9px; color: #647f80; font-size: 14px; }
+.home-page .section-heading h2 { font-size: clamp(27px, calc(1.8vw + 13px), 50px); line-height: 1.2; }
+.home-page .section-heading p { margin-top: 9px; color: #647f80; font-size: clamp(14px, 1.15vw, 21px); }
 .home-page .sport-filters { gap: 9px; margin-bottom: 22px; }
-.home-page .sport-filter { min-height: 42px; padding-inline: 19px; font-size: 13px; }
+.home-page .sport-filter { min-height: clamp(42px, 3.35vw, 64px); padding-inline: clamp(19px, 1.5vw, 30px); font-size: clamp(13px, 1.1vw, 20px); }
 .home-page .sport-filter.selected { background: #ccece2; color: #076b63; }
 .home-page .catalog-toolbar { gap: 12px 20px; padding: 15px 18px; border-radius: 15px; box-shadow: 0 8px 24px #123e3010; }
 .home-page .toolbar-select select { min-height: 38px; background: #f5faf8; }
-.home-page .court-grid { gap: 22px; align-items: stretch; }
-.home-page .court-card { overflow: hidden; border-color: #dfece7; border-radius: 18px; background: white; box-shadow: 0 12px 30px #153f3510; }
+.home-page .court-grid { gap: clamp(20px, 1.8vw, 38px); align-items: stretch; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.home-page .court-card { overflow: hidden; border-color: #dfece7; border-radius: clamp(18px, 1.4vw, 28px); background: white; box-shadow: 0 12px 30px #153f3510; }
 .home-page .court-card:hover { box-shadow: 0 18px 38px #153f351f; }
-.home-page .court-image { aspect-ratio: 1.8; }
-.home-page .court-card-content { padding: 22px; }
-.home-page .court-card h3 { min-height: auto; margin-bottom: 11px; font-size: 17px; line-height: 1.4; }
-.home-page .court-address { margin-bottom: 14px; color: #526c76; line-height: 1.6; }
+.home-page .court-image { aspect-ratio: 1.8; max-height: 600px; }
+.home-page .court-card-content { padding: clamp(22px, 1.75vw, 35px); }
+.home-page .court-card h3 { min-height: auto; margin-bottom: 11px; font-size: clamp(17px, 1.37vw, 26px); line-height: 1.4; overflow-wrap: anywhere; }
+.home-page .court-address { margin-bottom: 14px; color: #526c76; font-size: clamp(13px, 1vw, 18px); line-height: 1.6; }
 .home-page .court-hours { color: #627b80; }
 .home-page .court-card-bottom { margin-top: auto; padding-top: 16px; }
 .home-page .court-link { padding: 10px 13px; }
+
+@media (min-width: 1191px) {
+  .customer-header .header-inner { gap: clamp(15px, 1.2vw, 26px); }
+  .customer-header .brand { font-size: clamp(23px, 1.8vw, 36px); }
+  .customer-header .brand-icon { width: clamp(36px, 3vw, 58px); height: clamp(36px, 3vw, 58px); }
+  .customer-header :is(.main-nav > .customer-nav-link, .weather-nav-trigger) {
+    min-height: clamp(42px, 3.3vw, 64px);
+    padding: clamp(5px, .45vw, 9px) clamp(8px, .68vw, 14px) clamp(5px, .45vw, 9px) clamp(5px, .48vw, 10px);
+    border-radius: clamp(13px, 1.05vw, 21px);
+    font-size: clamp(12px, .97vw, 19px);
+  }
+  .customer-header :is(.customer-nav-icon, .weather-nav-trigger > svg) {
+    width: clamp(27px, 2.12vw, 42px);
+    height: clamp(27px, 2.12vw, 42px);
+  }
+  .customer-header :is(.customer-nav-icon > svg, .cart-link > svg) {
+    width: clamp(17px, 1.4vw, 26px);
+    height: clamp(17px, 1.4vw, 26px);
+  }
+  .customer-header .weather-nav-trigger > svg { padding: clamp(4px, .38vw, 8px); }
+  .customer-header .avatar { width: clamp(31px, 2.55vw, 48px); height: clamp(31px, 2.55vw, 48px); }
+  .customer-header :is(.account-button, .avatar, .header-login) { font-size: clamp(13px, 1.03vw, 20px); }
+  .customer-header .account-name { max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .home-page .hero-content { padding-block: clamp(40px, 11svh, 110px) clamp(40px, 5svh, 70px); }
+  .home-page .hero h1 { font-size: clamp(54px, 4.65vw, 96px); }
+  .home-page .hero p { max-width: 39ch; font-size: clamp(15px, 1.27vw, 25px); }
+  .home-page .intro-skip {
+    right: var(--customer-gutter);
+    top: clamp(30px, 2.35vw, 48px);
+    padding: clamp(10px, .8vw, 16px) clamp(14px, 1.2vw, 24px);
+    font-size: clamp(12px, 1vw, 19px);
+  }
+  .home-page .search-bar { padding: clamp(12px, 1vw, 21px); border-radius: clamp(16px, 1.4vw, 27px); }
+  .home-page .search-submit { min-height: clamp(54px, 4.2vw, 82px); }
+  .home-page :is(.search-field input, .search-field strong, .search-submit) { font-size: clamp(13px, 1.05vw, 20px); }
+  .home-page .search-field small { font-size: clamp(10px, .78vw, 15px); }
+  .home-page .search-field > svg,
+  .home-page .search-field :is(.city-picker-trigger, .datepicker-trigger) > svg:first-child {
+    width: clamp(19px, 1.36vw, 26px);
+    height: clamp(19px, 1.36vw, 26px);
+  }
+
+  .home-page .sport-filters { gap: clamp(9px, .7vw, 14px); margin-bottom: clamp(22px, 1.9vw, 37px); }
+  .home-page .catalog-decoration { font-size: clamp(11px, .92vw, 17px); }
+  .home-page .catalog-toolbar {
+    gap: 12px clamp(20px, 1.6vw, 31px);
+    margin-bottom: clamp(24px, 2vw, 40px);
+    padding: clamp(15px, 1.15vw, 22px) clamp(18px, 1.45vw, 28px);
+    border-radius: clamp(15px, 1.2vw, 23px);
+  }
+  .home-page :is(.toolbar-select, .toolbar-select select, .toolbar-check, .toolbar-clear) { font-size: clamp(12px, 1.03vw, 20px); }
+  .home-page .toolbar-select select { min-height: clamp(38px, 3vw, 58px); padding-inline: clamp(11px, 1.1vw, 22px); }
+  .home-page .toolbar-check input { width: clamp(15px, 1.15vw, 23px); height: clamp(15px, 1.15vw, 23px); }
+
+  .home-page .court-image :is(.sport-label, .court-online-badge) {
+    top: clamp(13px, 1vw, 21px);
+    padding: clamp(6px, .55vw, 11px) clamp(10px, .85vw, 17px);
+    font-size: clamp(10px, .85vw, 17px);
+  }
+  .home-page .court-image .sport-label { left: clamp(13px, 1vw, 21px); }
+  .home-page .court-image .court-online-badge { right: clamp(13px, 1vw, 21px); }
+}
+
+@media (max-width: 1190px) {
+  :root { --customer-header-height: 68px; }
+}
+
+@media (max-width: 900px) {
+  .home-page .court-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 360px) {
+  .customer-header .header-inner { width: calc(100% - 20px); gap: 6px; }
+  .customer-header .header-actions { gap: 2px; }
+  .customer-header .brand { gap: 5px; font-size: 16px; }
+  .customer-header .brand .brand-icon { width: 27px; height: 27px; }
+  .customer-header .header-actions :is(.weather-nav-trigger, .project-support-mobile, .cart-link, .account-button, .menu-toggle) {
+    width: 32px;
+    min-width: 0;
+    padding-inline: 0;
+  }
+  .customer-header .account-button { justify-content: center; }
+  .customer-header .account-button .avatar { width: 30px; height: 30px; }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .home-page .hero-content { padding-block: 34px 55px; }
+  .home-page .hero h1 { font-size: clamp(30px, 10svh, 48px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-page .hero-wrap { height: auto; }
+  .home-page .hero-scroll { bottom: 24px; }
+}
+
+.customer-header ~ .ai-chat-widget .ai-chat-panel {
+  max-height: calc(100dvh - var(--customer-header-height) - 88px - max(22px, env(safe-area-inset-bottom)));
+}
+@media (max-width: 600px) {
+  .customer-header ~ .ai-chat-widget .ai-chat-panel {
+    max-height: calc(100dvh - var(--customer-header-height) - 78px - max(12px, env(safe-area-inset-bottom)));
+  }
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  .customer-header ~ .ai-chat-widget .ai-chat-panel {
+    max-height: calc(100dvh - var(--customer-header-height) - 30px - env(safe-area-inset-bottom));
+  }
+}
 
 .cart-court > div:not(.court-art) { min-width: 0; overflow-wrap: anywhere; }
 .court-art.cart-court-visual { width: 160px; height: 110px; }
@@ -65,6 +203,9 @@ html::-webkit-scrollbar { display: none; }
   .footer-columns { grid-template-columns: 1fr 1fr; gap: 23px 20px; padding: 24px 0 30px; }
   .footer-about { grid-column: 1 / -1; }
   .footer-contact { grid-column: 1 / -1; }
+}
+@media (max-width: 540px) {
+  .home-page .court-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   .footer-find { transition: none; }

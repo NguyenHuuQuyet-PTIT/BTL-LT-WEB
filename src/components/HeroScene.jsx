@@ -4,6 +4,7 @@ import fragmentShader from "../shaders/court-wave.frag?raw";
 
 const poster = "/images/waterfall-poster.jpg";
 const footage = "/videos/waterfall.mp4";
+const maxRenderPixels = 4_000_000;
 
 export default function HeroScene() {
   const container = useRef(null);
@@ -53,10 +54,14 @@ export default function HeroScene() {
     }
     function resize() {
       if (!renderer) return;
-      const { width, height } = element.getBoundingClientRect();
+      const width = element.clientWidth;
+      const height = element.clientHeight;
       if (!width || !height) return;
-      renderer.setSize(width, height, false);
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(maxRenderPixels / (width * height)));
+      renderer.setDrawingBufferSize(width, height, pixelRatio);
       material.uniforms.uViewAspect.value = width / height;
+      const focusPercent = getComputedStyle(element).getPropertyValue("--hero-focus-x");
+      material.uniforms.uFocusX.value = Number.parseFloat(focusPercent) / 100 || 0.5;
       if (video.videoWidth && video.videoHeight)
         material.uniforms.uImageAspect.value = video.videoWidth / video.videoHeight;
       schedule();
@@ -84,7 +89,6 @@ export default function HeroScene() {
       } catch {
         return; // The native video and poster are the fallback.
       }
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.domElement.setAttribute("aria-hidden", "true");
       renderer.domElement.style.opacity = "0";
@@ -103,6 +107,7 @@ export default function HeroScene() {
           uTime: { value: 0 },
           uViewAspect: { value: 1 },
           uImageAspect: { value: 16 / 9 },
+          uFocusX: { value: 0.5 },
         },
         toneMapped: false,
       });

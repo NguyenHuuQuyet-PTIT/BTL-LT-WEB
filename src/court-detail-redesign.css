@@ -207,9 +207,8 @@
 }
 .court-directory-image { margin: 0 0 16px; }
 .court-directory-image figcaption { margin-top: 6px; color: #52706b; font-size: .85rem; }
-.court-detail-page .catalog-venue-address { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 5px 7px; }
-.catalog-venue-address > svg { margin-top: 2px; }
-.catalog-venue-address .detail-map-link { grid-column: 2; justify-self: start; margin-left: 0; }
+.court-detail-page .court-venue-address { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 5px 7px; }
+.court-venue-address > svg { margin-top: 2px; }
 
 .catalog-schedule {
   margin-top: 24px;

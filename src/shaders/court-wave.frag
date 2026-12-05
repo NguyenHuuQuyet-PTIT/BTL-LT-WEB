@@ -2,6 +2,7 @@ uniform sampler2D uImage;
 uniform float uTime;
 uniform float uViewAspect;
 uniform float uImageAspect;
+uniform float uFocusX;
 varying vec2 vUv;
 
 void main() {
@@ -9,8 +10,7 @@ void main() {
   // Cover the screen without stretching the moving image.
   if (uViewAspect < uImageAspect) {
     float scale = uViewAspect / uImageAspect;
-    float focus = uViewAspect < 0.9 ? 0.62 : 0.5;
-    uv.x = uv.x * scale + (1.0 - scale) * focus;
+    uv.x = uv.x * scale + (1.0 - scale) * uFocusX;
   } else {
     uv.y = (uv.y - 0.5) * (uImageAspect / uViewAspect) + 0.5;
   }
