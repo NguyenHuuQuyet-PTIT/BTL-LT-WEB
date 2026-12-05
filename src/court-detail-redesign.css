@@ -195,6 +195,7 @@
   .court-detail-page .date-strip-wrap { gap: 5px; }
   .court-detail-page .schedule-scroll-button { width: 32px; height: 32px; }
   .court-detail-page .date-chip { min-width: 68px; }
+  .court-detail-page .matrix-table .matrix-sticky { min-width: 72px; padding-inline: 8px !important; }
   .court-detail-page .booking-summary { position: static; }
   .qr-dialog .qr-dialog-body { padding: 20px; }
   .qr-dialog .qr-card-box { padding: 14px; gap: 12px; }
@@ -209,42 +210,19 @@
 .court-directory-image figcaption { margin-top: 6px; color: #52706b; font-size: .85rem; }
 .court-detail-page .court-venue-address { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 5px 7px; }
 .court-venue-address > svg { margin-top: 2px; }
-
-.catalog-schedule {
-  margin-top: 24px;
-  padding: clamp(16px, 3vw, 32px);
-  border-color: #d7e8e4;
-  background: linear-gradient(155deg, #f2faf6, #fff 45%);
-}
-.catalog-schedule-heading,
-.catalog-schedule-facts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+.court-map-link {
+  display: inline-flex;
   align-items: center;
-  gap: 14px 24px;
+  gap: 6px;
+  margin: 5px 12px 0 0;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #eaf7f5;
+  color: #087078;
+  font-size: .8rem;
+  font-weight: 700;
 }
-.catalog-schedule-heading p { margin: 8px 0 0; color: #486660; }
-.catalog-schedule-days { display: grid; gap: 4px; color: #3f5d58; font-size: .85rem; font-weight: 650; }
-.catalog-schedule-days select {
-  min-height: 40px;
-  padding: 7px 10px;
-  border: 1px solid #b9d6cd;
-  border-radius: 10px;
-  background: #fff;
-  color: #173d39;
-  font: inherit;
-}
-.catalog-schedule-facts { justify-content: flex-start; margin: 20px 0 10px; color: #224c46; font-weight: 650; }
-.catalog-schedule-facts span { display: inline-flex; align-items: center; gap: 7px; }
-.catalog-subcourts,
-.catalog-slot-list { list-style: none; margin: 0; padding: 0; }
-.catalog-subcourts { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 17px; }
-.catalog-subcourts li { padding: 5px 12px; border-radius: 99px; background: #e7f4ee; color: #205840; font-size: .84rem; }
-.catalog-schedule .price-table { white-space: normal; }
-.catalog-schedule .price-table th,
-.catalog-schedule .price-table td { padding-inline: clamp(5px, 1.5vw, 14px); }
-.catalog-schedule-slots { margin-top: 18px; }
-.catalog-schedule-slots summary { width: fit-content; cursor: pointer; font-weight: 650; color: #11685f; }
-.catalog-slot-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; margin-top: 12px; }
-.catalog-slot-list li { display: grid; gap: 3px; padding: 9px 10px; border: 1px solid #deece6; border-radius: 9px; background: #f7fbf9; color: #224c46; font-size: .8rem; }
+.court-map-link:hover { background: #d3f0ec; }
+
+.catalog-booking-page.container { width: min(calc(100% - clamp(28px, 5vw, 96px)), 1780px); max-width: none; }
+.catalog-booking-page .matrix-table th:not(.matrix-sticky) { min-width: 69px; }

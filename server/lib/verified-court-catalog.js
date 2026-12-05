@@ -58,7 +58,8 @@ async function planUpdate(venues, session) {
       : makeCatalogSchedule(seedKey, sport);
     const gallery = [imageUrl];
     const active = existing && hasCatalogSchedule(existing) ? existing.active : true;
-    const values = { name, sport, city, district, address, imageUrl, owner: selectOwner(existing), active, gallery, directoryOnly: true, ...schedule };
+    const values = { name, sport, city, district, address, imageUrl, owner: selectOwner(existing), active, gallery,
+      directoryOnly: true, acceptsBookingRequests: true, ...schedule };
     if (existing && Object.entries(values).every(([key, value]) => isDeepStrictEqual(existing[key], value))) continue;
     const court = new Court({ seedKey, ...values });
     await court.validate();

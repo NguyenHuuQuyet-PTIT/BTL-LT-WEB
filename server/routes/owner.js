@@ -5,6 +5,7 @@ import { requireAuth, requireOwner } from "../middleware/auth.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 import {
   approveBookingDeposit,
+  resolveVenueBooking,
   buildRevenueStats,
   cancelManagedBooking,
   createOwnerLocks,
@@ -93,6 +94,8 @@ ownerRouter.delete("/locks/:id", async (req, res) => {
 });
 
 ownerRouter.patch("/bookings/:id/approve", async (req, res) => {
+  if (req.body?.venueDecision) return res.json(await resolveVenueBooking({ bookingId: req.params.id,
+    manager: req.user, decision: req.body.venueDecision, checked: req.body.venueChecked }));
   const courts = await Court.find({ owner: req.user._id }).select("_id").lean();
   res.json(
     await approveBookingDeposit({

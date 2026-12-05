@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  ExternalLink,
   Image as ImageIcon,
   Info,
   MapPin,
@@ -86,71 +87,46 @@ function linkedSlots(matrix, range, date) {
   return selected;
 }
 
-function CourtPriceTable({ rows, compact = false }) {
+function CourtMapLink({ address }) {
+  const query = encodeURIComponent(address);
+  return (
+    <a
+      className="court-map-link"
+      href={`https://www.google.com/maps/search/?api=1&query=${query}`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Google Maps <ExternalLink size={14} aria-hidden="true" />
+    </a>
+  );
+}
+
+function CourtPriceTable({ rows }) {
   return (
     <div className="table-scroll">
       <table className="price-table">
         <thead>
           <tr>
             <th scope="col">Khung giá</th>
-            {!compact && <th scope="col">Ngày áp dụng</th>}
+            <th scope="col">Ngày áp dụng</th>
             <th scope="col">Khung giờ</th>
             <th scope="col">Giá / giờ</th>
-            {!compact && <th scope="col">Giá / 30 phút</th>}
+            <th scope="col">Giá / 30 phút</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={`${row.dayType}-${row.startMinute}`}>
               <td><strong>{row.label || "Khung giờ"}</strong></td>
-              {!compact && <td>{dayTypeLabel(row.dayType)}</td>}
+              <td>{dayTypeLabel(row.dayType)}</td>
               <td>{time(row.startMinute)} – {time(row.endMinute)}</td>
               <td><strong>{money(row.pricePerHour)}</strong></td>
-              {!compact && <td>{money(row.pricePerSlot ?? Math.round(row.pricePerHour / 2))}</td>}
+              <td>{money(row.pricePerSlot ?? Math.round(row.pricePerHour / 2))}</td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
-  );
-}
-
-function CourtSchedulePreview({ schedule }) {
-  const [dayType, setDayType] = useState("weekday");
-  const rows = schedule.priceTable.filter((row) => row.dayType === dayType || row.dayType === "all");
-  return (
-    <section className="panel catalog-schedule" aria-labelledby="catalog-schedule-heading">
-      <div className="catalog-schedule-heading">
-        <div>
-          <h2 id="catalog-schedule-heading">Lịch và bảng giá mô phỏng</h2>
-          <p>Giờ, số sân con và giá do Mân Đàn.FC tạo để minh họa.</p>
-        </div>
-        <label className="catalog-schedule-days">
-          <span>Ngày áp dụng</span>
-          <select value={dayType} onChange={(event) => setDayType(event.target.value)}>
-            <option value="weekday">Thứ 2 – Thứ 6</option>
-            <option value="weekend">Thứ 7 – Chủ nhật</option>
-          </select>
-        </label>
-      </div>
-      <div className="catalog-schedule-facts">
-        <span><Clock3 size={18} /> {time(schedule.openMinute)} – {time(schedule.closeMinute)}</span>
-        <span><CalendarDays size={18} /> {schedule.subCourts.length} sân con</span>
-      </div>
-      <ul className="catalog-subcourts" aria-label="Sân con mô phỏng">
-        {schedule.subCourts.map((court) => <li key={court}>{court}</li>)}
-      </ul>
-      <CourtPriceTable rows={rows} compact />
-      <details className="catalog-schedule-slots">
-        <summary>Xem từng khung 30 phút</summary>
-        <ul className="catalog-slot-list">
-          {rows.flatMap((row) => Array.from({ length: (row.endMinute - row.startMinute) / 30 }, (_, index) => {
-            const minute = row.startMinute + 30 * index;
-            return <li key={minute}><span>{time(minute)} – {time(minute + 30)}</span><strong>{money(row.pricePerSlot)}</strong></li>;
-          }))}
-        </ul>
-      </details>
-    </section>
   );
 }
 
@@ -284,7 +260,7 @@ function CourtDetailPage({ id, search }) {
   }, [id]);
 
   useEffect(() => {
-    if (!court || court._id !== id || court.directoryOnly) return;
+    if (!court || court._id !== id || !court.bookingEnabled) return;
     let active = true;
     setSlotsLoading(true);
     setSelected([]);
@@ -368,6 +344,7 @@ function CourtDetailPage({ id, search }) {
           pricePerHour: court.pricePerHour,
           subCourts: court.subCourts,
           address: court.address,
+          bookingRequiresConfirmation: court.bookingRequiresConfirmation,
         },
         date,
         items: selected,
@@ -460,7 +437,7 @@ function CourtDetailPage({ id, search }) {
       </div>
     );
 
-  if (court.directoryOnly) return (
+  if (!court.bookingEnabled) return (
     <div className="container page-space page-enter court-detail-page">
       <Link to="/" state={{ restoreHome: true }} className="back-link"><ArrowLeft size={16} /> Tất cả sân</Link>
       <div className="detail-heading">
@@ -470,6 +447,7 @@ function CourtDetailPage({ id, search }) {
           <p className="court-venue-address">
             <MapPin size={17} /> <span>{court.address}</span>
           </p>
+          <CourtMapLink address={`${court.name}, ${court.address}`} />
         </div>
         <button type="button" className="button button-secondary" onClick={() => copyAddress(court.address)}>
           {copiedAddress ? "Đã sao chép" : "Sao chép địa chỉ"}
@@ -479,13 +457,11 @@ function CourtDetailPage({ id, search }) {
         <CourtVisual court={court} className="detail-cover" />
         {court.photoIllustrative !== false && <figcaption>Ảnh minh họa</figcaption>}
       </figure>
-      {court.schedulePreview
-        ? <CourtSchedulePreview schedule={court.schedulePreview} />
-        : <p>Sân này hiện có thông tin địa điểm. Lịch và giá đặt online chưa mở trên Mân Đàn.FC.</p>}
+      <p>Sân hiện có thông tin địa điểm. Tính năng đặt trực tuyến đang đóng.</p>
     </div>
   );
 
-  const locationText = court.catalogImported
+  const locationText = court.catalogImported || court.directoryOnly
     ? court.address
     : `${court.address}, ${court.district}, ${court.city}`;
   const gallery =
@@ -513,9 +489,10 @@ function CourtDetailPage({ id, search }) {
         ];
   const amenities = Array.isArray(court.amenities) ? court.amenities : [];
   const tomorrowDate = daysStrip[1]?.date;
+  const requestBooking = court.bookingRequiresConfirmation === true;
 
   return (
-    <div className="container page-space page-enter court-detail-page">
+    <div className={`container page-space page-enter court-detail-page${requestBooking ? " catalog-booking-page" : ""}`}>
       <Link to="/" state={{ restoreHome: true }} className="back-link">
         <ArrowLeft size={16} /> Tất cả sân
       </Link>
@@ -526,6 +503,7 @@ function CourtDetailPage({ id, search }) {
           <p className="court-venue-address">
             <MapPin size={17} /> <span>{locationText}</span>
           </p>
+          <CourtMapLink address={`${court.name}, ${locationText}`} />
           <button type="button" className="text-link" onClick={() => copyAddress(locationText)}>
             {copiedAddress ? "Đã sao chép" : "Sao chép địa chỉ"}
           </button>
@@ -535,7 +513,7 @@ function CourtDetailPage({ id, search }) {
           <strong>
             {money(hasPriceRange ? court.minPricePerHour : court.pricePerHour)}
           </strong>
-          <span> / giờ</span>
+          <span> / giờ{requestBooking ? " dự kiến" : ""}</span>
         </div>
       </div>
 
@@ -557,7 +535,7 @@ function CourtDetailPage({ id, search }) {
               </a>
             )}
             <span>
-              <ShieldCheck size={18} /> {court.catalogImported ? "Lịch trên Mân Đàn.FC" : "Xác nhận lịch trực tuyến"}
+              <ShieldCheck size={18} /> {requestBooking ? "Xác nhận với sân trước khi thanh toán" : "Xác nhận lịch trực tuyến"}
             </span>
             {reviewsState.ratingCount > 0 && (
               <span>
@@ -655,7 +633,7 @@ function CourtDetailPage({ id, search }) {
                 <>
                   <div className="slot-legend">
                     <span>
-                      <i /> Còn trống (hiển thị giá / 30p)
+                      <i /> {requestBooking ? "Có thể gửi yêu cầu (giá dự kiến / 30 phút)" : "Còn trống (giá / 30 phút)"}
                     </span>
                     <span>
                       <i className="selected" /> Đã chọn
@@ -729,7 +707,7 @@ function CourtDetailPage({ id, search }) {
                                       ? "Khóa"
                                       : slot.booked
                                         ? "Đã đặt"
-                                        : `${Math.round(slot.price / 1000)}k`}
+                                        : `${(slot.price / 1000).toLocaleString("vi-VN")}k`}
                                   </button>
                                 </td>
                               );
@@ -748,7 +726,7 @@ function CourtDetailPage({ id, search }) {
             <section className="panel tab-panel">
               <div className="section-heading compact">
                 <div>
-                  <h2>Đơn giá thuê sân</h2>
+                  <h2>{requestBooking ? "Giá dự kiến theo khung giờ" : "Đơn giá thuê sân"}</h2>
                   {court.referencePrice && (
                     <p>Giá tham khảo từ cơ sở <strong>{court.referencePrice}</strong></p>
                   )}
@@ -961,7 +939,7 @@ function CourtDetailPage({ id, search }) {
               Tiếp tục đặt sân
             </button>
             <p className="summary-note">
-              Bạn sẽ xem lại thông tin trước khi xác nhận.
+              {requestBooking ? "VietQR mở sau khi lịch và giá được sân xác nhận." : "Bạn sẽ xem lại thông tin trước khi xác nhận."}
             </p>
           </div>
         </aside>

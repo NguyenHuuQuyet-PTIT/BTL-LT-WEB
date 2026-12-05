@@ -1,5 +1,5 @@
 import { Court, SPORTS } from "../models/Court.js";
-import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
+import { Booking, occupiedBookingFilter } from "../models/Booking.js";
 import { httpError, validateObjectId } from "./http.js";
 import { buildSlots, validateDate, vietnamNowParts } from "./slots.js";
 import { forecastForAssistant } from "../routes/weather.js";
@@ -43,8 +43,7 @@ export async function recommendCourts(input = {}) {
     Court.countDocuments(query),
   ]);
   const ids = courts.map((court) => court._id);
-  if (ids.length) await releaseExpiredPendingBookings({ court: { $in: ids }, date });
-  const bookings = ids.length ? await Booking.find({ court: { $in: ids }, date, status: { $in: ["confirmed", "pending_payment"] } }).select("court subCourt startMinute").lean() : [];
+  const bookings = ids.length ? await Booking.find({ court: { $in: ids }, date, ...occupiedBookingFilter() }).select("court subCourt startMinute").lean() : [];
   const occupied = new Map();
   for (const booking of bookings) {
     const id = String(booking.court);

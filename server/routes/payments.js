@@ -234,7 +234,7 @@ paymentsRouter.post("/webhook", webhookLimit, async (req, res) => {
       processed.push({ matched: false, reason: "ignored" });
       continue;
     }
-    const match = /\bMD[- ]?([A-F0-9]{6})\b/i.exec(tx.content);
+    const match = /\bMD[- ]?([A-F0-9]{16}|[A-F0-9]{6})\b/i.exec(tx.content);
     const donationCodes = getDonationCodes(tx.content);
     if (donationCodes.size) {
       if (match || donationCodes.size > 1) processed.push({ matched: false, reason: "ambiguous_code" });

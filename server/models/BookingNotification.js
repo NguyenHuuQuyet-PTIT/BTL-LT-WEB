@@ -6,7 +6,7 @@ const bookingNotificationSchema = new mongoose.Schema({
   customer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   booking: { type: mongoose.Schema.Types.ObjectId, ref: "Booking", required: true },
   bookingCode: { type: String, default: "" },
-  bookingStatus: { type: String, enum: ["confirmed", "pending_payment"], default: "confirmed" },
+  bookingStatus: { type: String, enum: ["requested", "confirmed", "pending_payment"], default: "confirmed" },
   slotCount: { type: Number, min: 1, default: 1 },
   readBy: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
 }, { timestamps: true });

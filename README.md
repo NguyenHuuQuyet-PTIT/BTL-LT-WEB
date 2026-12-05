@@ -50,7 +50,7 @@ Chạy `node --test test-chatbot` hoặc `node --test server/tests/assistant.tes
 
 ## Chạy dự án
 
-Để nạp danh mục sân, tạo tài khoản admin hoặc chủ sân trước. Chạy `node scripts/import-court-directory.js` để xem trước, sau đó thêm `--apply` để ghi vào MongoDB và ẩn các sân mẫu cũ. Ảnh được lưu trên website, lịch và giá nhập từ danh mục được hiển thị ở chế độ mô phỏng.
+Để nạp danh mục sân, tạo tài khoản admin hoặc chủ sân trước. Chạy `node scripts/import-court-directory.js` để xem trước, sau đó thêm `--apply` để ghi vào MongoDB. Ảnh được lưu trên website. Khách có thể gửi yêu cầu đặt theo khung 30 phút. Sau khi xác minh lịch và giá với cơ sở, quản lý duyệt yêu cầu để mở thanh toán VietQR.
 
 ```bash
 npm run dev

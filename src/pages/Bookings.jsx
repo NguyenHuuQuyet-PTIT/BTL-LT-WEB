@@ -60,6 +60,8 @@ function groupBookingsByOrder(bookings) {
       ),
       totalPrice,
       hasConfirmed: confirmedItems.length > 0,
+      awaitingPayment: activeItems.some((item) => item.status === "pending_payment" && item.venueConfirmedAt),
+      awaitingVenue: group.items.some((item) => item.status === "requested"),
       hasActive: activeItems.length > 0,
       hasCancellationRequest: activeItems.some((item) => item.cancellationRequestedAt),
       paymentStatus,
@@ -124,6 +126,9 @@ export default function Bookings() {
           Đã gửi yêu cầu hủy{highlightCode ? ` cho đơn ${highlightCode}` : ""}. Lịch vẫn được giữ cho đến khi quản lý xác nhận.
         </div>
       )}
+      {params.get("requested") && <div className="notice notice-success booking-success-banner" role="status">
+        Đã gửi yêu cầu{highlightCode ? ` ${highlightCode}` : ""}. VietQR sẽ hiện khi sân xác nhận lịch và giá.
+      </div>}
       {(error || loadError) && (
         <ErrorNotice
           message={error || loadError}
@@ -148,9 +153,9 @@ export default function Bookings() {
                     <p><MapPin size={15} aria-hidden="true" /> {group.court?.address || "Không có địa chỉ"}</p>
                   </div>
                   <div className="order-card-total">
-                    <span>{group.hasActive ? "Tổng lịch còn hiệu lực" : "Tổng đơn"}</span>
+                    <span>{group.awaitingVenue ? "Tổng dự kiến" : group.hasActive ? "Tổng lịch còn hiệu lực" : "Tổng đơn"}</span>
                     <strong>{money(group.totalPrice)}</strong>
-                    {group.hasConfirmed && !group.hasCancellationRequest && !["paid", "partial"].includes(group.paymentStatus) && group.bookingCode && (
+                    {(group.hasConfirmed || group.awaitingPayment) && !group.hasCancellationRequest && !["paid", "partial"].includes(group.paymentStatus) && group.bookingCode && (
                       <button type="button" className="button button-secondary qr-open-btn" onClick={() => setQrOrder(group)}>
                         <QrCode size={15} /> Thanh toán VietQR
                       </button>
@@ -172,9 +177,10 @@ export default function Bookings() {
                           <Clock3 size={17} aria-hidden="true" />
                           <strong>{time(booking.startMinute)} – {time(booking.startMinute + 30)}</strong>
                           <span
-                            className={`status ${booking.status === "cancelled" ? "cancelled" : booking.cancellationRequestedAt || booking.status === "pending_payment" ? "pending" : "confirmed"}`}
+                            className={`status ${booking.status === "cancelled" ? "cancelled" : booking.cancellationRequestedAt || booking.status !== "confirmed" ? "pending" : "confirmed"}`}
                           >
-                            {booking.status === "cancelled" ? "Đã hủy" : booking.cancellationRequestedAt ? "Chờ xác nhận hủy" : booking.status === "pending_payment" ? "Chờ thanh toán" : "Đã đặt"}
+                            {booking.status === "cancelled" ? "Đã hủy" : booking.cancellationRequestedAt ? "Chờ xác nhận hủy" :
+                              booking.status === "requested" ? "Chờ sân xác nhận" : booking.status === "pending_payment" ? "Chờ thanh toán" : "Đã đặt"}
                           </span>
                         </div>
                         <p><CalendarDays size={15} aria-hidden="true" /> {formatDate(booking.date)}{booking.subCourt && ` · ${booking.subCourt}`}</p>

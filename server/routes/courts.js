@@ -1,13 +1,14 @@
 import { Router } from "express";
 import mongoose from "mongoose";
 import { rateLimit } from "express-rate-limit";
-import { Court, SPORTS, bookableCourt, directoryIllustrationUrl } from "../models/Court.js";
-import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
+import { Court, SPORTS, customerBookableCourt, directoryIllustrationUrl } from "../models/Court.js";
+import { Booking, customerBookingSource, occupiedBookingFilter } from "../models/Booking.js";
 import { Review, recomputeCourtRating } from "../models/Review.js";
 import { Upload } from "../models/Upload.js";
 import { User } from "../models/User.js";
 import { requireAuth, requireManager, requireOwner, resolveAuthUser } from "../middleware/auth.js";
 import { catalogSchedule, hasCatalogSchedule } from "../lib/catalog-schedule.js";
+import { isLocalCourtImage } from "../lib/court-images.js";
 import {
   buildCourtPriceTable,
   buildSlots,
@@ -58,13 +59,6 @@ function detectImageType(buffer) {
   )
     return "image/webp";
   return null;
-}
-
-function isLocalCourtImage(url) {
-  return typeof url === "string" && (
-    /^\/images\/(?:courts\/)?[a-z0-9-]+\.(png|jpe?g|webp)$/i.test(url) ||
-    /^\/api\/courts\/uploads\/[a-f0-9]{24}$/i.test(url)
-  );
 }
 
 function isValidImageUrl(url) {
@@ -166,10 +160,11 @@ function publicCourt(court) {
   if (court.directoryOnly) {
     const { _id, name, sport, city, district, address } = court;
     const imageUrl = isLocalCourtImage(court.imageUrl) ? court.imageUrl : "";
+    const bookingRequiresConfirmation = court.acceptsBookingRequests === true && hasCatalogSchedule(court);
     return {
       _id, name, sport, city, district, address, imageUrl,
-      photoIllustrative: !imageUrl || imageUrl === directoryIllustrationUrl, directoryOnly: true, bookingEnabled: false,
-      ...(hasCatalogSchedule(court) && { hasSchedulePreview: true }),
+      photoIllustrative: !imageUrl || imageUrl === directoryIllustrationUrl, directoryOnly: true,
+      bookingEnabled: bookingRequiresConfirmation, bookingRequiresConfirmation,
     };
   }
   const { seedKey, ...details } = court;
@@ -337,7 +332,7 @@ courtsRouter.get("/", async (req, res) => {
     };
   }
   if (req.query.availableOnly === "1") {
-    Object.assign(query, bookableCourt);
+    query.$and = [customerBookableCourt];
     const targetDate = typeof req.query.date === "string" && req.query.date ? req.query.date : vietnamNowParts().today;
     try {
       validateDate(targetDate);
@@ -346,14 +341,11 @@ courtsRouter.get("/", async (req, res) => {
     }
     const candidates = await Court.find(query).select("_id openMinute closeMinute subCourts").lean();
     const candidateIds = candidates.map((court) => court._id);
-    if (candidateIds.length) {
-      await releaseExpiredPendingBookings({ date: targetDate });
-    }
     const booked = candidateIds.length
       ? await Booking.find({
           court: { $in: candidateIds },
           date: targetDate,
-          status: { $in: ["confirmed", "pending_payment"] },
+          ...occupiedBookingFilter(),
         })
           .select("court subCourt startMinute")
           .lean()
@@ -442,7 +434,7 @@ courtsRouter.get("/:id", async (req, res) => {
   if (!court) throw httpError(404, "Không tìm thấy sân.");
   const detail = publicCourt(court);
   if (court.directoryOnly) {
-    if (detail.hasSchedulePreview) detail.schedulePreview = catalogSchedule(court);
+    if (detail.bookingEnabled) Object.assign(detail, catalogSchedule(court), { pricePerHour: court.pricePerHour });
     return res.json({ court: detail });
   }
   const priceTable = buildCourtPriceTable(detail);
@@ -463,9 +455,9 @@ courtsRouter.get("/:id/availability", async (req, res) => {
   const court = await Court.findOne({
     _id: req.params.id,
     active: true,
-    ...bookableCourt,
+    ...customerBookableCourt,
   }).lean();
-  if (!court) throw httpError(404, "Không tìm thấy sân.");
+  if (!court || (court.directoryOnly && !hasCatalogSchedule(court))) throw httpError(404, "Không tìm thấy sân.");
   try {
     validateDate(req.query.date);
   } catch (error) {
@@ -476,11 +468,10 @@ courtsRouter.get("/:id/availability", async (req, res) => {
       ? court.subCourts
       : ["Sân 1"];
   const times = buildSlots(court.openMinute, court.closeMinute);
-  await releaseExpiredPendingBookings({ court: court._id, date: req.query.date });
   const bookings = await Booking.find({
     court: court._id,
     date: req.query.date,
-    status: { $in: ["confirmed", "pending_payment"] },
+    ...occupiedBookingFilter(),
   })
     .select("subCourt startMinute source")
     .lean();

@@ -162,7 +162,7 @@ export default function Cart() {
       const codeParam = created.bookingCode
         ? `&code=${encodeURIComponent(created.bookingCode)}`
         : "";
-      navigate(`/bookings?success=1${codeParam}`);
+      navigate(`/bookings?${created.requested ? "requested" : "success"}=1${codeParam}`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -309,19 +309,23 @@ export default function Cart() {
               disabled={busy || Boolean(user && !user.emailVerified && !user.phoneVerified)}
             >
               {busy
-                ? "Đang tạo mã QR..."
+                ? "Đang xử lý..."
                 : user
                   ? !user.emailVerified && !user.phoneVerified
                     ? "Xác thực để đặt sân"
                     : activePending
                       ? "Mở mã QR thanh toán"
-                      : paymentMeta.configured
+                      : cart.court.bookingRequiresConfirmation
+                        ? "Gửi yêu cầu đặt sân"
+                        : paymentMeta.configured
                         ? "Thanh toán đặt sân"
                         : "Xác nhận đặt sân"
                   : "Đăng nhập để đặt sân"}
             </button>
             <p className="summary-note">
-              {paymentMeta.configured
+              {cart.court.bookingRequiresConfirmation && !activePending
+                ? "Bạn có thể thanh toán sau khi sân xác nhận lịch và giá."
+                : paymentMeta.configured
                 ? "Quét mã VietQR để thanh toán ngay tại đây; hệ thống sẽ xác nhận và chuyển sang lịch đặt."
                 : "Thanh toán qua mã VietQR ở bước tiếp theo; hệ thống sẽ xác nhận sân khi nhận giao dịch."}
             </p>

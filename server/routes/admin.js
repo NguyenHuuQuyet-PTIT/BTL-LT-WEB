@@ -8,6 +8,7 @@ import { httpError, validateObjectId } from "../lib/http.js";
 import { createPasswordUser, publicUser } from "./auth.js";
 import {
   approveBookingDeposit,
+  resolveVenueBooking,
   buildRevenueStats,
   cancelManagedBooking,
   createOwnerLocks,
@@ -242,6 +243,8 @@ adminRouter.delete("/locks/:id", async (req, res) => {
 });
 
 adminRouter.patch("/bookings/:id/approve", async (req, res) => {
+  if (req.body?.venueDecision) return res.json(await resolveVenueBooking({ bookingId: req.params.id,
+    manager: req.user, decision: req.body.venueDecision, checked: req.body.venueChecked }));
   res.json(
     await approveBookingDeposit({
       bookingId: req.params.id,

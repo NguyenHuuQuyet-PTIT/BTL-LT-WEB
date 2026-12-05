@@ -25,7 +25,7 @@ const bookingSchema = new mongoose.Schema(
     price: { type: Number, required: true, min: 0 },
     status: {
       type: String,
-      enum: ["pending_payment", "confirmed", "cancelled"],
+      enum: ["requested", "pending_payment", "confirmed", "cancelled"],
       default: "confirmed",
     },
     holdExpiresAt: {
@@ -33,6 +33,7 @@ const bookingSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    venueConfirmedAt: Date,
     bookingCode: {
       type: String,
       trim: true,
@@ -99,12 +100,24 @@ bookingSchema.index(
 export const Booking = mongoose.model("Booking", bookingSchema);
 export const customerBookingSource = { $nin: ["owner_lock", "tournament"] };
 
+export function occupiedBookingFilter(now = new Date()) {
+  return { $or: [
+    { status: "confirmed" },
+    { status: "pending_payment", holdExpiresAt: { $gt: now } },
+    { status: "pending_payment", holdExpiresAt: null },
+  ] };
+}
+
 export async function releaseExpiredPendingBookings(extraFilter = {}, options = {}) {
-  await Booking.deleteMany({
+  const now = new Date();
+  const filter = {
     status: "pending_payment",
-    holdExpiresAt: { $lte: new Date() },
+    holdExpiresAt: { $lte: now },
     ...extraFilter,
-  }, options);
+  };
+  await Booking.updateMany({ ...filter, venueConfirmedAt: { $type: "date" } },
+    { $set: { status: "cancelled", cancelledAt: now, holdExpiresAt: null } }, options);
+  await Booking.deleteMany({ ...filter, venueConfirmedAt: null }, options);
 }
 
 export async function migrateBookingIndexes() {

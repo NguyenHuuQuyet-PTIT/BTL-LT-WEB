@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { formatDate, isFutureSlot, money, time } from "../lib/format";
+import { ConfirmDialog } from "./Common";
 import { BookingTimeline } from "./BookingTimeline";
 import "./ManagementBookingsTable.css";
 
@@ -10,6 +12,7 @@ const payLabels = {
 const statusLabels = {
   confirmed: ["Đã đặt", "confirmed"],
   pending_payment: ["Giữ chỗ (30p)", "pending"],
+  requested: ["Chờ xác nhận sân", "pending"],
   cancelled: ["Đã hủy", "cancelled"],
   cancellation_requested: ["Chờ xác nhận hủy", "pending"],
 };
@@ -42,6 +45,7 @@ function BadgeList({ items, field, labels, className, fallback }) {
 }
 
 export function ManagementBookingsTable({ bookings, busy, onApprove, onCancel, onEdit }) {
+  const [venueAction, setVenueAction] = useState(null);
   const groups = groupedBookings(bookings);
   const pendingCount = bookings.filter((item) => item.cancellationRequestedAt && item.status !== "cancelled").length;
   if (!groups.length) return <p className="muted">Chưa có lịch đặt nào.</p>;
@@ -52,6 +56,7 @@ export function ManagementBookingsTable({ bookings, busy, onApprove, onCancel, o
       const active = items.filter((item) => item.status === "confirmed" || item.status === "pending_payment");
       const unpaid = active.find((item) => item.paymentStatus !== "paid");
       const requested = active.filter((item) => item.cancellationRequestedAt);
+      const venueRequest = items.find((item) => item.status === "requested");
       return <article className="managed-order" key={key}>
         <div className="managed-order-main">
           <div className="managed-order-title">
@@ -80,11 +85,26 @@ export function ManagementBookingsTable({ bookings, busy, onApprove, onCancel, o
           <div><span className="managed-order-caption">Thanh toán</span><BadgeList items={active.length ? active : items} field="paymentStatus" labels={payLabels} className="pay-badge" fallback="unpaid" /></div>
           <div><span className="managed-order-caption">Trạng thái</span><BadgeList items={items.map((item) => ({ ...item, displayStatus: item.status !== "cancelled" && item.cancellationRequestedAt ? "cancellation_requested" : item.status }))} field="displayStatus" labels={statusLabels} className="status" fallback="cancelled" /></div>
         </div>
-        {(unpaid || requested.length > 0) && <div className="managed-order-actions">
+        {(unpaid || requested.length > 0 || venueRequest) && <div className="managed-order-actions">
+          {venueRequest && <>
+            <button type="button" className="text-link" disabled={busy} onClick={() => setVenueAction({ id: venueRequest._id, decision: "accept" })}>Xác nhận lịch và giá</button>
+            <button type="button" className="text-link danger-text" disabled={busy} onClick={() => setVenueAction({ id: venueRequest._id, decision: "decline" })}>Từ chối yêu cầu</button>
+          </>}
           {unpaid && <button type="button" className="text-link" disabled={busy} onClick={() => onApprove(unpaid._id)}>Xác nhận đã TT</button>}
           {requested.length > 0 && <button type="button" className="text-link danger-text" disabled={busy} onClick={() => onCancel(requested[0])}>Xác nhận hủy{requested.length > 1 ? ` (${requested.length} khung)` : ""}</button>}
         </div>}
       </article>;
     })}
+    <ConfirmDialog open={Boolean(venueAction)} busy={busy}
+      title={venueAction?.decision === "accept" ? "Xác nhận lịch và giá với sân" : "Từ chối yêu cầu đặt sân?"}
+      confirmLabel={venueAction?.decision === "accept" ? "Đã đối chiếu với sân" : "Từ chối yêu cầu"}
+      onCancel={() => setVenueAction(null)} onConfirm={async () => {
+        await onApprove(venueAction.id, venueAction.decision);
+        setVenueAction(null);
+      }}>
+      {venueAction?.decision === "accept"
+        ? "Xác nhận khi sân đã đồng ý với các khung giờ và mức giá của đơn. Khách sẽ có 30 phút để thanh toán."
+        : "Khách sẽ thấy yêu cầu đã đóng và có thể chọn lại khung giờ."}
+    </ConfirmDialog>
   </div>;
 }

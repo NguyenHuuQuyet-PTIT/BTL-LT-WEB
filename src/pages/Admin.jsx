@@ -300,11 +300,12 @@ export function AdminBookings() {
     if (data && page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
   }, [data, page]);
 
-  async function approve(bookingId) {
+  async function approve(bookingId, venueDecision) {
     setBusy(true);
     setActionError("");
     try {
-      await api(`/admin/bookings/${bookingId}/approve`, { method: "PATCH", body: { applyToGroup: true } });
+      await api(`/admin/bookings/${bookingId}/approve`, { method: "PATCH", body: venueDecision
+        ? { venueDecision, venueChecked: venueDecision === "accept" } : { applyToGroup: true } });
       setRefresh((v) => v + 1);
     } catch (err) {
       setActionError(err.message);

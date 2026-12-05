@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { User } from "../models/User.js";
-import { Court, bookableCourt } from "../models/Court.js";
+import { Court, customerBookableCourt } from "../models/Court.js";
+import { hasCatalogSchedule } from "../lib/catalog-schedule.js";
+import { isLocalCourtImage } from "../lib/court-images.js";
 import { Booking } from "../models/Booking.js";
 import { requireAuth } from "../middleware/auth.js";
 import { httpError, validateObjectId } from "../lib/http.js";
@@ -55,8 +57,8 @@ cartRouter.get("/", async (req, res) => {
       fingerprint: cartFingerprint(String(latest.court), latest.date, items) };
   }
 
-  const court = await Court.findOne({ _id: draft.court, ...bookableCourt })
-    .select("name imageUrl sport pricePerHour priceRules subCourts address active").lean();
+  const court = await Court.findOne({ _id: draft.court, ...customerBookableCourt })
+    .select("name imageUrl sport pricePerHour priceRules subCourts address active directoryOnly").lean();
   if (!court) return res.json({ cart: null, checkout: null });
   const bookings = await pendingGroup(req.user._id, draft);
   if (draft.bookingCode && bookings.length && (bookings.some((item) => item.cancellationRequestedAt) || bookings.every((item) =>
@@ -76,7 +78,8 @@ cartRouter.get("/", async (req, res) => {
     price: activeHold ? priceBySlot.get(`${item.subCourt}:${item.startMinute}`) : getSlotPrice(court, draft.date, item.startMinute),
   })).sort((a, b) => a.subCourt.localeCompare(b.subCourt, "vi") || a.startMinute - b.startMinute);
   const { priceRules, ...publicCourt } = court;
-  const cart = { court: publicCourt, date: draft.date, items };
+  if (court.directoryOnly && !isLocalCourtImage(court.imageUrl)) publicCourt.imageUrl = "";
+  const cart = { court: { ...publicCourt, bookingRequiresConfirmation: court.directoryOnly === true }, date: draft.date, items };
   const checkout = activeHold ? {
     fingerprint: draft.fingerprint,
     userId: String(req.user._id),
@@ -91,8 +94,8 @@ cartRouter.put("/", async (req, res) => {
   const { courtId, date, items } = req.body ?? {};
   if (typeof courtId !== "string" || !validateObjectId(courtId)) throw httpError(400, "Sân không hợp lệ.");
   try { validateDate(date); } catch (error) { throw httpError(400, error.message); }
-  const court = await Court.findOne({ _id: courtId, active: true, ...bookableCourt }).lean();
-  if (!court) throw httpError(404, "Sân không còn hoạt động.");
+  const court = await Court.findOne({ _id: courtId, active: true, ...customerBookableCourt }).lean();
+  if (!court || (court.directoryOnly && !hasCatalogSchedule(court))) throw httpError(404, "Sân không còn hoạt động.");
   if (!Array.isArray(items) || !items.length || items.length > 48) throw httpError(400, "Danh sách khung giờ không hợp lệ.");
   const subCourts = new Set(court.subCourts?.length ? court.subCourts : ["Sân 1"]);
   const slots = new Set(buildSlots(court.openMinute, court.closeMinute));

@@ -308,7 +308,7 @@ export default function Home() {
               checked={filters.availableOnly}
               onChange={(event) => updateImmediate({ availableOnly: event.target.checked })}
             />
-            <span>Còn lịch trống ngày đã chọn</span>
+            <span>Có khung giờ chọn được trong ngày</span>
           </label>
           {hasActiveFilters && (
             <button

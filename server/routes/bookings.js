@@ -3,7 +3,9 @@ import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
 import crypto from "node:crypto";
 import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
-import { Court, bookableCourt } from "../models/Court.js";
+import { Court, customerBookableCourt } from "../models/Court.js";
+import { hasCatalogSchedule } from "../lib/catalog-schedule.js";
+import { isLocalCourtImage } from "../lib/court-images.js";
 import { User } from "../models/User.js";
 import { requireAuth } from "../middleware/auth.js";
 import { getSlotPrice, isFutureSlot, validateBooking } from "../lib/slots.js";
@@ -13,6 +15,7 @@ import { createNotificationsForBookings, publishBookingNotifications } from "../
 import { cartFingerprint } from "../lib/cart-draft.js";
 
 const PAYMENT_HOLD_MS = 30 * 60 * 1000;
+const bookingCodePattern = /^MD-(?:[A-F0-9]{6}|[A-F0-9]{16})$/;
 
 export const bookingsRouter = Router();
 const bookingLimit = rateLimit({
@@ -41,13 +44,17 @@ bookingsRouter.get("/mine", async (req, res) => {
     $or: [
       { status: { $ne: "pending_payment" } },
       { status: "pending_payment", cancellationRequestedAt: { $ne: null } },
+      { status: "pending_payment", venueConfirmedAt: { $ne: null } },
     ],
     source: customerBookingSource,
   })
     .sort({ date: -1, startMinute: -1 })
     .limit(200)
-    .populate("court", "name sport city district address imageUrl contactPhone active")
+    .populate("court", "name sport city district address imageUrl contactPhone active directoryOnly")
     .lean();
+  for (const { court } of bookings) {
+    if (court?.directoryOnly && !isLocalCourtImage(court.imageUrl)) court.imageUrl = "";
+  }
   res.json({ bookings });
 });
 
@@ -63,8 +70,9 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
     throw httpError(400, "Ghi chú tối đa 200 ký tự.");
   }
   const cleanNote = note.trim();
-  const court = await Court.findOne({ _id: courtId, active: true, ...bookableCourt }).lean();
-  if (!court) throw httpError(404, "Sân không còn hoạt động.");
+  const court = await Court.findOne({ _id: courtId, active: true, ...customerBookableCourt }).lean();
+  if (!court || (court.directoryOnly && !hasCatalogSchedule(court))) throw httpError(404, "Sân không còn hoạt động.");
+  const requested = court.directoryOnly === true;
   const courtSubCourts =
     Array.isArray(court.subCourts) && court.subCourts.length
       ? court.subCourts
@@ -124,7 +132,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
 
   await releaseExpiredPendingBookings({ court: court._id, date });
   const paymentConfig = getPaymentConfig();
-  const requiresPayment = paymentConfig.configured;
+  const requiresPayment = !requested && paymentConfig.configured;
 
   if (requiresPayment) {
     const minValidHold = new Date(Date.now() + 2 * 60 * 1000);
@@ -182,7 +190,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
     }
   }
 
-  const bookingCode = `MD-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+  const bookingCode = `MD-${crypto.randomBytes(requested ? 8 : 3).toString("hex").toUpperCase()}`;
   const holdExpiresAt = requiresPayment ? new Date(Date.now() + PAYMENT_HOLD_MS) : null;
   const session = await mongoose.startSession();
   let bookings;
@@ -191,12 +199,21 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
     await session.withTransaction(async () => {
       // Serialize new bookings with court edits and visibility changes.
       const currentCourt = await Court.updateOne(
-        { _id: court._id, active: true, ...bookableCourt, updatedAt: court.updatedAt ?? null },
+        { _id: court._id, active: true, ...customerBookableCourt, updatedAt: court.updatedAt ?? null },
         { $inc: { __v: 1 } },
         { session, timestamps: false },
       );
       if (!currentCourt.matchedCount) throw httpError(409, "Thông tin sân vừa thay đổi. Hãy tải lại để kiểm tra trước khi đặt.");
-      await Booking.deleteMany(
+      if (requested) {
+        const taken = await Booking.exists({
+          court: court._id, date,
+          $and: [
+            { $or: requestedItems },
+            { $or: [{ status: { $in: ["confirmed", "pending_payment"] } }, { status: "requested", user: req.user._id }] },
+          ],
+        }).session(session);
+        if (taken) throw httpError(409, "Khung giờ đã được giữ hoặc bạn đã gửi yêu cầu cho khung giờ này.");
+      } else await Booking.deleteMany(
         {
           user: req.user._id,
           court: court._id,
@@ -215,7 +232,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
           date,
           startMinute,
           price: getSlotPrice(court, date, startMinute),
-          status: requiresPayment ? "pending_payment" : "confirmed",
+          status: requested ? "requested" : requiresPayment ? "pending_payment" : "confirmed",
           holdExpiresAt,
           bookingCode,
           paymentStatus: "unpaid",
@@ -226,7 +243,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
       );
       await User.updateOne(
         { _id: req.user._id, deletedAt: null, "cartDraft.fingerprint": draftFingerprint },
-        { $set: { "cartDraft.bookingCode": bookingCode } },
+        requested ? { $unset: { cartDraft: 1 } } : { $set: { "cartDraft.bookingCode": bookingCode } },
         { session },
       );
       notifications = await createNotificationsForBookings(bookings, "booking_created", session);
@@ -257,12 +274,12 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
     });
   }
 
-  res.status(201).json({ bookingCode, bookings, requiresPayment: false });
+  res.status(201).json({ bookingCode, bookings, requiresPayment: false, ...(requested && { requested: true }) });
 });
 
 bookingsRouter.get("/group/:code/payment", async (req, res) => {
   const code = String(req.params.code || "").trim().toUpperCase();
-  if (!/^MD-[A-F0-9]{6}$/.test(code))
+  if (!bookingCodePattern.test(code))
     throw httpError(400, "Mã đơn đặt sân không hợp lệ.");
   const items = await Booking.find({
     user: req.user._id,
@@ -277,11 +294,7 @@ bookingsRouter.get("/group/:code/payment", async (req, res) => {
   const hasPending = items.some((item) => item.status === "pending_payment");
   const holdExpiresAt = items.find((item) => item.holdExpiresAt)?.holdExpiresAt || null;
   if (hasPending && holdExpiresAt && new Date(holdExpiresAt) <= new Date()) {
-    await Booking.deleteMany({
-      user: req.user._id,
-      bookingCode: code,
-      status: "pending_payment",
-    });
+    await releaseExpiredPendingBookings({ user: req.user._id, bookingCode: code });
     throw httpError(
       410,
       "Phiên giữ chỗ thanh toán đã hết hạn. Vui lòng tạo lại mã QR trong giỏ hàng.",
@@ -309,7 +322,7 @@ bookingsRouter.get("/group/:code/payment", async (req, res) => {
 
 bookingsRouter.patch("/group/:code/deposit-claim", claimLimit, async (req, res) => {
   const code = String(req.params.code || "").trim().toUpperCase();
-  if (!/^MD-[A-F0-9]{6}$/.test(code))
+  if (!bookingCodePattern.test(code))
     throw httpError(400, "Mã đơn đặt sân không hợp lệ.");
   const session = await mongoose.startSession();
   let notifications = [];
@@ -346,7 +359,7 @@ bookingsRouter.patch("/group/:code/deposit-claim", claimLimit, async (req, res) 
 
 bookingsRouter.patch("/group/:code/cancel", async (req, res) => {
   const code = String(req.params.code || "").trim().toUpperCase();
-  if (!/^MD-[A-F0-9]{6}$/.test(code))
+  if (!bookingCodePattern.test(code))
     throw httpError(400, "Mã đơn đặt sân không hợp lệ.");
   await releaseExpiredPendingBookings({ user: req.user._id, bookingCode: code });
   const session = await mongoose.startSession();

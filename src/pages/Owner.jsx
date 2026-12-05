@@ -1350,13 +1350,13 @@ export function OwnerBookings() {
     if (bookings && page > Math.max(1, bookings.pages)) setPage(Math.max(1, bookings.pages));
   }, [bookings, page]);
 
-  async function approve(bookingId) {
+  async function approve(bookingId, venueDecision) {
     setBusy(true);
     setError("");
     try {
       await api(`/owner/bookings/${bookingId}/approve`, {
         method: "PATCH",
-        body: { applyToGroup: true },
+        body: venueDecision ? { venueDecision, venueChecked: venueDecision === "accept" } : { applyToGroup: true },
       });
       setRefresh((v) => v + 1);
     } catch (err) {

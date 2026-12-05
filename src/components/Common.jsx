@@ -63,7 +63,7 @@ export function CourtCard({ court, date }) {
     Number.isFinite(court.maxPricePerHour) &&
     court.minPricePerHour < court.maxPricePerHour;
   const listingLabel = court.directoryOnly
-    ? (court.hasSchedulePreview ? "Lịch mô phỏng" : court.photoIllustrative === false ? "Tra cứu địa điểm" : "Ảnh minh họa")
+    ? (court.bookingEnabled ? "Nhận yêu cầu đặt sân" : "Tra cứu địa điểm")
     : (court.catalogImported ? "Lịch tham khảo" : "Đặt online");
   return (
     <article className="court-card">

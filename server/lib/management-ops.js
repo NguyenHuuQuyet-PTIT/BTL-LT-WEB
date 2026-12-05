@@ -1,7 +1,9 @@
 import mongoose from "mongoose";
-import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
+import { Booking, customerBookingSource, occupiedBookingFilter, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { Court } from "../models/Court.js";
 import { httpError, validateObjectId } from "./http.js";
+import { hasCatalogSchedule } from "./catalog-schedule.js";
+import { getPaymentConfig } from "./vietqr.js";
 import {
   buildSlots,
   getSlotPrice,
@@ -19,7 +21,7 @@ function shiftVietnamDate(daysDelta) {
 }
 
 export async function getScheduleData({ court, date }) {
-  if (court.directoryOnly) throw httpError(409, "Sân tra cứu chưa mở lịch đặt trên hệ thống.");
+  if (court.directoryOnly && !court.acceptsBookingRequests) throw httpError(409, "Sân tra cứu chưa mở lịch đặt trên hệ thống.");
   try {
     validateDate(date);
   } catch (error) {
@@ -30,11 +32,10 @@ export async function getScheduleData({ court, date }) {
       ? court.subCourts
       : ["Sân 1"];
   const times = buildSlots(court.openMinute, court.closeMinute);
-  await releaseExpiredPendingBookings({ court: court._id, date });
   const bookings = await Booking.find({
     court: court._id,
     date,
-    status: { $in: ["confirmed", "pending_payment"] },
+    ...occupiedBookingFilter(),
   })
     .populate("user", "name phone")
     .lean();
@@ -84,7 +85,7 @@ export async function getScheduleData({ court, date }) {
 }
 
 export async function createOwnerLocks({ court, userId, date, items, note = "", session: existingSession = null }) {
-  if (court.directoryOnly) throw httpError(409, "Sân tra cứu chưa mở lịch đặt trên hệ thống.");
+  if (court.directoryOnly && !court.acceptsBookingRequests) throw httpError(409, "Sân tra cứu chưa mở lịch đặt trên hệ thống.");
   if (typeof note !== "string" || note.trim().length > 200)
     throw httpError(400, "Ghi chú khóa giờ tối đa 200 ký tự.");
   const cleanNote = note.trim() || "Khóa lịch tại quầy";
@@ -121,6 +122,7 @@ export async function createOwnerLocks({ court, userId, date, items, note = "", 
   let locks;
   try {
     const insert = async () => {
+      if (!existingSession) await releaseExpiredPendingBookings({ court: court._id, date }, { session });
       locks = await Booking.insertMany(
         items.map((item) => ({
           user: userId,
@@ -159,6 +161,40 @@ export async function deleteOwnerLock({ lockId, allowedCourtIds, session = null,
   return { deletedId: lockId };
 }
 
+export async function resolveVenueBooking({ bookingId, manager, decision, checked }) {
+  if (!validateObjectId(bookingId)) throw httpError(404, "Không tìm thấy yêu cầu đặt sân.");
+  if (!["accept", "decline"].includes(decision) || (decision === "accept" && checked !== true))
+    throw httpError(400, "Hãy xác nhận đã đối chiếu lịch và giá với sân.");
+  return Court.db.transaction(async (session) => {
+    const request = await Booking.findOne({ _id: bookingId, status: "requested", source: "online" }).session(session).lean();
+    if (!request) throw httpError(404, "Không tìm thấy yêu cầu đặt sân.");
+    const court = await Court.findOneAndUpdate({
+      _id: request.court, directoryOnly: true, acceptsBookingRequests: true,
+      ...(decision === "accept" && { active: true }),
+      ...(manager.role === "owner" && { owner: manager._id }),
+    }, { $inc: { __v: 1 } }, { session, timestamps: false }).lean();
+    if (!court) throw httpError(404, "Không tìm thấy yêu cầu đặt sân thuộc quyền quản lý.");
+    const group = { court: court._id, user: request.user, bookingCode: request.bookingCode, date: request.date, source: "online", status: "requested" };
+    const now = new Date();
+    if (decision === "decline") {
+      await Booking.updateMany(group, { $set: { status: "cancelled", cancelledAt: now } }, { session });
+      return { status: "cancelled" };
+    }
+    if (!getPaymentConfig().configured) throw httpError(503, "Chưa có cấu hình thanh toán cho đơn này.");
+    if (!hasCatalogSchedule(court)) throw httpError(409, "Sân chưa có lịch và bảng giá hợp lệ.");
+    const slots = await Booking.find(group).session(session).lean();
+    const hours = new Set(buildSlots(court.openMinute, court.closeMinute));
+    if (!slots.length || slots.some((slot) => !isFutureSlot(slot.date, slot.startMinute, now) ||
+      !court.subCourts.includes(slot.subCourt) || !hours.has(slot.startMinute) || getSlotPrice(court, slot.date, slot.startMinute) !== slot.price)) {
+      throw httpError(409, "Lịch hoặc giá đã thay đổi. Hãy từ chối yêu cầu này để khách chọn lại.");
+    }
+    await releaseExpiredPendingBookings({ court: court._id, date: request.date }, { session });
+    await Booking.updateMany(group, { $set: { status: "pending_payment", venueConfirmedAt: now,
+      holdExpiresAt: new Date(now.getTime() + 30 * 60 * 1000) } }, { session });
+    return { status: "pending_payment" };
+  });
+}
+
 export async function approveBookingDeposit({
   bookingId,
   allowedCourtIds,
@@ -173,30 +209,22 @@ export async function approveBookingDeposit({
     ...(allowedCourtIds ? { court: { $in: allowedCourtIds } } : {}),
   });
   if (!booking) throw httpError(404, "Không tìm thấy lịch đặt hợp lệ.");
-  if (applyToGroup && booking.bookingCode) {
-    const now = new Date();
-    await Booking.updateMany(
-      {
-        court: booking.court,
-        user: booking.user,
-        bookingCode: booking.bookingCode,
-        status: { $in: ["confirmed", "pending_payment"] },
-        source: customerBookingSource,
-      },
-      [{ $set: {
-        status: "confirmed",
-        paymentStatus: "paid",
-        paidAt: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$paidAt", now] },
-        holdExpiresAt: null,
-      } }],
-    );
-  } else {
-    const now = new Date();
-    await Booking.updateOne(
-      { _id: booking._id },
-      [{ $set: { status: "confirmed", paymentStatus: "paid", paidAt: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$paidAt", now] }, holdExpiresAt: null } }],
-    );
-  }
+  const now = new Date();
+  const group = applyToGroup && booking.bookingCode
+    ? { court: booking.court, user: booking.user, bookingCode: booking.bookingCode }
+    : { _id: booking._id };
+  const result = await Booking.updateMany({
+    ...group,
+    status: { $in: ["confirmed", "pending_payment"] },
+    source: customerBookingSource,
+    $or: [{ venueConfirmedAt: null }, { status: "confirmed" }, { holdExpiresAt: { $gt: now } }],
+  }, [{ $set: {
+    status: "confirmed",
+    paymentStatus: "paid",
+    paidAt: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$paidAt", now] },
+    holdExpiresAt: null,
+  } }]);
+  if (!result.matchedCount) throw httpError(409, "Phiên xác nhận thanh toán đã hết hạn hoặc đã thay đổi.");
   return { approved: true, bookingCode: booking.bookingCode || "" };
 }
 

@@ -13,9 +13,8 @@ const details = {
 };
 
 function notificationText(item) {
-  const action = item.type === "booking_created" && item.bookingStatus === "pending_payment"
-    ? "vừa giữ chỗ"
-    : details[item.type]?.action || "cập nhật";
+  const actions = { pending_payment: "vừa giữ chỗ", requested: "vừa gửi yêu cầu đặt" };
+  const action = (item.type === "booking_created" && actions[item.bookingStatus]) || details[item.type]?.action || "cập nhật";
   return `${item.customer?.name || "Khách hàng"} ${action} ${item.slotCount} khung giờ tại ${item.court?.name || "sân thể thao"}.`;
 }
 
