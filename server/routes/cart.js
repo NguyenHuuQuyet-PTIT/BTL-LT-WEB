@@ -20,8 +20,11 @@ const liveHolds = (user, now) => ({
 const slotCompare = (a, b) => a.subCourt.localeCompare(b.subCourt, "vi") || a.startMinute - b.startMinute;
 
 export const cartRouter = Router();
-cartRouter.use(requireAuth, (req, res, next) => {
+cartRouter.use((_req, res, next) => {
   res.set("Cache-Control", "private, no-store");
+  next();
+});
+cartRouter.use(requireAuth, (req, _res, next) => {
   if (req.authPortal !== "customer") return next(httpError(403, "Giỏ hàng chỉ dành cho phiên người chơi."));
   if (req.get("X-Cart-User") !== String(req.user._id))
     return next(httpError(409, "Tài khoản đăng nhập đã thay đổi. Vui lòng tải lại trang."));
