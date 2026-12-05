@@ -101,6 +101,7 @@ bookingSchema.index(
 );
 
 bookingSchema.index({ coupon: 1, user: 1, bookingCode: 1 }, { partialFilterExpression: { coupon: { $exists: true } } });
+bookingSchema.index({ user: 1, date: 1, startMinute: 1, _id: 1 });
 
 export const PAYMENT_HOLD_MS = 15 * 60 * 1000;
 export const Booking = mongoose.model("Booking", bookingSchema);
@@ -132,6 +133,9 @@ export async function migrateBookingIndexes() {
       { $or: [{ subCourt: { $exists: false } }, { subCourt: "" }, { subCourt: null }] },
       { $set: { subCourt: "Sân 1" } },
     );
+    await Booking.updateMany({ status: { $in: ["confirmed", "pending_payment"] }, source: customerBookingSource,
+      paymentStatus: { $ne: "paid" }, cancellationRequestedAt: { $type: "date" } },
+    { $set: { status: "cancelled", holdExpiresAt: null, cancelledAt: new Date() } });
     const indexes = await Booking.collection.indexes();
     for (const index of indexes) {
       const isLegacySingle =

@@ -19,6 +19,7 @@ import {
 import { isFutureSlot, validateBooking, vietnamNowParts } from "../lib/slots.js";
 import { listBookingGroups, restrictToBookingGroup } from "../lib/booking-groups.js";
 import { couponFields, couponUsage } from "../lib/coupons.js";
+import { createNotificationsForBookings, publishBookingNotifications } from "../lib/booking-notifications.js";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
@@ -233,26 +234,36 @@ adminRouter.put("/bookings/:id", async (req, res) => {
   if (!booking) throw httpError(404, "Không tìm thấy lịch đặt.");
   if (booking.status !== "confirmed") throw httpError(409, "Chỉ có thể đổi giờ lịch đã xác nhận.");
   if (booking.cancellationRequestedAt) throw httpError(409, "Lịch đang chờ xác nhận hủy.");
-  if (!isFutureSlot(booking.date, booking.startMinute)) throw httpError(400, "Không thể sửa lịch đã bắt đầu.");
-  const court = await Court.findOne({ _id: booking.court, active: true }).lean();
-  if (!court) throw httpError(404, "Sân không còn hoạt động.");
   const { date, startMinute, subCourt } = req.body ?? {};
-  const subCourts = court.subCourts?.length ? court.subCourts : ["Sân 1"];
-  const nextSubCourt = subCourt === undefined ? (booking.subCourt || subCourts[0]) : typeof subCourt === "string" ? subCourt.trim() : "";
-  if (!subCourts.includes(nextSubCourt)) throw httpError(400, "Sân con không hợp lệ.");
-  try {
-    validateBooking({ date, starts: [startMinute], openMinute: court.openMinute, closeMinute: court.closeMinute });
-  } catch (error) {
-    throw httpError(400, error.message);
-  }
-  await releaseExpiredPendingBookings({ court: court._id, date });
-  const updated = await Booking.findOneAndUpdate(
-    { _id: booking._id, status: "confirmed", cancellationRequestedAt: null, updatedAt: booking.updatedAt,
-      date: booking.date, startMinute: booking.startMinute, subCourt: booking.subCourt || { $in: [null, ""] } },
-    { $set: { date, startMinute, subCourt: nextSubCourt } },
-    { new: true, runValidators: true },
-  );
-  if (!updated) throw httpError(409, "Lịch đặt đã thay đổi. Vui lòng tải lại.");
+  let notifications = [];
+  const updated = await Booking.db.transaction(async (session) => {
+    notifications = [];
+    const court = await Court.findOneAndUpdate({ _id: booking.court, active: true }, { $inc: { __v: 1 } },
+      { session, timestamps: false }).lean();
+    if (!court) throw httpError(404, "Sân không còn hoạt động.");
+    const subCourts = court.subCourts?.length ? court.subCourts : ["Sân 1"];
+    const nextSubCourt = subCourt === undefined ? (booking.subCourt || subCourts[0]) : typeof subCourt === "string" ? subCourt.trim() : "";
+    if (!subCourts.includes(nextSubCourt)) throw httpError(400, "Sân con không hợp lệ.");
+    const now = new Date();
+    if (!isFutureSlot(booking.date, booking.startMinute, now)) throw httpError(400, "Không thể sửa lịch đã bắt đầu.");
+    try {
+      validateBooking({ date, starts: [startMinute], openMinute: court.openMinute, closeMinute: court.closeMinute, now });
+    } catch (error) {
+      throw httpError(400, error.message);
+    }
+    await releaseExpiredPendingBookings({ court: court._id, date }, { session });
+    const result = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: "confirmed", cancellationRequestedAt: null, updatedAt: booking.updatedAt,
+        date: booking.date, startMinute: booking.startMinute, subCourt: booking.subCourt || { $in: [null, ""] } },
+      { $set: { date, startMinute, subCourt: nextSubCourt } },
+      { session, new: true, runValidators: true },
+    );
+    if (!result) throw httpError(409, "Lịch đặt đã thay đổi. Vui lòng tải lại.");
+    if (result.date !== booking.date || result.startMinute !== booking.startMinute || result.subCourt !== booking.subCourt)
+      notifications = await createNotificationsForBookings([result], "booking_rescheduled", session);
+    return result;
+  });
+  publishBookingNotifications(notifications);
   res.json({ booking: updated });
 });
 
@@ -294,8 +305,7 @@ adminRouter.patch("/bookings/:id/cancel", async (req, res) => {
   res.json(
     await cancelManagedBooking({
       bookingId: req.params.id,
-      allowedCourtIds: null,
-      approvedBy: req.user._id,
+      manager: req.user,
       applyToGroup: req.body?.applyToGroup !== false,
     }),
   );

@@ -89,6 +89,7 @@ cartRouter.get("/", async (req, res) => {
     ...amounts,
     totalPrice: amounts.amount,
     holdExpiresAt: heldItems.reduce((earliest, item) => new Date(item.holdExpiresAt) < new Date(earliest) ? item.holdExpiresAt : earliest, heldItems[0].holdExpiresAt),
+    serverNow: new Date(),
   } : null;
   res.json({ cart, checkout });
 });

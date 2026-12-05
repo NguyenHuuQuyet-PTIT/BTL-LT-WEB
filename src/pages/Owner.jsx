@@ -1282,7 +1282,7 @@ export function OwnerSchedule({ admin = false }) {
                   </button>
                 ) : (
                   <>
-                    {activeCell.paymentStatus !== "paid" && (
+                    {activeCell.paymentStatus !== "paid" && !activeCell.cancellationRequestedAt && (
                       <button
                         type="button"
                         className="button button-primary"
@@ -1292,7 +1292,7 @@ export function OwnerSchedule({ admin = false }) {
                         Xác nhận đã TT
                       </button>
                     )}
-                    {activeCell.cancellationRequestedAt && (
+                    {activeCell.paymentStatus === "paid" && activeCell.cancellationRequestedAt && (
                       <button
                         type="button"
                         className="button button-secondary danger-text"

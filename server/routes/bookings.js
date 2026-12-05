@@ -8,7 +8,7 @@ import { hasCatalogSchedule } from "../lib/catalog-schedule.js";
 import { isLocalCourtImage } from "../lib/court-images.js";
 import { User } from "../models/User.js";
 import { requireAuth } from "../middleware/auth.js";
-import { getSlotPrice, isFutureSlot, validateBooking } from "../lib/slots.js";
+import { getSlotPrice, isFutureSlot, validateBooking, vietnamNowParts } from "../lib/slots.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 import { generateDynamicVietQrDataUrl, getPaymentConfig } from "../lib/vietqr.js";
 import { createNotificationsForBookings, publishBookingNotifications } from "../lib/booking-notifications.js";
@@ -41,20 +41,26 @@ bookingsRouter.use(requireAuth, (req, _res, next) => {
 });
 
 bookingsRouter.get("/mine", async (req, res) => {
-  const bookings = await Booking.find({
+  const now = new Date();
+  const { today, currentMinute } = vietnamNowParts(now);
+  const filter = {
     user: req.user._id,
     $or: [
       { status: { $ne: "pending_payment" } },
-      { status: "pending_payment", holdExpiresAt: { $gt: new Date() } },
+      { status: "pending_payment", holdExpiresAt: { $gt: now } },
       { status: "pending_payment", cancellationRequestedAt: { $ne: null } },
       { status: "pending_payment", venueConfirmedAt: { $ne: null } },
     ],
     source: customerBookingSource,
-  })
-    .sort({ date: -1, startMinute: -1 })
-    .limit(200)
-    .populate("court", "name sport city district address imageUrl contactPhone active directoryOnly")
-    .lean();
+  };
+  const liveSlot = { status: { $in: ["confirmed", "pending_payment", "requested"] }, $or: [
+    { date: { $gt: today } }, { date: today, startMinute: { $gt: currentMinute - 30 } },
+  ] };
+  const load = (criteria, direction, limit) => Booking.find(criteria).sort({ date: direction, startMinute: direction, _id: direction })
+    .limit(limit).populate("court", "name sport city district address imageUrl contactPhone active directoryOnly").lean();
+  const limit = 200;
+  const bookings = await load({ $and: [filter, liveSlot] }, 1, limit);
+  if (bookings.length < limit) bookings.push(...await load({ ...filter, $nor: [liveSlot] }, -1, limit - bookings.length));
   for (const { court } of bookings) {
     if (court?.directoryOnly && !isLocalCourtImage(court.imageUrl)) court.imageUrl = "";
   }
@@ -254,6 +260,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
         paymentStatus: bookings.some((item) => item.paymentStatus === "pending_review") ? "pending_review" : "unpaid",
         paidAt: null,
         holdExpiresAt,
+        serverNow: new Date(),
       },
     });
   }
@@ -270,7 +277,11 @@ async function loadBookingPayment(code, userId) {
     status: { $in: ["confirmed", "pending_payment"] },
     source: customerBookingSource,
   }).lean();
-  if (!items.length) throw httpError(404, "Không tìm thấy đơn đặt sân.");
+  if (!items.length) {
+    const cancelled = await Booking.exists({ user: userId, bookingCode: code, status: "cancelled", source: customerBookingSource });
+    if (cancelled) throw httpError(410, "Giữ chỗ đã hủy hoặc hết hạn.");
+    throw httpError(404, "Không tìm thấy đơn đặt sân.");
+  }
   if (items.some((item) => item.cancellationRequestedAt))
     throw httpError(409, "Đơn đang chờ xác nhận hủy, không thể mở thanh toán.");
 
@@ -300,6 +311,7 @@ async function loadBookingPayment(code, userId) {
     paymentStatus,
     paidAt,
     holdExpiresAt,
+    serverNow: new Date(),
   };
 }
 
@@ -315,7 +327,7 @@ bookingsRouter.get("/group/:code/payment", async (req, res) => {
   const config = getPaymentConfig();
   if (!config.configured || !config.webhookEnabled) throw httpError(503, "Thanh toán VietQR tạm thời chưa sẵn sàng.");
   const qr = await generateDynamicVietQrDataUrl({ amount: payment.amount, bookingCode: code });
-  res.json({ ...qr, ...payment });
+  res.json({ ...qr, ...payment, serverNow: new Date() });
 });
 
 bookingsRouter.patch("/group/:code/deposit-claim", claimLimit, async (req, res) => {
@@ -358,80 +370,63 @@ bookingsRouter.patch("/group/:code/deposit-claim", claimLimit, async (req, res) 
   res.json({ bookingCode: code, bookings });
 });
 
+async function cancelCustomerBookings(user, { bookingId, code }) {
+  let notifications = [];
+  const result = await Booking.db.transaction(async (session) => {
+    notifications = [];
+    const scope = { user, source: customerBookingSource };
+    const target = bookingId ? await Booking.findOne({ ...scope, _id: bookingId }).session(session).lean() : null;
+    if (bookingId && !target) throw httpError(404, "Không tìm thấy lịch đặt.");
+    const bookingCode = target?.bookingCode || code || "";
+    // A hold has one QR amount, so canceling one of its unpaid slots releases the entire unpaid hold.
+    const entireOrder = !target || (target.status === "pending_payment" && bookingCode);
+    const items = entireOrder ? await Booking.find({ ...scope, bookingCode, ...(target && { court: target.court }) })
+      .session(session).lean() : [target];
+    if (!items.length) throw httpError(404, "Không tìm thấy đơn đặt sân.");
+    if (new Set(items.map((item) => String(item.court))).size !== 1)
+      throw httpError(409, "Không xác định được đơn đặt sân.");
+
+    const now = new Date();
+    const active = items.filter((item) => ["confirmed", "pending_payment", "requested"].includes(item.status));
+    if (active.some((item) => !isFutureSlot(item.date, item.startMinute, now)))
+      throw httpError(400, "Không thể hủy đơn có khung giờ đã bắt đầu.");
+    const unpaid = active.filter((item) => item.paymentStatus !== "paid");
+    const paid = active.filter((item) => item.paymentStatus === "paid" && !item.cancellationRequestedAt &&
+      (!target || String(item._id) === bookingId));
+    if (!unpaid.length && !paid.length) throw httpError(409, "Lịch đã hủy hoặc đã gửi yêu cầu hủy.");
+
+    const cancelledFields = { status: "cancelled", holdExpiresAt: null, cancelledAt: now };
+    if (unpaid.length) {
+      await Booking.updateMany({ _id: { $in: unpaid.map((item) => item._id) }, paymentStatus: { $ne: "paid" } },
+        { $set: cancelledFields }, { session });
+      notifications.push(...await createNotificationsForBookings(unpaid.map((item) => ({ ...item, ...cancelledFields })), "hold_cancelled", session));
+    }
+    if (paid.length) {
+      await Booking.updateMany({ _id: { $in: paid.map((item) => item._id) }, paymentStatus: "paid", cancellationRequestedAt: null },
+        { $set: { cancellationRequestedAt: now } }, { session });
+      notifications.push(...await createNotificationsForBookings(paid, "cancellation_requested", session));
+    }
+    if (bookingCode) await User.updateOne({ _id: user, "cartDraft.bookingCode": bookingCode }, { $unset: { cartDraft: 1 } }, { session });
+
+    const booking = target && (target.paymentStatus === "paid"
+      ? { ...target, cancellationRequestedAt: now } : { ...target, ...cancelledFields });
+    return { bookingCode, requested: paid.length, cancelled: unpaid.length, ...(booking && { booking }) };
+  });
+  publishBookingNotifications(notifications);
+  return result;
+}
+
 bookingsRouter.patch("/group/:code/cancel", async (req, res) => {
   const code = String(req.params.code || "").trim().toUpperCase();
   if (!bookingCodePattern.test(code))
     throw httpError(400, "Mã đơn đặt sân không hợp lệ.");
-  await releaseExpiredPendingBookings({ user: req.user._id, bookingCode: code });
-  const session = await mongoose.startSession();
-  let notifications = [];
-  let requested = 0;
-  try {
-    await session.withTransaction(async () => {
-      const existing = await Booking.find({
-        user: req.user._id, bookingCode: code, status: { $in: ["confirmed", "pending_payment"] }, source: customerBookingSource,
-      }).session(session).lean();
-      if (!existing.length) throw httpError(404, "Không tìm thấy đơn đặt sân.");
-      if (existing.some((b) => !isFutureSlot(b.date, b.startMinute)))
-        throw httpError(400, "Không thể yêu cầu hủy đơn có khung giờ đã bắt đầu.");
-      const now = new Date();
-      const targets = existing.filter((item) => !item.cancellationRequestedAt &&
-        (item.status === "confirmed" || (item.holdExpiresAt && item.holdExpiresAt > now)));
-      if (!targets.length) throw httpError(409, "Yêu cầu hủy đã được gửi hoặc giữ chỗ đã hết hạn.");
-      const result = await Booking.updateMany({ _id: { $in: targets.map((item) => item._id) }, cancellationRequestedAt: null },
-        { $set: { cancellationRequestedAt: now } }, { session });
-      requested = result.modifiedCount;
-      notifications = await createNotificationsForBookings(targets, "cancellation_requested", session);
-    });
-  } finally {
-    await session.endSession();
-  }
-  publishBookingNotifications(notifications);
-  res.json({ bookingCode: code, requested });
+  res.json(await cancelCustomerBookings(req.user._id, { code }));
 });
 
 bookingsRouter.patch("/:id/cancel", async (req, res) => {
   if (!validateObjectId(req.params.id))
     throw httpError(404, "Không tìm thấy lịch đặt.");
-  const booking = await Booking.findOne({
-    _id: req.params.id,
-    user: req.user._id,
-    source: customerBookingSource,
-  });
-  if (!booking) throw httpError(404, "Không tìm thấy lịch đặt.");
-  if (booking.status === "pending_payment" && booking.coupon)
-    throw httpError(409, "Hãy hủy giữ chỗ cho toàn bộ đơn có mã giảm giá trong giỏ đặt sân.");
-  if (!["confirmed", "pending_payment"].includes(booking.status))
-    throw httpError(409, "Lịch này đã được hủy.");
-  if (booking.cancellationRequestedAt)
-    throw httpError(409, "Yêu cầu hủy đã được gửi.");
-  if (!isFutureSlot(booking.date, booking.startMinute))
-    throw httpError(400, "Không thể yêu cầu hủy lịch đã bắt đầu.");
-  const now = new Date();
-  const session = await mongoose.startSession();
-  let updated;
-  let notifications = [];
-  try {
-    await session.withTransaction(async () => {
-      updated = await Booking.findOneAndUpdate(
-        {
-          _id: booking._id, user: req.user._id, cancellationRequestedAt: null,
-          $or: [
-            { status: "confirmed" },
-            { status: "pending_payment", holdExpiresAt: { $gt: now } },
-          ],
-        },
-        { $set: { cancellationRequestedAt: now } },
-        { new: true, session },
-      );
-      if (!updated) throw httpError(409, "Lịch đặt đã thay đổi. Vui lòng tải lại.");
-      notifications = await createNotificationsForBookings([updated], "cancellation_requested", session);
-    });
-  } finally {
-    await session.endSession();
-  }
-  publishBookingNotifications(notifications);
-  res.json({ booking: updated });
+  res.json(await cancelCustomerBookings(req.user._id, { bookingId: req.params.id }));
 });
 
 bookingsRouter.put("/:id", (_req, _res, next) => {

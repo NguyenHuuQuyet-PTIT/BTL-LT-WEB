@@ -238,35 +238,38 @@ export async function approveBookingDeposit({
 
 export async function cancelManagedBooking({
   bookingId,
-  allowedCourtIds,
-  approvedBy,
+  manager,
   applyToGroup = true,
 }) {
   if (!validateObjectId(bookingId))
     throw httpError(404, "Không tìm thấy lịch đặt.");
-  const booking = await Booking.findOne({
-    _id: bookingId,
-    status: { $in: ["confirmed", "pending_payment"] },
-    source: customerBookingSource,
-    ...(allowedCourtIds ? { court: { $in: allowedCourtIds } } : {}),
-  }).lean();
-  if (!booking) throw httpError(404, "Không tìm thấy lịch đặt hợp lệ.");
-  if (!booking.cancellationRequestedAt)
-    throw httpError(409, "Khách chưa gửi yêu cầu hủy lịch này.");
+  let notifications = [];
+  const result = await Booking.db.transaction(async (session) => {
+    const active = { status: { $in: ["confirmed", "pending_payment"] }, source: customerBookingSource };
+    const booking = await Booking.findOne({ _id: bookingId, ...active }).session(session).lean();
+    if (!booking) throw httpError(404, "Không tìm thấy lịch đặt hợp lệ.");
+    const court = await Court.updateOne({ _id: booking.court, ...(manager.role === "owner" && { owner: manager._id }) },
+      { $inc: { __v: 1 } }, { session, timestamps: false });
+    if (!court.matchedCount) throw httpError(404, "Không tìm thấy lịch đặt hợp lệ.");
+    if (booking.paymentStatus !== "paid" || !booking.cancellationRequestedAt)
+      throw httpError(409, "Chỉ xác nhận hủy lịch đã thanh toán khi khách đã gửi yêu cầu.");
 
-  const filter = {
-    ...(applyToGroup && booking.bookingCode
-      ? { court: booking.court, user: booking.user, bookingCode: booking.bookingCode }
-      : { _id: booking._id }),
-    status: { $in: ["confirmed", "pending_payment"] },
-    source: customerBookingSource,
-    cancellationRequestedAt: { $ne: null },
-  };
-  const result = await Booking.updateMany(filter, {
-    $set: { status: "cancelled", holdExpiresAt: null, cancelledAt: new Date(), cancellationApprovedBy: approvedBy },
+    const filter = {
+      ...(applyToGroup && booking.bookingCode
+        ? { court: booking.court, user: booking.user, bookingCode: booking.bookingCode }
+        : { _id: booking._id }),
+      ...active,
+      paymentStatus: "paid",
+      cancellationRequestedAt: { $ne: null },
+    };
+    const items = await Booking.find(filter).session(session).lean();
+    const fields = { status: "cancelled", holdExpiresAt: null, cancelledAt: new Date(), cancellationApprovedBy: manager._id };
+    await Booking.updateMany(filter, { $set: fields }, { session });
+    notifications = await createNotificationsForBookings(items.map((item) => ({ ...item, ...fields })), "cancellation_confirmed", session);
+    return { cancelled: items.length, bookingCode: booking.bookingCode || "" };
   });
-  if (!result.modifiedCount) throw httpError(409, "Yêu cầu hủy đã được xử lý.");
-  return { cancelled: result.modifiedCount, bookingCode: booking.bookingCode || "" };
+  publishBookingNotifications(notifications);
+  return result;
 }
 
 export async function buildRevenueStats({

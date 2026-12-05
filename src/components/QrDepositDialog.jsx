@@ -1,10 +1,22 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Check, CheckCircle2, Clock3, Copy, Loader2, QrCode, ShieldCheck, X } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, Clock3, Copy, Loader2, QrCode, ShieldCheck, X } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDateTime, money } from "../lib/format";
 import { isOrderPaid, isPaymentUnavailable, readOrderPayment, watchOrderPayment } from "../lib/orderPayment";
 import { ErrorNotice } from "./Common";
 import "../pages/Checkout.css";
+
+const holdDurationMs = 15 * 60 * 1000;
+
+function paymentClock(payment, receivedAt, previous) {
+  const expiresAt = Date.parse(payment.holdExpiresAt);
+  const serverNow = Date.parse(payment.serverNow);
+  if (!Number.isFinite(expiresAt) || !Number.isFinite(serverNow)) return null;
+  const deadline = receivedAt + Math.max(0, expiresAt - serverNow);
+  return previous?.status.holdExpiresAt === payment.holdExpiresAt && previous.deadline !== null
+    ? Math.min(previous.deadline, deadline)
+    : deadline;
+}
 
 export function QrDepositDialog({ open, order, ...props }) {
   if (!open || !order?.bookingCode) return null;
@@ -22,21 +34,23 @@ function PaymentDialog({
   onCancelHold,
   onUnavailable,
   cancellingHold = false,
+  cancelError = "",
 }) {
   const { bookingCode: code, userId } = order;
   const dialogRef = useRef(null);
   const watcherRef = useRef(null);
+  const openingQuote = useRef(initialPayment);
   const callbacks = useRef({ onPaid, onUnavailable });
   callbacks.current = { onPaid, onUnavailable };
   const titleId = useId();
-  const [status, setStatus] = useState(null);
+  const [observation, setObservation] = useState(null);
   const [quote, setQuote] = useState(null);
   const [error, setError] = useState("");
   const [unavailable, setUnavailable] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [claimSent, setClaimSent] = useState(false);
   const [copiedField, setCopiedField] = useState("");
-  const [nowMs, setNowMs] = useState(Date.now);
+  const [nowMs, setNowMs] = useState(() => performance.now());
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
@@ -47,7 +61,7 @@ function PaymentDialog({
 
   useEffect(() => {
     const controller = new AbortController();
-    let bankDetails = initialPayment?.bookingCode === code ? initialPayment : null;
+    let bankDetails = openingQuote.current?.bookingCode === code ? openingQuote.current : null;
     let loadingQuote = false;
     let latest = null;
     let failures = 0;
@@ -69,7 +83,9 @@ function PaymentDialog({
       if (controller.signal.aborted) return;
       latest = next;
       failures = 0;
-      setStatus(next);
+      const receivedAt = performance.now();
+      setNowMs(receivedAt);
+      setObservation((previous) => ({ status: next, deadline: paymentClock(next, receivedAt, previous) }));
       setError("");
       if (isOrderPaid(next)) {
         callbacks.current.onPaid?.(code);
@@ -105,27 +121,48 @@ function PaymentDialog({
       watcherRef.current?.stop();
       watcherRef.current = null;
     };
-  }, [code, userId, initialPayment, retry]);
+  }, [code, userId, retry]);
 
+  const status = observation?.status;
   const paid = isOrderPaid(status);
-  const holdExpiresAt = status ? status.holdExpiresAt : order.holdExpiresAt;
-  const remaining = holdExpiresAt ? new Date(holdExpiresAt).getTime() - nowMs : null;
+  const deadline = observation?.deadline;
+  const remaining = Number.isFinite(deadline) ? Math.max(0, deadline - nowMs) : null;
   const expired = remaining !== null && remaining <= 0;
-  const countdown = remaining !== null && remaining > 0
-    ? [Math.floor(Math.ceil(remaining / 1000) / 60), Math.ceil(remaining / 1000) % 60].map((piece) => String(piece).padStart(2, "0")).join(":")
-    : "";
+  const secondsLeft = remaining === null ? null : Math.ceil(remaining / 1000);
+  const countdown = secondsLeft === null ? null : `${String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:${String(secondsLeft % 60).padStart(2, "0")}`;
+  const showCountdown = Boolean(countdown && !paid && !unavailable);
+  const timerSoon = showCountdown && secondsLeft <= 120;
   const amount = status?.amount ?? order.totalPrice;
   const discount = status?.discount ?? order.discount ?? 0;
   const couponCode = status?.couponCode ?? order.couponCode;
   const reviewing = !paid && (status?.paymentStatus === "pending_review" || claimSent);
   const currentQuote = quote?.amount === status?.amount ? quote : null;
   const showQr = Boolean(!unavailable && !expired && !paid && !reviewing && status?.paymentStatus === "unpaid" && currentQuote?.configured && currentQuote.qrDataUrl);
+  const canCancelHold = mode === "cart" && onCancelHold && !unavailable && !expired &&
+    status?.status === "pending_payment" && ["unpaid", "pending_review"].includes(status.paymentStatus);
 
   useEffect(() => {
-    if (!holdExpiresAt || paid || unavailable) return;
-    const tick = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, [holdExpiresAt, paid, unavailable]);
+    if (!Number.isFinite(deadline) || paid || unavailable) return;
+    const tick = () => setNowMs(performance.now());
+    const onPageShow = () => {
+      tick();
+      watcherRef.current?.refresh();
+    };
+    const timer = setInterval(tick, 500);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("focus", tick);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [deadline, paid, unavailable]);
+
+  useEffect(() => {
+    if (expired && !unavailable) watcherRef.current?.refresh();
+  }, [expired, unavailable]);
 
   useEffect(() => {
     if (!copiedField) return;
@@ -228,32 +265,42 @@ function PaymentDialog({
   }
 
   return (
-    <dialog ref={dialogRef} className={`dialog qr-dialog checkout-payment-dialog${paid ? " is-paid" : ""}`} aria-labelledby={titleId}
+    <dialog ref={dialogRef} className={`dialog qr-dialog checkout-payment-dialog${paid ? " is-paid" : ""}${timerSoon ? " is-time-low" : ""}`} aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === dialogRef.current) onClose(); }}>
       <div className="dialog-body qr-dialog-body">
         <header className="qr-dialog-head">
-          <div>
-            <p className="checkout-payment-label"><QrCode size={16} aria-hidden="true" /> VietQR</p>
-            <h2 id={titleId}>{paid ? "Thanh toán thành công" : "Chuyển khoản đặt sân"}</h2>
+          <div className="checkout-payment-title">
+            <span className="checkout-payment-icon" aria-hidden="true">{paid ? <Check size={23} /> : <QrCode size={23} />}</span>
+            <div>
+              <p className="checkout-payment-label">VietQR</p>
+              <h2 id={titleId}>{paid ? "Thanh toán thành công" : "Chuyển khoản đặt sân"}</h2>
+            </div>
           </div>
           <button type="button" className="qr-close-btn" aria-label="Đóng mã QR" onClick={onClose}><X size={20} /></button>
         </header>
         <div className="checkout-payment-total">
           <div>
-            <span>{paid ? "Số tiền đã nhận" : "Số tiền thanh toán"}</span>
-            <strong>{money(amount)}</strong>
+            <span>{paid ? "Số tiền đã nhận" : "Số tiền cần chuyển"}</span>
+            <strong>{Number.isFinite(amount) ? money(amount) : "—"}</strong>
             {discount > 0 && <span className="checkout-payment-discount">Đã giảm {money(discount)}{couponCode ? ` · ${couponCode}` : ""}</span>}
           </div>
-          {countdown && !paid && !unavailable && <span className="qr-countdown-pill" title="Thời gian giữ chỗ"><Clock3 size={15} aria-hidden="true" /><span>Giữ chỗ <strong className="rev-num">{countdown}</strong></span></span>}
+          {showCountdown && <span className="qr-countdown-pill" role="timer">
+            <Clock3 size={17} aria-hidden="true" />
+            <span>Giữ chỗ còn <strong className="rev-num">{countdown}</strong></span>
+          </span>}
+          {showCountdown && <div className="checkout-hold-progress" aria-hidden="true">
+            <span style={{ width: `${Math.min(100, Math.max(0, remaining / holdDurationMs * 100))}%` }} />
+          </div>}
         </div>
         {error && <ErrorNotice message={error} onRetry={!unavailable ? retryPayment : undefined} />}
+        {cancelError && cancelError !== error && <ErrorNotice message={cancelError} />}
         {details}
         <footer className="qr-dialog-footer">
-          {mode === "cart" && showQr && onCancelHold && <button type="button" className="button button-secondary danger-text" disabled={cancellingHold || claiming} onClick={onCancelHold}>{cancellingHold ? "Đang gửi..." : "Yêu cầu hủy giữ chỗ"}</button>}
+          {canCancelHold && <button type="button" className="checkout-cancel-hold" disabled={cancellingHold || claiming} onClick={onCancelHold}>{cancellingHold ? "Đang hủy…" : "Hủy giữ chỗ"}</button>}
           <div className="qr-footer-right">
             <button type="button" className="button button-secondary" onClick={onClose}>{mode === "cart" && !paid && !unavailable ? "Thu gọn" : "Đóng"}</button>
-            {paid && onViewBooking && <button type="button" className="button button-primary" onClick={onViewBooking}>Xem lịch đặt ngay</button>}
+            {paid && onViewBooking && <button type="button" className="button button-primary" onClick={onViewBooking}>Xem lịch đặt ngay <ArrowRight size={16} aria-hidden="true" /></button>}
             {showQr && !currentQuote.webhookEnabled && <button type="button" className="button button-primary" disabled={claiming || cancellingHold} onClick={claimPayment}>{claiming ? "Đang gửi..." : "Tôi đã chuyển khoản đủ"}</button>}
           </div>
         </footer>

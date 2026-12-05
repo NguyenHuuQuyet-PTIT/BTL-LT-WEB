@@ -450,6 +450,7 @@ courtsRouter.get("/:id", async (req, res) => {
 });
 
 courtsRouter.get("/:id/availability", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   if (!validateObjectId(req.params.id))
     throw httpError(404, "Không tìm thấy sân.");
   const court = await Court.findOne({

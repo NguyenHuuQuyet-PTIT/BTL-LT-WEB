@@ -1,3 +1,18 @@
+.booking-history-sections { display: grid; gap: clamp(26px, 4vw, 48px); }
+.booking-history-section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+  color: #315358;
+}
+.booking-history-section-heading h2 { margin: 0; font-size: clamp(19px, 2.2vw, 25px); }
+.booking-history-section-heading > span { color: #526e70; font-size: 13px; white-space: nowrap; }
+.booking-history-section.is-pending .order-card { border-color: #e7d9b6; }
+.booking-history-section.is-pending .order-card-header { background: linear-gradient(115deg, #fff9e9, #fffdf7); border-color: #f3ead5; }
+.booking-history-section.is-past .order-card-header { background: #f6f8f9; }
+
 .order-card {
   border: 1px solid #dbe9e6;
   border-radius: 20px;
@@ -15,7 +30,7 @@
 }
 .order-card-main { min-width: 0; }
 .order-card-labels { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.order-card-main h2 { margin: 13px 0 7px; color: #173b46; font-size: 20px; line-height: 1.35; }
+.order-card-main h3 { margin: 13px 0 7px; color: #173b46; font-size: 20px; line-height: 1.35; }
 .order-card-main p, .order-slot-information p {
   display: flex;
   align-items: center;
@@ -53,11 +68,10 @@
 .order-slot-time strong { color: #163b49; font-size: 15px; }
 .order-slot-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 16px; }
 .order-slot-actions > strong { color: #163b49; font-size: 14px; white-space: nowrap; }
-.order-slot-buttons { display: flex; flex-wrap: wrap; gap: 16px; }
 @media (max-width: 700px) {
   .order-card { border-radius: 16px; }
   .order-card-header { flex-direction: column; gap: 15px; padding: 21px 20px; }
-  .order-card-main h2 { font-size: 18px; }
+  .order-card-main h3 { font-size: 18px; }
   .order-card-total { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; }
   .order-slots-heading { padding: 17px 20px 4px; }
   .order-slots { padding: 0 20px 12px; }

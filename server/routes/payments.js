@@ -188,7 +188,20 @@ async function settlePayment(bookingCode, tx) {
       status: { $in: ["confirmed", "pending_payment"] },
       source: customerBookingSource,
     }).session(session).lean();
-    if (!items.length) return skipped("not_found");
+    if (!items.length) {
+      if (!receiptId || tx.provider !== "sepay") return skipped("not_found");
+      const cancelled = await Booking.find({ bookingCode, status: "cancelled", paymentStatus: { $ne: "paid" },
+        source: customerBookingSource }).session(session).lean();
+      if (!cancelled.length || new Set(cancelled.map((item) => `${item.user}:${item.court}`)).size !== 1 ||
+        cancelled.reduce((sum, item) => sum + item.price, 0) !== tx.amount) return skipped("not_found");
+      // Slots may already have been rebooked. Record the credit for reconciliation without reinstating this order.
+      const receipt = await BookingPaymentReceipt.updateOne({ _id: receiptId }, { $setOnInsert: {
+        bookingCode, needsReview: true, receivedAmount: tx.amount, bankReference: tx.ref.slice(0, 100),
+      } }, { upsert: true, session });
+      if (!receipt.upsertedCount) return skipped("duplicate_transfer");
+      notifications = await createNotificationsForBookings(cancelled, "payment_after_cancellation", session);
+      return { ...skipped("cancelled_payment_review"), review: true };
+    }
     if (new Set(items.map((item) => `${item.user}:${item.court}`)).size !== 1) return skipped("ambiguous_code");
 
     const unsettled = items.filter((item) => item.status !== "confirmed" || item.paymentStatus !== "paid");
@@ -224,7 +237,7 @@ async function settlePayment(bookingCode, tx) {
     if (error.code === 11000 && error.keyPattern?._id && receiptId) return skipped("duplicate_transfer");
     throw error;
   });
-  if (result.matched && !result.alreadyPaid) publishBookingNotifications(notifications);
+  if ((result.matched && !result.alreadyPaid) || result.review) publishBookingNotifications(notifications);
   return result;
 }
 

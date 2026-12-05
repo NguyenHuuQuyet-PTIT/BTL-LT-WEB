@@ -38,6 +38,8 @@ import { WeatherProvider } from "./WeatherContext";
 import ProjectSupportDialog from "./ProjectSupportDialog";
 import "./CustomerNavigation.css";
 
+const courtListPath = "/#danh-sach-san";
+
 export function Layout() {
   return <WeatherProvider><CustomerLayout /></WeatherProvider>;
 }
@@ -141,7 +143,7 @@ function CustomerLayout() {
             <NavLink
               className="customer-nav-link"
               data-topic="courts"
-              to="/"
+              to={courtListPath}
               end
               state={{ restoreHome: true }}
               onClick={() => setMenuOpen(false)}
@@ -246,7 +248,7 @@ function CustomerLayout() {
               <p>HẸN BẠN Ở SÂN</p>
               <h2>Sẵn sàng cho cuộc chơi tiếp theo?</h2>
             </div>
-            <Link className="footer-find" to="/" state={{ restoreHome: true }}>
+            <Link className="footer-find" to={courtListPath} state={{ restoreHome: true }}>
               Tìm sân phù hợp <ArrowRight size={18} aria-hidden="true" />
             </Link>
           </div>
@@ -260,7 +262,7 @@ function CustomerLayout() {
             </div>
             <nav className="footer-links" aria-label="Khám phá">
               <h3>Khám phá</h3>
-              <Link to="/" state={{ restoreHome: true }}>Tìm sân</Link>
+              <Link to={courtListPath} state={{ restoreHome: true }}>Tìm sân</Link>
               <Link to="/cart">Giỏ đặt sân</Link>
               <Link to="/bookings">Lịch đặt của bạn</Link>
               <Link to="/community">Tìm đồng đội</Link>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { ArrowLeft, CalendarDays, CheckCircle2, Loader2, QrCode, ShieldCheck, ShoppingBag, Tag, Trash2, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Loader2, QrCode, ShieldCheck, ShoppingBag, Tag, Trash2, Wallet, X } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { api } from "../lib/api";
 import { formatDate, formatDuration, money, time } from "../lib/format";
@@ -13,6 +13,25 @@ import { CourtVisual, ErrorNotice } from "../components/Common";
 import { QrDepositDialog } from "../components/QrDepositDialog";
 import { VerificationPrompt } from "../components/VerificationPrompt";
 
+const OPEN_PAYMENT_KEY = "mandan-cart-payment-dialog";
+const bookingCodePattern = /^MD-(?:[A-F0-9]{6}|[A-F0-9]{16})$/;
+
+function savedPaymentDialog() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(OPEN_PAYMENT_KEY));
+    return saved?.userId && typeof saved.bookingCode === "string" && bookingCodePattern.test(saved.bookingCode) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberPaymentDialog(userId, bookingCode) {
+  try {
+    if (userId && bookingCode) sessionStorage.setItem(OPEN_PAYMENT_KEY, JSON.stringify({ userId, bookingCode }));
+    else sessionStorage.removeItem(OPEN_PAYMENT_KEY);
+  } catch { /* The open dialog still works when session storage is unavailable. */ }
+}
+
 function matchesCheckout(userId, code) {
   const current = store.getState().cart;
   return current.scope === userId && current.checkout?.bookingCode === code &&
@@ -22,7 +41,7 @@ function matchesCheckout(userId, code) {
 export default function Cart() {
   const cart = useSelector((state) => state.cart);
   const dispatch = useDispatch();
-  const { user, verify } = useAuth();
+  const { user, verify, loading } = useAuth();
   const userId = user?.id;
   const navigate = useNavigate();
   const fingerprint = cartFingerprint(cart);
@@ -31,12 +50,16 @@ export default function Cart() {
   const [busy, setBusy] = useState(false);
   const [cancellingHold, setCancellingHold] = useState(false);
   const [paymentMeta, setPaymentMeta] = useState(null);
-  const [qrOpen, setQrOpen] = useState(false);
+  const [openCode, setOpenCode] = useState(() => {
+    const saved = savedPaymentDialog();
+    return saved && saved.userId === userId ? saved.bookingCode : null;
+  });
+  const [cancelError, setCancelError] = useState("");
   const [couponDraft, setCouponDraft] = useState("");
   const [couponRequest, setCouponRequest] = useState(null);
   const mountedRef = useRef(false);
-  const redirectTimerRef = useRef(null);
-  const redirectStartedRef = useRef(false);
+  const paidCodeRef = useRef(null);
+  const cancellingCodeRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -59,23 +82,27 @@ export default function Cart() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
     };
   }, []);
 
   useEffect(() => {
-    setQrOpen(false);
     setError("");
     setCouponDraft("");
     setCouponRequest(null);
   }, [fingerprint, userId]);
   useEffect(() => { setNote(""); }, [userId]);
+  useEffect(() => {
+    if (loading) return;
+    const saved = savedPaymentDialog();
+    if (saved && saved.userId !== userId) rememberPaymentDialog();
+  }, [loading, userId]);
 
   const activePending =
     cart.checkout && cart.checkout.userId === userId && cart.scope === userId && cart.checkout.fingerprint === fingerprint
       ? cart.checkout
       : null;
   const activeCode = activePending?.bookingCode;
+  const openCheckout = activeCode === openCode ? activePending : null;
   const verificationRequired = Boolean(user && !user.emailVerified && !user.phoneVerified);
   const draftAmount = cart.items.reduce((sum, item) => sum + Number(item.price), 0);
   const couponContext = `${userId || ""}|${fingerprint}|${draftAmount}`;
@@ -121,36 +148,48 @@ export default function Cart() {
     setCouponRequest(null);
   }
 
+  const closePayment = useCallback(() => {
+    setOpenCode(null);
+    setCancelError("");
+    if (savedPaymentDialog()?.userId === userId) rememberPaymentDialog();
+  }, [userId]);
+
+  function openPayment(code) {
+    setCancelError("");
+    setOpenCode(code);
+    rememberPaymentDialog(userId, code);
+  }
+
   const goToPaidOrder = useCallback((code) => {
     if (!code || store.getState().cart.scope !== userId) return;
-    if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    closePayment();
     refreshCartScope(userId);
     navigate(`/bookings?success=1&paid=1&code=${encodeURIComponent(code)}`);
-  }, [navigate, userId]);
+  }, [closePayment, navigate, userId]);
 
   const handlePaid = useCallback((code) => {
-    if (redirectStartedRef.current || !matchesCheckout(userId, code)) return;
-    redirectStartedRef.current = true;
+    if (paidCodeRef.current === code || cancellingCodeRef.current === code || store.getState().cart.scope !== userId ||
+      (code !== openCode && !matchesCheckout(userId, code))) return;
+    paidCodeRef.current = code;
     notifyBookingChange();
-    if (qrOpen) redirectTimerRef.current = setTimeout(() => goToPaidOrder(code), 1700);
+    if (code === openCode) refreshCartScope(userId);
     else goToPaidOrder(code);
-  }, [goToPaidOrder, qrOpen, userId]);
+  }, [goToPaidOrder, openCode, userId]);
 
   const handleUnavailable = useCallback((code, reason) => {
     if (!matchesCheckout(userId, code)) return;
-    setQrOpen(false);
-    setError(reason.message);
+    if (code !== openCode) setError(reason.message);
     dispatch(setCheckout(null));
     refreshCartScope(userId);
-  }, [dispatch, userId]);
+  }, [dispatch, openCode, userId]);
 
   useEffect(() => {
-    if (!activeCode || qrOpen || !userId) return;
+    if (!activeCode || activeCode === openCode || !userId || cancellingHold) return;
     return watchOrderPayment(activeCode, userId, {
       onStatus(payment) { if (isOrderPaid(payment)) handlePaid(activeCode); },
       onError(reason) { if (isPaymentUnavailable(reason)) handleUnavailable(activeCode, reason); },
     }).stop;
-  }, [activeCode, handlePaid, handleUnavailable, qrOpen, userId]);
+  }, [activeCode, cancellingHold, handlePaid, handleUnavailable, openCode, userId]);
 
   function handleRemoveSlot(item) {
     if (activePending || busy) return;
@@ -162,23 +201,29 @@ export default function Cart() {
     );
   }
 
-  async function handleCancelHold() {
-    if (!activeCode || cancellingHold) return;
+  async function handleCancelHold(code) {
+    if (!code || !userId || cancellingCodeRef.current || store.getState().cart.scope !== userId) return;
+    cancellingCodeRef.current = code;
     setCancellingHold(true);
     setError("");
+    setCancelError("");
     try {
-      await api(
-        `/bookings/group/${encodeURIComponent(activeCode)}/cancel`,
+      const result = await api(
+        `/bookings/group/${encodeURIComponent(code)}/cancel`,
         { method: "PATCH", headers: { "X-Cart-User": userId } },
       );
-      if (!matchesCheckout(userId, activeCode)) return;
+      if (!mountedRef.current || store.getState().cart.scope !== userId) return;
+      closePayment();
+      if (matchesCheckout(userId, code)) dispatch(setCheckout(null));
       refreshCartScope(userId);
-      if (!mountedRef.current) return;
-      setQrOpen(false);
-      navigate(`/bookings?cancelRequested=1&code=${encodeURIComponent(activeCode)}`);
+      publishCartChange();
+      navigate(`/bookings?${result.requested ? "cancelRequested" : "cancelled"}=1&code=${encodeURIComponent(code)}`);
     } catch (err) {
+      if (!mountedRef.current || store.getState().cart.scope !== userId) return;
       setError(err.message);
+      setCancelError(err.message);
     } finally {
+      cancellingCodeRef.current = null;
       setCancellingHold(false);
     }
   }
@@ -191,12 +236,11 @@ export default function Cart() {
     }
     if (activePending) {
       setError("");
-      setQrOpen(true);
+      openPayment(activeCode);
       return;
     }
     setBusy(true);
     setError("");
-    redirectStartedRef.current = false;
     try {
       await flushCart(user.id);
       const current = store.getState().cart;
@@ -232,7 +276,7 @@ export default function Cart() {
         };
         dispatch(setCheckout(nextPending));
         publishCartChange();
-        setQrOpen(true);
+        openPayment(nextPending.bookingCode);
         return;
       }
       dispatch(clearCart());
@@ -255,10 +299,11 @@ export default function Cart() {
       setBusy(false);
     }
   }
-  if (!cart.ready)
-    return <div className="container page-space"><div className="skeleton skeleton-detail" /></div>;
-  if (!cart.court || !cart.items.length)
-    return (
+  let page;
+  if (!cart.ready) {
+    page = <div className="container page-space"><div className="skeleton skeleton-detail" /></div>;
+  } else if (!cart.court || !cart.items.length) {
+    page = (
       <div className="container page-space page-enter">
         <Link className="back-link" to="/" state={{ restoreHome: true }}>
           <ArrowLeft size={16} /> Tiếp tục tìm sân
@@ -279,7 +324,7 @@ export default function Cart() {
         </div>
       </div>
     );
-  return (
+  } else page = (
     <div className="container page-space page-enter checkout-page">
       {!activePending && !busy && <Link
         className="back-link"
@@ -329,7 +374,7 @@ export default function Cart() {
                   aria-label={`Xóa khung ${item.subCourt} ${time(item.startMinute)}`}
                   onClick={() => handleRemoveSlot(item)}
                   disabled={Boolean(activePending) || busy}
-                  title={activePending ? "Gửi yêu cầu hủy giữ chỗ trước khi thay đổi" : undefined}
+                  title={activePending ? "Hủy giữ chỗ trước khi thay đổi khung giờ" : undefined}
                 >
                   <Trash2 size={17} />
                 </button>
@@ -338,8 +383,11 @@ export default function Cart() {
           </div>
         </section>
         <aside className="booking-summary">
-          <div className="summary-card">
-            <h2>Thông tin thanh toán</h2>
+          <div className="summary-card checkout-summary-card">
+            <header className="checkout-summary-head">
+              <span className="checkout-summary-icon" aria-hidden="true"><Wallet size={22} /></span>
+              <h2>Thông tin thanh toán</h2>
+            </header>
             {!activePending && <label className="field cart-note-field">
               <span>
                 Ghi chú cho chủ sân <small>(không bắt buộc)</small>
@@ -399,22 +447,24 @@ export default function Cart() {
             </dl>
             {(error || cart.syncError) && <ErrorNotice message={error || cart.syncError} />}
             {activePending && (
-              <div className="cart-pending-banner" role="status">
-                <div>
-                  <strong>Đang giữ chỗ · Mã {activePending.bookingCode}</strong>
-                  <span>Hoàn tất thanh toán hoặc gửi yêu cầu hủy giữ chỗ để quản lý xác nhận.</span>
+              <section className="cart-pending-banner" aria-label="Đơn đang giữ chỗ">
+                <div className="checkout-hold-heading">
+                  <Clock3 size={17} aria-hidden="true" />
+                  <strong>Đang giữ chỗ</strong>
                 </div>
+                <span className="checkout-hold-code">Mã {activePending.bookingCode}</span>
+                <p>Nếu đã chuyển khoản, hãy chờ hệ thống cập nhật kết quả.</p>
                 <div className="cart-pending-actions">
                   <button
                     type="button"
-                    className="text-link danger-text"
+                    className="checkout-cancel-hold"
                     disabled={cancellingHold}
-                    onClick={handleCancelHold}
+                    onClick={() => handleCancelHold(activeCode)}
                   >
-                    {cancellingHold ? "Đang gửi..." : "Yêu cầu hủy giữ chỗ"}
+                    {cancellingHold ? "Đang hủy…" : "Hủy giữ chỗ"}
                   </button>
                 </div>
-              </div>
+              </section>
             )}
             {verificationRequired && <VerificationPrompt user={user} onVerified={verify} />}
             <button
@@ -439,38 +489,27 @@ export default function Cart() {
               <ShieldCheck size={15} aria-hidden="true" />
               <span>{totalAmount === 0 ? "Đơn này không cần chuyển khoản."
                 : paymentMeta && !activePending && (!paymentMeta.configured || !paymentMeta.webhookEnabled) ? "Thanh toán VietQR hiện chưa khả dụng."
-                  : paymentMeta?.webhookEnabled === false ? "VietQR giữ khung giờ tối đa 15 phút để bạn chuyển khoản."
-                    : "VietQR giữ khung giờ tối đa 15 phút. Kết quả tự cập nhật khi đối soát được giao dịch."}</span>
+                  : "VietQR giữ khung giờ tối đa 15 phút và tự cập nhật kết quả sau đối soát."}</span>
             </div>
           </div>
         </aside>
       </div>
-      <QrDepositDialog
-        key={user?.id || "guest"}
-        open={Boolean(qrOpen && activePending)}
-        mode="cart"
-        order={
-          activePending
-            ? {
-                bookingCode: activePending.bookingCode,
-                userId: activePending.userId,
-                totalPrice: activePending.totalPrice,
-                subtotal: activePending.subtotal,
-                discount: activePending.discount,
-                couponCode: activePending.couponCode,
-                holdExpiresAt: activePending.holdExpiresAt,
-                paymentStatus: "unpaid",
-              }
-            : null
-        }
-        initialPayment={activePending?.initialPayment || null}
-        cancellingHold={cancellingHold}
-        onClose={() => setQrOpen(false)}
-        onPaid={handlePaid}
-        onViewBooking={() => goToPaidOrder(activeCode)}
-        onCancelHold={handleCancelHold}
-        onUnavailable={handleUnavailable}
-      />
     </div>
   );
+  return <>
+    {page}
+    <QrDepositDialog
+      open={Boolean(openCode && userId && cart.ready && cart.scope === userId)}
+      mode="cart"
+      order={openCode && { ...openCheckout, bookingCode: openCode, userId }}
+      initialPayment={openCheckout?.initialPayment}
+      cancellingHold={cancellingHold}
+      cancelError={cancelError}
+      onClose={closePayment}
+      onPaid={handlePaid}
+      onViewBooking={() => goToPaidOrder(openCode)}
+      onCancelHold={() => handleCancelHold(openCode)}
+      onUnavailable={handleUnavailable}
+    />
+  </>;
 }

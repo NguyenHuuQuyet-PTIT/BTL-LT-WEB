@@ -106,12 +106,10 @@ ownerRouter.patch("/bookings/:id/approve", async (req, res) => {
 });
 
 ownerRouter.patch("/bookings/:id/cancel", async (req, res) => {
-  const courts = await Court.find({ owner: req.user._id }).select("_id").lean();
   res.json(
     await cancelManagedBooking({
       bookingId: req.params.id,
-      allowedCourtIds: courts.map((c) => c._id),
-      approvedBy: req.user._id,
+      manager: req.user,
       applyToGroup: req.body?.applyToGroup !== false,
     }),
   );

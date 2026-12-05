@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveData } from "../lib/useLiveRevenue";
 import {
   currentTimeLabel,
   dayTypeLabel,
@@ -51,6 +52,7 @@ const TABS = [
   { id: "gallery", label: "Hình ảnh", Icon: ImageIcon },
   { id: "reviews", label: "Đánh giá", Icon: MessageSquare },
 ];
+const emptyAvailability = { subCourts: [], times: [], matrix: [] };
 
 const TIME_WINDOWS = [
   { id: "all", label: "Cả ngày", from: 0, to: 1440 },
@@ -154,16 +156,9 @@ function CourtDetailPage({ id, search }) {
   const [timeWindow, setTimeWindow] = useState(TIME_WINDOWS[0]);
   const [court, setCourt] = useState(null);
   const [copiedAddress, setCopiedAddress] = useState(false);
-  const [availability, setAvailability] = useState({
-    subCourts: [],
-    times: [],
-    matrix: [],
-  });
   const [selected, setSelected] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [slotsLoading, setSlotsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [slotError, setSlotError] = useState("");
   const [linkError, setLinkError] = useState(bookingLink.invalid ? "Khung giờ trong liên kết không hợp lệ. Bạn có thể chọn giờ trên lịch sân." : "");
   const [replace, setReplace] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(null);
@@ -189,6 +184,11 @@ function CourtDetailPage({ id, search }) {
   const cart = useSelector((state) => state.cart);
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const schedulePath = court?._id === id && court.bookingEnabled
+    ? `/courts/${id}/availability?date=${encodeURIComponent(date)}` : null;
+  const { data: schedule, error: slotError } = useLiveData(schedulePath);
+  const availability = schedule?.date === date ? schedule : emptyAvailability;
+  const slotsLoading = availability === emptyAvailability && !slotError;
 
   const currentToday = today(now);
   useEffect(() => {
@@ -221,6 +221,7 @@ function CourtDetailPage({ id, search }) {
   useEffect(() => {
     if (date < currentToday) {
       pendingLink.current = null;
+      setSelected([]);
       setDate(currentToday);
     }
   }, [date, currentToday]);
@@ -272,35 +273,22 @@ function CourtDetailPage({ id, search }) {
   }, [id]);
 
   useEffect(() => {
-    if (!court || court._id !== id || !court.bookingEnabled) return;
-    let active = true;
-    setSlotsLoading(true);
-    setSelected([]);
-    setSlotError("");
-    api(`/courts/${id}/availability?date=${encodeURIComponent(date)}`)
-      .then((data) => {
-        if (!active) return;
-        const matrix = data.matrix || [];
-        setAvailability({ subCourts: data.subCourts || ["Sân 1"], times: data.times || [], matrix });
-        if (!pendingLink.current || date !== bookingLink.date) return;
-        const items = linkedSlots(matrix, pendingLink.current, date);
-        pendingLink.current = null;
-        revealLink.current = true;
-        if (items.length) setSelected(items);
-        else setLinkError("Khung giờ được gợi ý không còn trống. Bạn có thể chọn giờ khác trên lịch sân.");
-      })
-      .catch((err) => {
-        if (!active) return;
-        if (pendingLink.current) revealLink.current = true;
-        setSlotError(err.message);
-      })
-      .finally(() => {
-        if (active) setSlotsLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [id, date, court, bookingLink.date]);
+    if (slotError && pendingLink.current) revealLink.current = true;
+    if (availability === emptyAvailability) return;
+    const { matrix } = availability;
+    if (pendingLink.current && date === bookingLink.date) {
+      const items = linkedSlots(matrix, pendingLink.current, date);
+      pendingLink.current = null;
+      revealLink.current = true;
+      if (items.length) setSelected(items);
+      else setLinkError("Khung giờ được gợi ý không còn trống. Bạn có thể chọn giờ khác trên lịch sân.");
+      return;
+    }
+    setSelected((current) => current.flatMap((item) => {
+      const slot = matrix.find((row) => row.subCourt === item.subCourt)?.slots.find((cell) => cell.startMinute === item.startMinute);
+      return slot?.available ? [{ ...item, price: slot.price }] : [];
+    }));
+  }, [availability, date, bookingLink.date, slotError]);
 
   useEffect(() => {
     if (loading || slotsLoading || tab !== "schedule" || !revealLink.current) return;
@@ -322,7 +310,6 @@ function CourtDetailPage({ id, search }) {
     setLinkError("");
     setSelected([]);
     setTimeWindow(TIME_WINDOWS[0]);
-    setSlotsLoading(true);
     setDate(nextDate);
   }
 
