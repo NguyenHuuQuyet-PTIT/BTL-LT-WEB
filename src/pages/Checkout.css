@@ -233,10 +233,27 @@
 .checkout-payment-total > div > span { color: #d1e9ed; font-size: 13px; }
 .checkout-payment-total > div > strong { color: #fff; font-size: clamp(25px, 6vw, 36px); line-height: 1.12; font-variant-numeric: tabular-nums; }
 .checkout-payment-total .checkout-payment-discount { color: #c3f5d8; font-weight: 700; overflow-wrap: anywhere; }
-.checkout-payment-dialog .qr-countdown-pill { padding: 7px 10px; color: #edfcff; background: #f1fffe16; border-color: #ddffff46; }
-.checkout-payment-dialog .qr-countdown-pill strong { margin-left: 2px; color: #b8f9de; font-size: 14px; font-variant-numeric: tabular-nums; }
+.qr-dialog.checkout-payment-dialog .qr-countdown-pill {
+  padding: 6px 10px;
+  color: #164f51;
+  background: #eaf8f4;
+  border-color: #b9ded4;
+  font-weight: 700;
+}
+.checkout-payment-dialog .qr-countdown-pill strong {
+  display: inline-block;
+  margin-inline-start: 3px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #164f51;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
 .checkout-payment-dialog.is-time-low .qr-countdown-pill { background: #fff0b2; border-color: #fff0b2; color: #583913; }
-.checkout-payment-dialog.is-time-low .qr-countdown-pill strong { color: #563713; }
+.checkout-payment-dialog.is-time-low .qr-countdown-pill strong { background: #69420f; }
 .checkout-payment-total .checkout-hold-progress { display: block; flex-basis: 100%; height: 4px; border-radius: 9px; background: #e2fbff2f; }
 .checkout-hold-progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8edfe3, #b9f2cd); transition: width 470ms linear; }
 .checkout-payment-dialog.is-time-low .checkout-hold-progress > span { background: #ffe69c; }
@@ -294,7 +311,7 @@
   .checkout-payment-title { gap: 8px; }
   .checkout-payment-icon { flex-basis: 39px; height: 39px; }
   .checkout-payment-total { padding: 12px; gap: 9px; }
-  .checkout-payment-dialog .qr-countdown-pill { padding-inline: 7px; }
+  .qr-dialog.checkout-payment-dialog .qr-countdown-pill { padding-inline: 7px; }
   .checkout-payment-dialog .qr-card-box { grid-template-columns: minmax(0, 1fr); gap: 7px; }
   .checkout-payment-dialog .qr-svg-wrap { max-width: 172px; }
   .checkout-payment-dialog .qr-bank-row { flex-wrap: wrap; padding-block: 7px; }
