@@ -256,8 +256,17 @@
   background: var(--tone-fill);
 }
 .weather-now-reading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.weather-now-detail { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; min-width: 0; }
-.weather-now-wind { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.weather-now-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; min-width: 0; }
+.weather-now-wind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font-weight: 650;
+  white-space: nowrap;
+}
 .weather-now-reading strong { color: #263763; font-size: 13px; }
 .weather-now-time { margin-left: auto; font-size: 10px; }
 .weather-current {
@@ -429,6 +438,15 @@
 .weather-hour time { display: flex; flex-direction: column; justify-content: center; min-height: 25px; color: inherit; font-size: 11px; font-weight: 800; line-height: 1.13; text-align: center; }
 .weather-hour time small { font-size: 9px; font-weight: 650; }
 .weather-hour strong { color: #283757; font-size: 16px; line-height: 1.2; }
+.weather-hour > .weather-hour-wind {
+  max-width: 100%;
+  margin-top: 1px;
+  padding: 3px 1px 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 27%, transparent);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.weather-hour-wind svg { flex: none; }
 .weather-hour[aria-pressed="true"] strong { color: white; }
 .weather-hour[aria-pressed="true"] > svg { color: var(--tone-accent); }
 @media (hover: hover) {
@@ -609,7 +627,11 @@
   background: #ffffff19;
   color: var(--scene-rim);
 }
-.weather-panel[data-weather-scene]:not([data-weather-scene="neutral"]) .weather-now-wind { color: var(--scene-muted); }
+.weather-panel[data-weather-scene]:not([data-weather-scene="neutral"]) .weather-now-wind {
+  border-color: color-mix(in srgb, var(--scene-rim) 43%, transparent);
+  background: color-mix(in srgb, var(--scene-rim) 17%, var(--scene-deep));
+  color: var(--scene-ink);
+}
 .weather-conditions-now.is-preview { box-shadow: inset 2px 0 0 var(--scene-rim, var(--tone-accent)); }
 @media (max-width: 700px) {
   .weather-desktop { display: none; }

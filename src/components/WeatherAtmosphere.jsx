@@ -165,23 +165,29 @@ function paintLightning(ctx, w, h, time) {
 }
 
 function paintWind(ctx, w, h, time, wind) {
-  const laneCount = w < 540 ? 11 : 19;
+  const strength = Math.min(1, wind / 36);
+  const laneCount = Math.round(w < 540 ? 5 + 7 * strength : 8 + 14 * strength);
   for (let index = 0; index < laneCount; index += 1) {
-    const length = 42 + sample(index, 16) * Math.min(w * .33, 220);
-    const speed = 32 + wind * (1.2 + sample(index, 14));
-    const x = wrap(sample(index, 13) * (w + 2 * length) + time * speed, w + 2 * length) - length;
-    const y = h * (.06 + .88 * sample(index, 17)) + 12 * Math.sin(time * .95 + index);
-    const gust = .35 + .65 * Math.pow(Math.sin(time * .45 + index), 2);
+    const length = 42 + (.33 + .67 * sample(index, 16)) * Math.min(w * (.19 + .13 * strength), 234);
+    const speed = 18 + wind * (1.35 + sample(index, 14));
+    const x = wrap(sample(index, 13) * (w + length) + time * speed, w + length) - length;
+    const y = h * ((index + .35 + .4 * sample(index, 17)) / laneCount) + (6 + 8 * strength) * Math.sin(time * .85 + index);
+    const gust = .68 + .32 * Math.sin(time * .58 + index) ** 2;
+    const curl = 5 + strength * (6 + 7 * sample(index, 31));
     const gradient = ctx.createLinearGradient(x, y, x + length, y);
-    gradient.addColorStop(0, "#f1fff000");
-    gradient.addColorStop(.76, "#ecfff3bd");
-    gradient.addColorStop(1, "#e8fff600");
-    ctx.globalAlpha = .65 * gust;
+    gradient.addColorStop(0, "#c8ebff00");
+    gradient.addColorStop(.4, "#bbf1ff66");
+    gradient.addColorStop(.78, "#e5fbffdc");
+    gradient.addColorStop(1, "#c8ebff00");
     ctx.strokeStyle = gradient;
-    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.bezierCurveTo(x + length * .5, y + 8, x + length * .8, y - 12, x + length, y - 7);
+    ctx.bezierCurveTo(x + length * .44, y + curl * .65, x + length * .76, y - curl * 1.1, x + length, y - curl * .62);
+    ctx.globalAlpha = (.14 + .17 * strength) * gust;
+    ctx.lineWidth = 3.1 + 3 * strength;
+    ctx.stroke();
+    ctx.globalAlpha = (.47 + .32 * strength) * gust;
+    ctx.lineWidth = 1.05 + .4 * strength;
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -258,20 +264,20 @@ function paintSnow(ctx, w, h, time, wind) {
   ctx.globalAlpha = 1;
 }
 
-function paintScene(ctx, width, height, time, { scene, wind, isNight, clouds, rain, beam }) {
+function paintScene(ctx, width, height, time, { scene, sky, wind, isNight, clouds, rain, beam }) {
   ctx.clearRect(0, 0, width, height);
-  if (scene === "clear" || scene === "partly") {
-    if (isNight) paintNight(ctx, width, height, time, scene);
+  if (sky === "clear" || sky === "partly") {
+    if (isNight) paintNight(ctx, width, height, time, sky);
     else paintSun(ctx, width, height, time, beam);
   }
   if (clouds.length) paintClouds(ctx, width, height, time, clouds, scene, wind);
-  if (scene === "wind") paintWind(ctx, width, height, time, wind);
+  if (wind > 0) paintWind(ctx, width, height, time, wind);
   if (scene === "snow") paintSnow(ctx, width, height, time, wind);
   if (rain.length) paintRain(ctx, width, height, time, rain, wind, scene === "storm");
   if (scene === "storm") paintLightning(ctx, width, height, time);
 }
 
-export default function WeatherAtmosphere({ scene = "neutral", wind = 0, isNight = false, intensity = .65 }) {
+export default function WeatherAtmosphere({ scene = "neutral", sky = scene, wind = 0, isNight = false, intensity = .65 }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -280,13 +286,13 @@ export default function WeatherAtmosphere({ scene = "neutral", wind = 0, isNight
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const cloudy = scene !== "clear";
+    const cloudy = sky !== "clear";
     const wet = scene === "rain" || scene === "storm";
     const color = scene === "storm" ? "125,146,172" : isNight ? "158,184,216" : "234,244,252";
     const clouds = cloudy ? [0, 1, 2].map((shape) => createCloudTexture(shape, color)) : [];
-    const beam = !isNight && (scene === "clear" || scene === "partly") ? createSunBeam() : null;
+    const beam = !isNight && (sky === "clear" || sky === "partly") ? createSunBeam() : null;
     const preferences = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const air = { scene, isNight, wind: Math.max(0, Math.min(Number(wind) || 0, 100)), clouds, rain: [], beam };
+    const air = { scene, sky, isNight, wind: Math.max(0, Math.min(Number(wind) || 0, 100)), clouds, rain: [], beam };
     let width = 0;
     let height = 0;
     let time = 0;
@@ -338,7 +344,7 @@ export default function WeatherAtmosphere({ scene = "neutral", wind = 0, isNight
       cancelAnimationFrame(request);
       ctx.clearRect(0, 0, width, height);
     };
-  }, [scene, wind, isNight, intensity]);
+  }, [scene, sky, wind, isNight, intensity]);
 
   if (scene === "neutral") return null;
   return (

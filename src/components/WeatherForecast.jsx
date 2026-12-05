@@ -13,6 +13,7 @@ const weekday = new Intl.DateTimeFormat("vi-VN", { weekday: "short", timeZone: "
 const shortDay = (date) => formatDate(date).slice(0, 5);
 const rounded = (value) => Math.round(value);
 const minutesOf = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const windSpeedFor = (reading) => Number.isFinite(reading?.wind) && reading.wind >= 0 ? reading.wind : null;
 
 function conditionFor(forecast) {
   if (!forecast) return [Cloud, "", "cloud"];
@@ -39,7 +40,7 @@ function conditionFor(forecast) {
 function atmosphereFor(reading) {
   if (!reading) return { scene: "neutral", isNight: false, wind: 0 };
   const [, , tone] = conditionFor(reading);
-  const wind = Number.isFinite(reading.wind) ? Math.max(0, reading.wind) : 0;
+  const wind = windSpeedFor(reading) ?? 0;
   const hour = reading.time ? Number(reading.time.slice(11, 13)) : null;
   const isNight = typeof reading.isDay === "boolean" ? !reading.isDay : hour !== null && (hour < 6 || hour >= 19);
   if (tone === "rain" || tone === "storm") {
@@ -49,7 +50,7 @@ function atmosphereFor(reading) {
   }
   if (tone === "fog" || tone === "snow") return { scene: tone, isNight, wind };
   const sky = reading.code === 2 ? "partly" : tone === "sun" || tone === "night" ? "clear" : "cloud";
-  return { scene: wind >= 25 ? "wind" : sky, isNight, wind };
+  return { scene: wind >= 25 ? "wind" : sky, sky, isNight, wind };
 }
 
 function WeatherNavigation({ unit, previous, next, onMove }) {
@@ -106,6 +107,7 @@ export default function WeatherForecast() {
     ? hours.find((hour) => hour.time === hourPreview.time) : null;
   const matchingHour = currentHour && hours.find((hour) => hour.time === `${date}T${currentHour}`);
   const reading = pickedHour || current || matchingHour;
+  const readingWind = windSpeedFor(reading);
   const showingCurrent = Boolean(!pickedHour && current);
   const [ReadingIcon, readingCondition, readingTone] = conditionFor(reading);
   const panorama = atmosphereFor(reading || forecast);
@@ -216,7 +218,7 @@ export default function WeatherForecast() {
                     <span className="weather-now-icon" aria-hidden="true"><ReadingIcon size={19} /></span>
                     <div className="weather-now-detail" aria-live="polite">
                       <span className="weather-now-reading">{showingCurrent ? "Hiện tại:" : "Dự báo:"} <strong>{rounded(reading.temperature)}°C</strong> · {readingCondition}</span>
-                      {Number.isFinite(reading.wind) && <span className="weather-now-wind"><Wind size={12} aria-hidden="true" /> Gió {rounded(reading.wind)} km/h</span>}
+                      {readingWind !== null && <span className="weather-now-wind"><Wind size={12} aria-hidden="true" /> Gió {rounded(readingWind)} km/h</span>}
                     </div>
                     <time className="weather-now-time" dateTime={reading.time} title="Thời điểm của số liệu mô hình">
                       {reading.time.slice(11, 16)}{reading.time.slice(0, 10) !== todayDate && ` · ${shortDay(reading.time.slice(0, 10))}`}
@@ -274,14 +276,18 @@ export default function WeatherForecast() {
                     const hourDate = hour.time.slice(0, 10);
                     const hourTime = hour.time.slice(11, 16);
                     const isCurrentHour = hourDate === todayDate && hourTime === currentHour;
+                    const wind = windSpeedFor(hour);
+                    const windSpeed = wind === null ? null : rounded(wind);
+                    const windLabel = windSpeed === null ? "" : `, gió ${windSpeed} km/h`;
                     return <button type="button" className="weather-hour" data-tone={hourTone} key={hour.time} data-current={isCurrentHour || undefined}
                       aria-current={isCurrentHour ? "time" : undefined} aria-pressed={pickedHour ? pickedHour.time === hour.time : isCurrentHour}
-                      aria-label={`${hourTime} ngày ${formatDate(hourDate)}, ${label}, ${rounded(hour.temperature)} độ, xác suất mưa ${rounded(hour.rain)} phần trăm`}
+                      aria-label={`${hourTime} ngày ${formatDate(hourDate)}, ${label}, ${rounded(hour.temperature)} độ, xác suất mưa ${rounded(hour.rain)} phần trăm${windLabel}`}
                       onClick={() => setHourPreview({ key, date, time: hour.time })}>
                       <time dateTime={hour.time}>{hourDate !== date && <small>{shortDay(hourDate)}</small>}{hourTime}</time>
                       <HourIcon size={21} aria-hidden="true" />
                       <strong>{rounded(hour.temperature)}°</strong>
                       <span><Droplet size={11} />{rounded(hour.rain)}%</span>
+                      {windSpeed !== null && <span className="weather-hour-wind"><Wind size={11} aria-hidden="true" />{windSpeed} km/h</span>}
                     </button>;
                   })}
                 </div>
