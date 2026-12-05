@@ -19,6 +19,7 @@ import {
 import { isFutureSlot, validateBooking, vietnamNowParts } from "../lib/slots.js";
 import { listBookingGroups, restrictToBookingGroup } from "../lib/booking-groups.js";
 import { couponFields, couponUsage } from "../lib/coupons.js";
+import { couponEndStatus } from "../../shared/coupon-status.js";
 import { createNotificationsForBookings, publishBookingNotifications } from "../lib/booking-notifications.js";
 
 export const adminRouter = Router();
@@ -51,8 +52,20 @@ adminRouter.patch("/coupons/:id", async (req, res) => {
   if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy mã giảm giá.");
   const current = await Coupon.findById(req.params.id).lean();
   if (!current) throw httpError(404, "Không tìm thấy mã giảm giá.");
-  const coupon = await Coupon.findOneAndUpdate({ _id: current._id, updatedAt: current.updatedAt },
-    { $set: couponFields(req.body, current) }, { new: true, runValidators: true }).lean();
+  const values = couponFields(req.body, current);
+  const filter = { _id: current._id, updatedAt: current.updatedAt };
+  if (values.active !== (current.active ?? true)) {
+    const now = new Date();
+    const usageCount = values.usageLimit > 0
+      ? (await couponUsage([current._id], { now })).get(String(current._id))?.usageCount ?? 0
+      : 0;
+    const ended = couponEndStatus({ ...values, usageCount }, now.getTime());
+    if (ended === "expired") throw httpError(409, "Mã đã hết hiệu lực. Cập nhật thời gian trước khi đổi trạng thái.");
+    if (ended === "exhausted") throw httpError(409, "Mã đã hết lượt. Cập nhật tổng lượt dùng trước khi đổi trạng thái.");
+    // Coupon reservations increment this version without changing updatedAt.
+    if (values.usageLimit > 0) filter.reservationVersion = current.reservationVersion ?? { $exists: false };
+  }
+  const coupon = await Coupon.findOneAndUpdate(filter, { $set: values }, { new: true, runValidators: true }).lean();
   if (!coupon) throw httpError(409, "Mã vừa được cập nhật. Hãy tải lại danh sách và thử lại.");
   const counts = await couponUsage([coupon._id]);
   res.json({ coupon: couponView(coupon, counts.get(String(coupon._id))) });
