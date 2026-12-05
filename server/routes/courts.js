@@ -60,10 +60,15 @@ function detectImageType(buffer) {
   return null;
 }
 
+function isLocalCourtImage(url) {
+  return typeof url === "string" && (
+    /^\/images\/(?:courts\/)?[a-z0-9-]+\.(png|jpe?g|webp)$/i.test(url) ||
+    /^\/api\/courts\/uploads\/[a-f0-9]{24}$/i.test(url)
+  );
+}
+
 function isValidImageUrl(url) {
-  if (!url) return true;
-  if (/^\/images\/(?:courts\/)?[a-z0-9-]+\.(png|jpe?g|webp)$/i.test(url)) return true;
-  if (/^\/api\/courts\/uploads\/[a-f0-9]{24}$/i.test(url)) return true;
+  if (!url || isLocalCourtImage(url)) return true;
   if (!/^https:\/\//i.test(url)) return false;
   try {
     const parsed = new URL(url);
@@ -159,7 +164,8 @@ function normalizeSubCourtPhotos(value, subCourts) {
 
 function publicCourt(court) {
   if (court.directoryOnly) {
-    const { _id, name, sport, city, district, address, imageUrl } = court;
+    const { _id, name, sport, city, district, address } = court;
+    const imageUrl = isLocalCourtImage(court.imageUrl) ? court.imageUrl : "";
     return {
       _id, name, sport, city, district, address, imageUrl,
       photoIllustrative: !imageUrl || imageUrl === directoryIllustrationUrl, directoryOnly: true, bookingEnabled: false,
@@ -253,6 +259,12 @@ function courtInput(body = {}, currentCourt) {
   const previousPhotos = currentCourt?.subCourtPhotos?.filter((photo) =>
     courtNames.includes(photo.subCourt),
   );
+  const normalizedGallery = normalizeGallery(gallery === undefined ? previousGallery : gallery, cleanImageUrl);
+  const normalizedSubCourtPhotos = normalizeSubCourtPhotos(subCourtPhotos === undefined ? previousPhotos : subCourtPhotos, courtNames);
+  if (currentCourt?.directoryOnly && [cleanImageUrl, ...normalizedGallery, ...normalizedSubCourtPhotos.map((photo) => photo.imageUrl)]
+    .some((url) => url && !isLocalCourtImage(url))) {
+    throw httpError(400, "Vui lòng tải ảnh sân lên Mân Đàn.FC.");
+  }
   return {
     name,
     sport,
@@ -268,11 +280,8 @@ function courtInput(body = {}, currentCourt) {
     subCourts: courtNames,
     priceRules: normalizedRules,
     amenities: normalizeAmenities(amenities),
-    gallery: normalizeGallery(gallery === undefined ? previousGallery : gallery, cleanImageUrl),
-    subCourtPhotos: normalizeSubCourtPhotos(
-      subCourtPhotos === undefined ? previousPhotos : subCourtPhotos,
-      courtNames,
-    ),
+    gallery: normalizedGallery,
+    subCourtPhotos: normalizedSubCourtPhotos,
   };
 }
 
