@@ -3,7 +3,7 @@ import { ArrowUpRight, CalendarClock, CloudSun, Copy, MapPin, Send, Sparkles, X 
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { useAuth } from "../AuthContext";
 import { api } from "../lib/api";
-import { CHAT_MESSAGE_LIMIT, clearAssistantSession, readAssistantSession, saveAssistantSession } from "../lib/assistant-session";
+import { assistantMemory, CHAT_MESSAGE_LIMIT, clearAssistantSession, readAssistantSession, saveAssistantSession } from "../lib/assistant-session";
 import { fetchWeather } from "../lib/fetch-weather";
 import { formatDate, formatDateTime, money, time, today } from "../lib/format";
 import { APP_PORTAL, portalUrl } from "../lib/portal";
@@ -63,6 +63,47 @@ function courtSlotPath(courtId, { date, subCourt, startMinute, endMinute }) {
   return `/courts/${courtId}?${query}`;
 }
 
+function visibleSlotDiscovery(context, suggestion) {
+  if (!context?.date || suggestion?.status !== "ok" || !Array.isArray(suggestion.recommendations)) return undefined;
+  const courts = new Map();
+  const links = new Set();
+  for (const entry of suggestion.recommendations.slice(0, 5)) {
+    const court = entry?.court;
+    const slot = entry?.slot;
+    if (!sports.includes(court?.sport) || !slot || (slot.date && slot.date !== context.date)
+      || typeof slot.subCourt !== "string" || slot.subCourt.length > 40) continue;
+    const { subCourt, startMinute, endMinute } = slot;
+    const { date } = context;
+    const link = courtSlotPath(court._id, { date, subCourt, startMinute, endMinute });
+    if (!link || links.has(link)) continue;
+    links.add(link);
+    if (!courts.has(court._id)) courts.set(court._id, { _id: court._id, name: court.name, sport: court.sport, slots: [] });
+    courts.get(court._id).slots.push({ date, subCourt, startMinute, endMinute });
+  }
+  if (!courts.size) return undefined;
+  const onlyCourt = courts.size === 1 ? courts.values().next().value : null;
+  const onlySlot = onlyCourt?.slots.length === 1 ? onlyCourt.slots[0] : null;
+  return {
+    criteria: {
+      date: context.date, city: context.city, area: context.district,
+      sport: onlyCourt?.sport || context.sport, courtId: onlyCourt?._id || context.courtId,
+      ...(onlySlot && { subCourt: onlySlot.subCourt, startMinute: onlySlot.startMinute, endMinute: onlySlot.endMinute }),
+    },
+    courts: [...courts.values()],
+  };
+}
+
+function shouldUseVisibleSlots(message, history) {
+  const spoken = normalized(message).replace(/[^a-z0-9]+/g, " ").trim();
+  const replyReference = /\b(?:(?:san|khung(?: gio)?|gio|ca|cai|muc) (?:ay|y|nay|do|kia|vua (?:chon|goi y)|tren)|(?:dat|chon|lay|mo) (?:nhu|the) (?:tren|nay|do|ay)|(?:san|gio|khung gio) vua roi)\b/.test(spoken);
+  const acknowledgement = /^(?:(?:da|vang) )?(?:ok(?:e|ay|ey|ie)?|duoc(?: roi| do)?|dong y|dung roi|chot|nhat tri|lay luon|da|vang|u|uh|um|uhm)(?: (?:nhe|nha|luon|di|a|ban))*$/.test(spoken);
+  if (!replyReference && !(history.length === 0 && acknowledgement)) return false;
+  return !history.some(({ role, content }) => {
+    const candidate = normalized(content);
+    return role === "assistant" && /\b(?:goi y|de xuat|con trong)\b/.test(candidate) && /\bsan\b/.test(candidate);
+  });
+}
+
 function readChatScroll(log) {
   const top = log.scrollTop;
   if (log.scrollHeight - top - log.clientHeight <= 4) return { atBottom: true };
@@ -89,6 +130,8 @@ function ChatSession({ scope, user }) {
   const [showWelcome] = useState(() => pathname === customerEntryPath && (pathname === "/" || courtMatch) && !welcomeShownOnPageLoad);
   const [open, setOpen] = useState(stored.open || showWelcome);
   const [messages, setMessages] = useState(stored.messages);
+  const [managementMemory, setManagementMemory] = useState(stored.memory);
+  const [discovery, setDiscovery] = useState(stored.discovery);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -133,8 +176,8 @@ function ChatSession({ scope, user }) {
   }, [side]);
 
   useEffect(() => {
-    if (!sessionChanged) saveAssistantSession(APP_PORTAL, scope, open, messages);
-  }, [scope, open, messages, sessionChanged]);
+    if (!sessionChanged) saveAssistantSession(APP_PORTAL, scope, open, messages, { memory: managementMemory, discovery });
+  }, [scope, open, messages, managementMemory, discovery, sessionChanged]);
 
   useEffect(() => () => {
     clearTimeout(snapTimerRef.current);
@@ -284,6 +327,8 @@ function ChatSession({ scope, user }) {
     for (const request of confirmingRef.current.values()) request.abort();
     chatScrollRef.current = { top: 0 };
     setMessages([]);
+    setManagementMemory(null);
+    setDiscovery(null);
     setDraft("");
     setBusy(false);
     setSessionChanged(true);
@@ -298,13 +343,16 @@ function ChatSession({ scope, user }) {
     const controller = new AbortController();
     pendingChatRef.current = controller;
     const append = (item) => setMessages((current) => [...current, item].slice(-CHAT_MESSAGE_LIMIT));
-    const discoveryContext = messages.findLast((item) => item.discovery)?.discovery;
+    const spoken = normalized(message);
+    const history = messages.slice(-8);
+    const discoveryContext = discovery ??
+      (!management && showWeatherSuggestion && shouldUseVisibleSlots(message, history) ? visibleSlotDiscovery(context, currentSuggestion) : undefined);
     setDraft("");
     chatScrollRef.current = { atBottom: true };
     append({ role: "user", content: message });
     const targetDate = requestedDate(message, context?.date);
-    const targetSport = sports.find((sport) => normalized(message).includes(normalized(sport)));
-    const relevant = /\b(?:thoi tiet|du bao|mua|nang|san|dat|choi|gio)\b/.test(normalized(message));
+    const targetSport = sports.find((sport) => spoken.includes(normalized(sport)));
+    const relevant = /\b(?:thoi tiet|du bao|mua|nang|san|dat|choi|gio)\b/.test(spoken);
     if (context && relevant && targetDate !== context.date) setAdviceDate({ basis: contextBasis, date: targetDate });
     if (context && targetSport && !context.courtId) setAdviceSport({ basis: contextBasis, sport: targetSport });
     setBusy(true);
@@ -317,8 +365,9 @@ function ChatSession({ scope, user }) {
         signal: controller.signal,
         body: {
           message,
-          history: messages.slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 1200) })),
+          history: history.map(({ role, content }) => ({ role, content: content.slice(0, 1200) })),
           ...(discoveryContext && { discoveryContext }),
+          ...(management && managementMemory && { memory: managementMemory }),
           courtId: courtMatch?.params.id,
           ...(context && { weatherContext: {
             city: context.city, district: context.district, sport: targetSport || context.sport, date: targetDate,
@@ -329,6 +378,12 @@ function ChatSession({ scope, user }) {
       if (controller.signal.aborted) return;
       const reply = typeof data?.reply === "string" ? data.reply.trim() : "";
       if (!reply) throw new Error("Phản hồi từ chatbot không hợp lệ. Vui lòng thử lại.");
+      if (management && Object.hasOwn(data, "memory")) {
+        const token = assistantMemory(data.memory);
+        setManagementMemory(token);
+        if (!token) setDiscovery(null);
+      }
+      if (Object.hasOwn(data, "discovery")) setDiscovery(data.discovery ?? null);
       append({ role: "assistant", content: reply, discovery: data.discovery,
         ...(management && { report: data.report, availability: data.availability, proposal: data.proposal }) });
     } catch (sendError) {
@@ -340,7 +395,7 @@ function ChatSession({ scope, user }) {
   }
 
   async function confirmProposal(id) {
-    if (sessionChanged || confirmingRef.current.has(id)) return;
+    if (!management || sessionChanged || confirmingRef.current.has(id)) return;
     const controller = new AbortController();
     confirmingRef.current.set(id, controller);
     const update = (fields) => setMessages((current) => current.map((item) => item.proposal?.id === id ? { ...item, ...fields } : item));
@@ -401,7 +456,7 @@ function Message({ role, content, report, availability, proposal, discovery, con
     {report && <div className="ai-manage-card"><strong>Báo cáo sân của bạn</strong><dl><div><dt>Sân đang hoạt động</dt><dd>{report.courtCount}</dd></div><div><dt>Lượt đặt</dt><dd>{report.totalBookings}</dd></div><div><dt>Đã thanh toán</dt><dd>{money(report.paidRevenue)}</dd></div><div><dt>Doanh thu dự kiến</dt><dd>{money(report.estimatedRevenue)}</dd></div></dl></div>}
     {availability && <div className="ai-manage-card"><strong>{availability.court.name} · {formatDate(availability.date)}</strong><p>{availability.free.length ? `${availability.free.length} khung giờ trống (30 phút):` : "Không có khung giờ trống."}</p><div className="ai-manage-slots">{availability.free.slice(0, 12).map(({ subCourt, startMinute }) => <span key={`${subCourt}:${startMinute}`}>{subCourt} · {time(startMinute)}</span>)}</div>{availability.free.length > 12 && <small>Và {availability.free.length - 12} khung giờ khác trong lịch quản lý.</small>}</div>}
     {discovery?.courts?.length > 0 && <DiscoveryCard discovery={discovery} management={management} onNavigate={onNavigate} />}
-    {proposal && <ProposalCard proposal={proposal} confirmed={confirmed} confirming={confirming} error={confirmError} onConfirm={onConfirm} />}
+    {management && proposal && <ProposalCard proposal={proposal} confirmed={confirmed} confirming={confirming} error={confirmError} onConfirm={onConfirm} />}
   </>;
 }
 
@@ -454,6 +509,16 @@ function DiscoveryCard({ discovery, management, onNavigate }) {
 
 function ProposalCard({ proposal, confirmed, confirming, error, onConfirm }) {
   const { action, court, preview, id, expiresAt } = proposal;
+  const [expired, setExpired] = useState(() => Date.parse(expiresAt) <= Date.now());
+  useEffect(() => {
+    const updateExpiry = () => setExpired(Date.parse(expiresAt) <= Date.now());
+    updateExpiry();
+    if (confirmed) return undefined;
+    const remaining = Date.parse(expiresAt) - Date.now();
+    if (!Number.isFinite(remaining) || remaining <= 0) return undefined;
+    const timer = setTimeout(updateExpiry, Math.min(remaining, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [expiresAt, confirmed]);
   const title = { visibility: preview.visible ? "Hiện sân" : "Ẩn sân", lock: "Khóa giờ trống", unlock: "Mở giờ đã khóa", tournament: "Tạo giải đấu" }[action];
   return <section className="ai-manage-card ai-proposal" aria-label="Chi tiết đề xuất quản lý">
     <strong>{title} · {court}</strong>
@@ -462,7 +527,8 @@ function ProposalCard({ proposal, confirmed, confirming, error, onConfirm }) {
       <div className="ai-proposal-list">{preview.slots.map(({ subCourt, startMinute }) => <span key={`${subCourt}:${startMinute}`}>{subCourt}: {time(startMinute)}–{time(startMinute + 30)}</span>)}</div>
       {preview.skipped?.length > 0 && <details><summary>{preview.skipped.length} khung giờ không thay đổi</summary><div className="ai-proposal-list">{preview.skipped.map(({ subCourt, startMinute, reason }) => <span key={`${subCourt}:${startMinute}`}>{subCourt}: {time(startMinute)}–{time(startMinute + 30)} · {reason}</span>)}</div></details>}</>}
     {action === "tournament" && <dl><div><dt>Tên giải</dt><dd>{preview.name}</dd></div><div><dt>Ngày bắt đầu</dt><dd>{formatDate(preview.startDate)}</dd></div><div><dt>Hạn đăng ký</dt><dd>{formatDate(preview.registrationDeadline)}</dd></div><div><dt>Số đội</dt><dd>{preview.maxTeams}</dd></div><div><dt>Người mỗi đội</dt><dd>{preview.teamSize}</dd></div><div><dt>Luân lưu</dt><dd>{preview.penaltyShootout ? "Có" : "Không"}</dd></div><div><dt>Điều lệ</dt><dd>{preview.rules}</dd></div></dl>}
-    {confirmed ? <p className="ai-proposal-done" role="status">Đã xác nhận và thực hiện.</p> : <><small>Đề xuất hết hạn lúc {formatDateTime(expiresAt)}. Lịch có thể thay đổi trước khi xác nhận.</small>
+    {confirmed ? <p className="ai-proposal-done" role="status">Đã xác nhận và thực hiện.</p> : expired && !confirming ?
+      <p role="status">Đề xuất đã hết hạn. Bạn có thể yêu cầu trợ lý kiểm tra lại.</p> : <><small>Đề xuất hết hạn lúc {formatDateTime(expiresAt)}. Lịch có thể thay đổi trước khi xác nhận.</small>
       {error && <p className="ai-proposal-error" role="alert">{error}</p>}
       <button type="button" disabled={confirming} onClick={() => onConfirm(id)}>{confirming ? "Đang thực hiện…" : "Xác nhận thực hiện"}</button></>}
   </section>;
