@@ -16,6 +16,7 @@
     "build:management": "vite build --mode management",
     "start": "node server/index.js",
     "test": "node --test --test-isolation=none server/tests/*.test.js",
+    "test:assistant:matrix": "node --test --test-isolation=none --test-reporter=dot tests/assistant-memory-matrix.test.mjs",
     "test:e2e": "node tests/e2e.mjs",
     "test:cart": "node tests/cart-isolation.e2e.mjs",
     "seed": "node server/seed.js",

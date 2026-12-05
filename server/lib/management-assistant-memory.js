@@ -17,6 +17,20 @@ const rangeFollowups = [
 const allCourtsFollowup = /^(?:tat ca san|ca cac san|toan bo san|toan he thong)$/;
 const bookedByQuestion = /^(?:nhung |co )?ai (?:da |vua )?dat(?: (?:san|lich|gio|cho))?$/;
 const bookedByList = /^(?:danh sach|ten) (?:(?:khach|nguoi) (?:da )?dat(?: (?:san|lich|gio|cho))?|(?:don|luot) dat)$/;
+const capabilityQuestion = /^(?:(?:the|vay|vay thi|cho hoi) )?(?:(?:em|anh|chi|minh|ban|bn|bot|chatbot|tro ly) )?(?:co the )?(?:xem|lam|ho tro|giup|tra cuu)(?: (?:duoc|dc|dk))?(?: (?:nhung|nhung thu|nhung viec|nhung cai))? (?:gi|j)(?: (?:cho (?:toi|minh|em)|tren web|the|vay|a))*$/;
+const tournamentSubject = /\b(?:giai (?:dau|nao|sap|dang|da)|cac giai|nhung giai|danh sach giai|lich giai)\b/;
+const tournamentWrite = /\b(?:(?:tao|lap|to chuc|xoa|huy|doi ten|sua|cap nhat) (?:mot |them )?(?:giai|doi)|mo (?:mot )?giai|(?:duyet|them|rut|loai) doi|yeu cau xep lich|(?<!da |dang )xep lich (?:cho|thi dau)|boc tham|nhap ket qua)\b/;
+const tournamentCorrection = /\bgiai dau (?:co ma|kia ma|chu|khong phai)\b/;
+const tournamentListQuestion = /^(?:(?:y (?:toi|minh|em) la|hoi ve|cho xem|xem|the con|con|cai|muc) )?(?:giai dau|lich giai dau)(?: (?:co ma|kia ma|chu|nhe|nha|di|thoi|co|day|do|ay|thi sao|ban oi|giup (?:toi|minh|em)))*$/;
+const tournamentListPhrase = /\b(?:danh sach giai(?: dau)?|giai dau nao|giai nao|cac giai(?: dau)?|nhung giai(?: dau)?|(?:bao cao|thong ke) (?:ve )?giai dau)\b/;
+const anotherTopic = /\b(?:doanh thu|bao cao tai chinh|lich trong|thoi tiet)\b/;
+const tournamentFilters = [
+  [/\b(?:con dang ky|dang mo(?: dang ky)?|mo dang ky|nhan dang ky|cho dang ky)\b/, "registration"],
+  [/\b(?:sap toi|sap dien ra|chua dien ra|sap bat dau)\b/, "upcoming"],
+  [/\b(?:da hoan thanh|da ket thuc|ket thuc roi|xong roi)\b/, "completed"],
+  [/\b(?:da xep lich|da len lich|co lich thi dau)\b/, "scheduled"],
+  [/\b(?:dang xep lich|dang chia bang)\b/, "drafting"],
+];
 
 function memoryKey(req) {
   const secret = process.env.JWT_SECRET;
@@ -86,6 +100,20 @@ export function classifyManagementTurn({ message, history, memory, today = vietn
   }
   const subjectReference = words.replace(/^(?:xem|kiem tra|nhac)(?: lai)? /, "").replace(/ (?:di|nhe|nha)$/, "");
   const sameSubject = /^(?:(?:cai|muc) (?:do|ay)|xem tiep)$/.test(subjectReference) || /^(?:xem|kiem tra) lai$/.test(words);
+  if (capabilityQuestion.test(words) || /^(?:tro ly|chatbot) co (?:tinh nang|cong cu) gi$/.test(words)) {
+    return { kind: "capabilities" };
+  }
+  const tournamentFilter = tournamentFilters.find(([pattern]) => pattern.test(words))?.[1];
+  if (!tournamentWrite.test(words)) {
+    const explicitList = tournamentListQuestion.test(words) || tournamentListPhrase.test(words) ||
+      (tournamentFilter && (tournamentSubject.test(words) || memory?.kind === "tournaments"));
+    if (tournamentCorrection.test(words) || (explicitList && !anotherTopic.test(words))) {
+      return { kind: "tournaments", filter: tournamentFilter ?? "all" };
+    }
+    if (memory?.kind === "tournaments" && sameSubject) {
+      return { kind: "tournaments", filter: memory.filter };
+    }
+  }
   const proposalReference = /^(?:thao tac|de xuat) (?:do|ay)$/.test(subjectReference);
   const reportReference = /^(?:bao cao|doanh thu) (?:do|ay)$/.test(subjectReference);
   const scheduleReference = /^(?:lich|lich trong) (?:do|ay)$/.test(subjectReference);
@@ -113,5 +141,5 @@ export function classifyManagementTurn({ message, history, memory, today = vietn
   const weatherQuestion = /\b(?:thoi tiet|du bao|troi mua|mua khong|kha nang mua|nhiet do)\b/.test(text) || /\bmưa\b/iu.test(message);
   const previousQuestion = chatHistory(history).findLast(({ role }) => role === "user")?.content;
   const continueTopic = (memory || managementTopic.test(normalizeMessage(previousQuestion))) && followupTopic.test(words);
-  return { kind: "model", weatherQuestion, relevant: Boolean(weatherQuestion || managementTopic.test(text) || continueTopic) };
+  return { kind: "model", weatherQuestion, relevant: Boolean(weatherQuestion || managementTopic.test(text) || tournamentSubject.test(words) || continueTopic) };
 }

@@ -1,9 +1,10 @@
-import { Court, SPORTS } from "../models/Court.js";
+import { Court, SPORTS, customerBookableCourt } from "../models/Court.js";
 import { Booking, occupiedBookingFilter } from "../models/Booking.js";
 import { httpError, validateObjectId } from "./http.js";
 import { buildSlots, validateDate, vietnamNowParts } from "./slots.js";
 import { forecastForAssistant } from "../routes/weather.js";
 import { recommendWeatherSlots } from "../../src/lib/weather-suggestions.js";
+import { hasCatalogSchedule } from "./catalog-schedule.js";
 
 const maxCourts = 500;
 const placePattern = /^[\p{L}\p{N}\s.,'/-]+$/u;
@@ -25,8 +26,11 @@ export async function recommendCourts(input = {}) {
 
   let selectedCourt = null;
   if (courtId) {
-    selectedCourt = await Court.findOne({ _id: courtId, active: true }).select("city district").lean();
-    if (!selectedCourt) throw httpError(404, "Không tìm thấy sân đang hoạt động.");
+    selectedCourt = await Court.findOne({ _id: courtId, active: true, ...customerBookableCourt })
+      .select("city district directoryOnly openMinute closeMinute subCourts pricePerHour").lean();
+    if (!selectedCourt || (selectedCourt.directoryOnly && !hasCatalogSchedule(selectedCourt))) {
+      throw httpError(404, "Không tìm thấy sân đang nhận đặt lịch.");
+    }
   }
   const selectedCity = selectedCourt?.city || city.trim();
   const weatherInput = selectedCourt
@@ -37,9 +41,11 @@ export async function recommendCourts(input = {}) {
   if (!selectedCity) return { status: "choose-city", forecast: weather, recommendations: [], checked: 0, complete: true };
   if (!forecast?.hours?.length) return { status: "missing-weather", forecast: weather, recommendations: [], checked: 0, complete: false };
 
-  const query = { active: true, ...(courtId ? { _id: courtId } : { city: new RegExp(`^${escapeRegex(selectedCity)}$`, "i") }), ...(sport ? { sport } : {}) };
+  const query = { active: true, ...customerBookableCourt,
+    ...(courtId ? { _id: courtId } : { city: new RegExp(`^${escapeRegex(selectedCity)}$`, "i") }), ...(sport ? { sport } : {}) };
   const [courts, total] = await Promise.all([
-    Court.find(query).sort({ _id: 1 }).select("name sport city district openMinute closeMinute subCourts").limit(maxCourts).lean(),
+    Court.find(query).sort({ _id: 1 })
+      .select("name sport city district openMinute closeMinute subCourts directoryOnly pricePerHour").limit(maxCourts).lean(),
     Court.countDocuments(query),
   ]);
   const ids = courts.map((court) => court._id);
@@ -58,6 +64,10 @@ export async function recommendCourts(input = {}) {
   const { today, currentMinute } = vietnamNowParts();
   const minimumStart = date < today ? 1440 : date === today ? currentMinute + 1 : 0;
   for (const court of courts) {
+    if (court.directoryOnly && !hasCatalogSchedule(court)) {
+      failed = true;
+      continue;
+    }
     try {
       const blocked = occupied.get(String(court._id)) || new Set();
       const times = buildSlots(court.openMinute, court.closeMinute);

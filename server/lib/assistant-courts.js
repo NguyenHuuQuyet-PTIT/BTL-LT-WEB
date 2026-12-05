@@ -1,12 +1,14 @@
-import { Booking } from "../models/Booking.js";
-import { Court, SPORTS, bookableCourt } from "../models/Court.js";
+import { Booking, occupiedBookingFilter } from "../models/Booking.js";
+import { Court, SPORTS, bookableCourt, customerBookableCourt } from "../models/Court.js";
 import { forecastForAssistant } from "../routes/weather.js";
 import { assessWeatherSlots } from "../../src/lib/weather-suggestions.js";
 import { isShortAcknowledgement, normalizeMessage, recentCourtRecommendation, refersToCourtRecommendation } from "./assistant-topics.js";
 import { validateObjectId } from "./http.js";
 import { buildSlots, validateDate, vietnamNowParts } from "./slots.js";
+import { hasCatalogSchedule } from "./catalog-schedule.js";
 
-const maxCourts = 500;
+const maxPublicCourts = 2_000;
+const maxManagedCourts = 500;
 const maxResults = 5;
 const discoveryRequest = /\b(?:tim san|goi y san|chon san|dat san|dat cho khach|xem san|san (?:gi|nao)|(?:co|con) (?:nhung |cac )?san(?: nao)?|cac san(?: nao)?|(?:co|con) (?:cho|lich) (?:nao|khong|trong)|lich trong|san trong|gio trong|khung gio nao|con gio nao)\b/;
 const otherRequest = /\b(?:doanh thu|bao cao|giai dau|mat khau|tai khoan|thanh toan|hoa don|doi nhom|huy lich|doi lich|(?:mo )?khoa (?:gio|lich|san|khung gio)|an san|hien san|xoa san)\b/;
@@ -18,8 +20,18 @@ const contains = (text, phrase) => Boolean(phrase) && ` ${text} `.includes(` ${p
 const cleanPlace = (value) => typeof value === "string" && /^[\p{L}\p{N} .,'-]{1,80}$/u.test(value.trim()) ? value.trim() : "";
 const cityKey = (value) => normalize(value).replace(/^(?:tp|thanh pho|tinh) /, "").replace(/^(?:hcm|tphcm|sai gon)$/, "ho chi minh").replace(/^hn$/, "ha noi");
 const weekdayShift = new Map([["sang", [0, 720]], ["trua", [720, 840]], ["chieu", [840, 1080]], ["toi", [1080, 1440]]]);
-const sportOf = (text) => SPORTS.find((sport) => contains(text, normalize(sport)))
-  || (/\bda bong\b/.test(text) ? "Bóng đá" : /\bbadminton\b/.test(text) ? "Cầu lông" : "");
+const sportAliases = new Map([["da bong", "Bóng đá"], ["badminton", "Cầu lông"], ["football", "Bóng đá"], ["basketball", "Bóng rổ"]]);
+export function assistantSportOf(message) {
+  const text = normalize(message);
+  return SPORTS.find((sport) => contains(text, normalize(sport))) ||
+    [...sportAliases].find(([alias]) => contains(text, alias))?.[1] || "";
+}
+export function isAssistantSportSearch(message, sport = assistantSportOf(message)) {
+  if (!sport) return false;
+  const text = normalize(message);
+  return text === normalize(sport) || sportAliases.has(text) ||
+    /\b(?:o dau|muon (?:choi|danh)|can tim|con (?:trong|cho|lich)|tim|goi y|vai san|nhung san)\b/.test(text);
+}
 const validId = (id) => typeof id === "string" && validateObjectId(id);
 const validMinute = (minute) => Number.isInteger(minute) && minute >= 0 && minute <= 1440 && minute % 30 === 0;
 
@@ -60,14 +72,18 @@ function parseTime(text, bare = false) {
     const offset = hourOfDay < 12 && /^(?:trua|chieu|toi)$/.test(period || "") ? 12 : 0;
     return minutes < 60 && hourOfDay <= 24 ? (hourOfDay + offset) * 60 + minutes : NaN;
   };
-  const range = input.match(/\b(\d{1,2})\s*(h|gio)?\s*(?:-|–|den|toi)\s*(\d{1,2})\s*(h|gio)\b/);
-  if (range) {
-    const period = input.slice(range.index + range[0].length).trimStart().match(/^(trua|chieu|toi)\b/)?.[1];
-    return [toMinutes(range[1], 0, period), toMinutes(range[3], 0, period)];
+  const clock = /\b(\d{1,2})\s*(?:(?:[:h]|gio\s+)\s*(\d{1,2})|(?:h|gio)\s*(ruoi)\b|h\b|gio\b)(?!\w)(?:\s+(sang|trua|chieu|toi)(?!\s+\d)\b)?/g;
+  const matches = [...input.matchAll(clock)].slice(0, 2);
+  const clockValues = matches.map(([, hour, minute, half, period]) => toMinutes(hour, half ? 30 : Number(minute || 0), period));
+  if (matches.length === 2 && !matches[0][4] && matches[1][4] &&
+    /^\s*(?:-|–|den|toi)\s*$/.test(input.slice(matches[0].index + matches[0][0].length, matches[1].index)) &&
+    clockValues[0] < 720 && clockValues[0] + 720 < clockValues[1]) {
+    clockValues[0] += 720;
   }
-  const clock = /\b(\d{1,2})\s*(?:[:h]\s*(\d{1,2})|h\s*(ruoi)|h\b|gio\s*(ruoi)\b|gio\b)(?!\w)(?:\s+(trua|chieu|toi)(?!\s+\d)\b)?/g;
-  const clockValues = [...input.matchAll(clock)]
-    .map(([, hour, minute, half, halfWord, period]) => toMinutes(hour, half || halfWord ? 30 : Number(minute || 0), period));
+  if (matches.length < 2) {
+    const range = input.match(/\b(\d{1,2})\s*(?:h|gio)?\s*(?:-|–|den|toi)\s*(\d{1,2})\s*(?:h|gio)\b(?:\s+(sang|trua|chieu|toi)\b)?/);
+    if (range) return [toMinutes(range[1], 0, range[3]), toMinutes(range[2], 0, range[3])];
+  }
   if (!clockValues.length) {
     const fullHours = input.match(/\b(\d{1,2})\s*(?:-|–|den|toi)\s*(\d{1,2})(?:\s+(trua|chieu|toi)\b)?\b/);
     const periodHour = input.match(/\b(\d{1,2})\s+(trua|chieu|toi)\b/);
@@ -192,11 +208,7 @@ async function findOccupied(courts, date, now) {
   if (!courts.length) return new Map();
   const bookings = await Booking.find({
     court: { $in: courts.map((court) => court._id) }, date,
-    $or: [
-      { status: "confirmed" },
-      { status: "pending_payment", holdExpiresAt: null },
-      { status: "pending_payment", holdExpiresAt: { $gt: now } },
-    ],
+    ...occupiedBookingFilter(now),
   }).select("court subCourt startMinute").lean();
   const occupied = new Map();
   for (const { court, subCourt, startMinute } of bookings) {
@@ -284,7 +296,8 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
   const ordinal = ordinalOf(words);
   const anotherTime = /\b(?:con (?:khung|gio).*(?:nua|khac)|(?:khung(?: gio)?|gio) khac)\b/.test(words);
   const anotherCourt = /\bsan khac\b/.test(words);
-  const requestedSport = sportOf(words);
+  const requestedSport = assistantSportOf(words);
+  const sportSearch = !user && isAssistantSportSearch(words, requestedSport);
   const anySport = /\bmon (?:nao|gi) cung (?:duoc|ok)\b/.test(words);
   const anyDate = /\bngay (?:nao|gi) cung (?:duoc|ok)\b/.test(words);
   const booking = !user && (bookingRequest.test(words) || previous?.booking === true);
@@ -329,7 +342,7 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
     words.split(" ").length <= 4 && !/^(?:xin )?chao|^cam on\b/.test(words);
   const areaReply = previous?.awaiting === "area" && possibleLocation && !requestedSport && !incomingDate && !times.length && !shift
     && !/^(?:xem|tim|goi y|gio|san|thoi tiet|mai|hom nay)\b/.test(words) ? cleanPlace(message) : "";
-  const freshSearch = wantsNearby || Boolean(priorSuggestion) ||
+  const freshSearch = wantsNearby || sportSearch || Boolean(priorSuggestion) ||
     ((discoveryRequest.test(words) || (!user && bookingRequest.test(words))) && hasTarget) || contextualSuggestion;
   if (!freshSearch && !followup && !(priorQuestion && (times.length || incomingDate || requestedSport)) && !possibleLocation) return null;
 
@@ -343,7 +356,7 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
     date,
     city: previous?.city || cleanPlace(weatherContext?.city),
     area: requestedArea || previous?.area || (priorQuestion ? explicitArea(normalize(priorQuestion)) : ""),
-    sport: acceptsAnySport ? "" : requestedSport || previous?.sport || (priorQuestion ? sportOf(normalize(priorQuestion)) : "") ||
+    sport: acceptsAnySport ? "" : requestedSport || previous?.sport || (priorQuestion ? assistantSportOf(priorQuestion) : "") ||
       (SPORTS.includes(weatherContext?.sport) ? weatherContext.sport : ""),
     courtId: "",
     startMinute: times.length ? times[0] : anotherTime || shift ? null : rememberedSlot?.startMinute ?? previous?.startMinute ?? priorTimes[0] ?? null,
@@ -361,9 +374,12 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
 
   if (user && user.role !== "admin" && (user.role !== "owner" || !validId(String(user._id)))) return null;
   const scope = user?.role === "owner" ? { owner: user._id } : {};
-  const catalog = await Court.find({ ...scope, active: true, ...bookableCourt }).sort({ _id: 1 }).limit(maxCourts + 1)
-    .select("name sport city district address openMinute closeMinute subCourts").lean();
-  const courtsById = new Map(catalog.slice(0, maxCourts).map((court) => [String(court._id), court]));
+  const maxCourts = user ? maxManagedCourts : maxPublicCourts;
+  const filter = { ...scope, active: true, ...(user ? bookableCourt : customerBookableCourt) };
+  const fields = "name sport city district address openMinute closeMinute subCourts directoryOnly acceptsBookingRequests pricePerHour";
+  const hasBookingGrid = (court) => court && (!court.directoryOnly || (court.acceptsBookingRequests === true && hasCatalogSchedule(court)));
+  const catalog = await Court.find(filter).sort({ _id: 1 }).limit(maxCourts + 1).select(fields).lean();
+  const courtsById = new Map(catalog.slice(0, maxCourts).filter(hasBookingGrid).map((court) => [String(court._id), court]));
   const byName = namesInText([...courtsById.values()], words);
   if (priorSuggestion && !byName.length) {
     const named = [...courtsById.values()].filter((court) => contains(normalize(priorSuggestionText), normalize(court.name)));
@@ -388,9 +404,8 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
   if (ordinalCourt && !activeCourtId) return resultFor("Bạn chọn một sân trong danh sách vừa gợi ý hoặc gửi tên sân nhé.", state);
   let candidates = [...courtsById.values()];
   if (activeCourtId) {
-    const selected = courtsById.get(activeCourtId) || await Court.findOne({ ...scope, _id: activeCourtId, active: true, ...bookableCourt })
-      .select("name sport city district address openMinute closeMinute subCourts").lean();
-    if (!selected) return resultFor("Sân này hiện không có trong phạm vi tìm kiếm. Bạn có thể chọn sân khác nhé.", state);
+    const selected = courtsById.get(activeCourtId) || await Court.findOne({ ...filter, _id: activeCourtId }).select(fields).lean();
+    if (!hasBookingGrid(selected)) return resultFor("Sân này hiện không có trong phạm vi tìm kiếm. Bạn có thể chọn sân khác nhé.", state);
     candidates = [selected];
     state.courtId = String(selected._id);
     state.city = selected.city;

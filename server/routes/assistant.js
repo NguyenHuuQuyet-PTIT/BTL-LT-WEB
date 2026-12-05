@@ -7,13 +7,15 @@ import { resolveAuthUser } from "../middleware/auth.js";
 import { forecastForAssistant } from "./weather.js";
 import { recommendCourts } from "../lib/recommendations.js";
 import { chatHistory, hasOutsideAssistantOutput, isClearlyOutsideWebsite, isShortAcknowledgement, normalizeMessage, recentCourtRecommendation, refersToCourtRecommendation, requestsManagementAccess, stripControlChars } from "../lib/assistant-topics.js";
-import { bookingRequest, findAssistantCourts, nearbyCourtRequest } from "../lib/assistant-courts.js";
+import { assistantSportOf, bookingRequest, findAssistantCourts, isAssistantSportSearch, nearbyCourtRequest } from "../lib/assistant-courts.js";
 import { isFutureSlot, validateDate } from "../lib/slots.js";
 
 const defaultModel = "gpt-6-luna";
 const validModelPattern = /^[a-zA-Z0-9._:-]{1,80}$/;
 const validPlacePattern = /^[\p{L}\p{N}\s.,'/-]+$/u;
 const scopeReply = "Mình chỉ hỗ trợ các chức năng của Mân Đàn.FC. Bạn có thể hỏi về sân, thời tiết, lịch đặt hoặc tài khoản của mình nhé.";
+const helpRequest = /^(?:(?:the|vay)(?: thi)? )?(?:ban|em|anh|chi|minh|tro ly|bot) (?:co the )?(?:(?:xem|lam|biet|giup|ho tro) (?:duoc|dc|dk) (?:(?:nhung|nhung cai|cai) )?(?:gi|j)|(?:giup|ho tro)(?: (?:minh|toi|em))?(?: duoc| dc| dk)? (?:(?:nhung|nhung cai|cai) )?(?:gi|j))(?: (?:a|nhi|vay|the|khong))*[?.!\s]*$/;
+const customerHelpReply = "Mình có thể tìm sân còn trống theo môn, khu vực và ngày, kiểm tra dự báo, hoặc mở đúng khung giờ để bạn đặt. Mình cũng hướng dẫn xem lịch đặt, thanh toán, tài khoản, giải đấu và tìm đồng đội. Ví dụ, bạn có thể nhắn “Tìm sân cầu lông ở Cầu Giấy ngày mai từ 18h đến 19h”.";
 
 const instructions = [
   "Bạn là trợ lý thể thao của Mân Đàn.FC, một website tìm và đặt sân tại Việt Nam.",
@@ -122,21 +124,24 @@ export function createAssistantRouter({ getRecommendations = recommendCourts, di
     if (requestsManagementAccess(normalized)) {
       return res.set("Cache-Control", "no-store").json({ reply: "Dữ liệu và thao tác quản lý chỉ dành cho tài khoản có quyền trong khu quản lý. Mình có thể giúp bạn tìm sân, chọn giờ và xem cách đặt sân." });
     }
+    if (helpRequest.test(normalized)) return res.set("Cache-Control", "no-store").json({ reply: customerHelpReply });
     const history = chatHistory(body.history);
     const discoveryContext = body.discoveryContext;
     const acknowledgement = isShortAcknowledgement(message);
     if (/^(?:cam on|thanks|thank you)(?: (?:ban|nhe|nha|nhieu))*[.!\s]*$/.test(normalized)) {
       return res.set("Cache-Control", "no-store").json({ reply: "Bạn cứ nhắn mình khi cần tìm sân hoặc xem lịch nhé." });
     }
-    const weatherTopic = /\b(?:thoi tiet|du bao|troi mua|mua khong|kha nang mua|gio dep|nhiet do)\b/.test(normalized) || /\bmưa\b/iu.test(message);
+    const weatherTopic = /\b(?:thoi tiet|du bao|troi mua|mua khong|kha nang mua|gio dep|nhiet do|toc do gio|suc gio)\b/.test(normalized) ||
+      /(?:^|[^\p{L}])(?:mưa|gió)(?:$|[^\p{L}])/iu.test(message);
     const previousUser = history.findLast((item) => item.role === "user")?.content || "";
     const previous = normalizeMessage(previousUser);
     const followup = /\b(?:kiem tra|ktra|xem|goi y|duoc khong|dc k|di|nua|the nao|hnay|hom nay)\b/.test(normalized);
     const relatedHistory = nearbyCourtRequest.test(previous) || /\b(?:san|dat|choi|gio|lich|thoi tiet|du bao|giai dau|tai khoan)\b/.test(previous);
     const recommendationTopic = /\b(?:goi y|san nao|gio nao|gio dep|gio choi|tim san|phu hop|o dau|kiem tra|ktra)\b/.test(normalized) &&
       (/\b(?:san|choi)\b/.test(normalized) || relatedHistory);
-    const requestedSport = SPORTS.find((sport) => normalized.includes(sport.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase()));
-    const websiteTopic = weatherTopic || bookingRequest.test(normalized) || nearbyCourtRequest.test(normalized) || /\b(?:san|lich dat|dat lich|huy lich|doi gio|don dat|tai khoan|mat khau|dang nhap|dang ky|xac thuc email|thanh toan|giai dau|doi nhom|doi choi|dong doi|gio hang|gio dat|lich su dat|thanh vien|web nay|website nay|man dan|xin chao|chao|hello|helo|he lo|hi)\b/.test(normalized);
+    const requestedSport = assistantSportOf(normalized);
+    const websiteTopic = weatherTopic || bookingRequest.test(normalized) || nearbyCourtRequest.test(normalized) || isAssistantSportSearch(normalized, requestedSport) ||
+      /\b(?:san|lich dat|dat lich|huy lich|doi gio|don dat|tai khoan|mat khau|dang nhap|dang ky|xac thuc email|thanh toan|giai dau|doi nhom|doi choi|dong doi|gio hang|gio dat|lich su dat|thanh vien|web nay|website nay|man dan|xin chao|chao|hello|helo|he lo|hi)\b/.test(normalized);
     const priorRecommendation = (acknowledgement || refersToCourtRecommendation(message)) && recentCourtRecommendation(history);
     const continueDiscovery = (discoveryContext && typeof discoveryContext === "object" && !Array.isArray(discoveryContext)) ||
       ((relatedHistory || priorRecommendation) && normalized.length <= 100);

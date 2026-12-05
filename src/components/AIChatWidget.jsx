@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, CalendarClock, CloudSun, Copy, MapPin, Send, Sparkles, X } from "lucide-react";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { useAuth } from "../AuthContext";
@@ -11,6 +11,7 @@ import BrandIcon from "./BrandIcon";
 import { useWeatherContext } from "./WeatherContext";
 import "./AIChatWidget.css";
 
+const TournamentStatus = lazy(() => import("./TournamentView").then((module) => ({ default: module.TournamentStatus })));
 const sports = ["Cầu lông", "Bóng đá", "Tennis", "Pickleball", "Bóng rổ"];
 const greeting = "Chào bạn! Bạn muốn chơi môn gì, ở khu vực nào và ngày nào? Mình sẽ kiểm tra lịch trống và thời tiết. Khi chọn được giờ, bấm Mở để tiếp tục đặt sân nhé.";
 const customerEntryPath = APP_PORTAL === "customer" ? window.location.pathname : null;
@@ -375,7 +376,8 @@ function ChatSession({ scope, user }) {
       }
       if (Object.hasOwn(data, "discovery")) setDiscovery(data.discovery ?? null);
       append({ role: "assistant", content: reply, discovery: data.discovery,
-        ...(management && { report: data.report, bookingDetails: data.bookingDetails, availability: data.availability, proposal: data.proposal }) });
+        ...(management && { report: data.report, bookingDetails: data.bookingDetails, availability: data.availability, proposal: data.proposal,
+          tournaments: data.tournaments, hasMoreTournaments: data.hasMoreTournaments }) });
     } catch (sendError) {
       if (!controller.signal.aborted && !resetChangedSession(sendError)) setError(sendError.message || "Chưa gửi được tin nhắn. Bạn thử lại nhé.");
     } finally {
@@ -414,10 +416,11 @@ function ChatSession({ scope, user }) {
         </header>
         <div ref={logRef} className="ai-chat-messages" role="log" aria-label="Tin nhắn chatbot" tabIndex={0}
           onScroll={(event) => { chatScrollRef.current = readChatScroll(event.currentTarget); }}>
-          <Message anchor="greeting" role="assistant" content={management ? "Chào bạn! Mình có thể giúp xem báo cáo, lịch trống và chuẩn bị thao tác quản lý sân." : greeting} />
+          <Message anchor="greeting" role="assistant" content={management ? "Chào bạn! Mình có thể xem lịch trống, doanh thu và các giải đấu bạn quản lý. Bạn muốn xem mục nào?" : greeting} />
           {showWeatherSuggestion && <WeatherSuggestion context={context} suggestion={currentSuggestion} locationStatus={locationStatus} locationError={locationError}
             onLocation={requestDeviceLocation} onRefresh={() => setSuggestionRefresh((value) => value + 1)} onNavigate={hideChat} />}
-          {messages.map((item, index) => <Message key={`${item.role}-${index}`} {...item} anchor={index} management={management} onConfirm={confirmProposal} onNavigate={hideChat} />)}
+          {messages.map((item, index) => <Message key={`${item.role}-${index}`} {...item} anchor={index} management={management} managementRole={user?.role}
+            onConfirm={confirmProposal} onNavigate={hideChat} />)}
           {busy && <div className="ai-chat-thinking"><span /><span /><span /><span className="sr-only">Trợ lý đang trả lời</span></div>}
         </div>
         {error && <p className="ai-chat-error" role="alert">{error}</p>}
@@ -441,7 +444,8 @@ function ChatSession({ scope, user }) {
   );
 }
 
-function Message({ role, content, report, bookingDetails, availability, proposal, discovery, confirmed, confirming, confirmError, anchor, management, onConfirm, onNavigate }) {
+function Message({ role, content, report, bookingDetails, availability, proposal, discovery, tournaments, hasMoreTournaments,
+  confirmed, confirming, confirmError, anchor, management, managementRole, onConfirm, onNavigate }) {
   return <><div className={`ai-chat-message is-${role}`} data-chat-anchor={anchor}>{role === "assistant" && <span className="ai-chat-message-icon"><Sparkles size={14} /></span>}<p>{content}</p></div>
     {report && <div className="ai-manage-card"><strong>Báo cáo sân của bạn</strong><dl><div><dt>Sân đang hoạt động</dt><dd>{report.courtCount}</dd></div><div><dt>Lượt đặt</dt><dd>{report.totalBookings}</dd></div><div><dt>Đã thanh toán</dt><dd>{money(report.paidRevenue)}</dd></div><div><dt>Doanh thu dự kiến</dt><dd>{money(report.estimatedRevenue)}</dd></div></dl></div>}
     {management && bookingDetails?.items.length > 0 && <div className="ai-manage-card">
@@ -455,10 +459,43 @@ function Message({ role, content, report, bookingDetails, availability, proposal
       </ul>
       {bookingDetails.total > bookingDetails.items.length && <small>Còn {bookingDetails.total - bookingDetails.items.length} khung giờ trong báo cáo.</small>}
     </div>}
+    {management && Array.isArray(tournaments) && tournaments.length > 0
+      && <TournamentCard tournaments={tournaments} hasMore={hasMoreTournaments} role={managementRole} onNavigate={onNavigate} />}
     {availability && <div className="ai-manage-card"><strong>{availability.court.name} · {formatDate(availability.date)}</strong><p>{availability.free.length ? `${availability.free.length} khung giờ trống (30 phút):` : "Không có khung giờ trống."}</p><div className="ai-manage-slots">{availability.free.slice(0, 12).map(({ subCourt, startMinute }) => <span key={`${subCourt}:${startMinute}`}>{subCourt} · {time(startMinute)}</span>)}</div>{availability.free.length > 12 && <small>Và {availability.free.length - 12} khung giờ khác trong lịch quản lý.</small>}</div>}
     {discovery?.courts?.length > 0 && <DiscoveryCard discovery={discovery} management={management} onNavigate={onNavigate} />}
     {management && proposal && <ProposalCard proposal={proposal} confirmed={confirmed} confirming={confirming} error={confirmError} onConfirm={onConfirm} />}
   </>;
+}
+
+function TournamentCard({ tournaments, hasMore, role, onNavigate }) {
+  if (role !== "admin" && role !== "owner") return null;
+  const list = tournaments.filter((item) => typeof item?.id === "string" && /^[a-f\d]{24}$/i.test(item.id));
+  if (!list.length) return null;
+  const base = `/${role}/tournaments`;
+  return <section className="ai-manage-card ai-manage-tournaments" aria-label="Giải đấu bạn quản lý">
+    <strong>Giải đấu bạn quản lý</strong>
+    <ul className="ai-manage-bookings">
+      {list.map(({ id, name, sport, venueName, startDate, registrationDeadline, status, approvedCount, maxTeams, isDemo }) => {
+        const start = formatDate(startDate);
+        const deadline = formatDate(registrationDeadline);
+        return <li key={id}>
+          <b>{name}</b>
+          <span>{[sport, venueName].filter(Boolean).join(" · ")}</span>
+          {start && <small>Ngày thi đấu {start}</small>}
+          {status === "registration" && !isDemo && deadline && <small>Hạn đăng ký {deadline}</small>}
+          <div className="ai-manage-tournament-actions">
+            <span>
+              <Suspense fallback={null}><TournamentStatus status={status} isDemo={isDemo} /></Suspense>
+              {!isDemo && Number.isInteger(approvedCount) && Number.isInteger(maxTeams)
+                && <small>{approvedCount}/{maxTeams} đội đã duyệt</small>}
+            </span>
+            <OpenSlotLink url={`${base}/${id}`} label={name} onNavigate={onNavigate} />
+          </div>
+        </li>;
+      })}
+    </ul>
+    {hasMore && <Link className="ai-chat-open-slot" to={base} onClick={onNavigate}>Xem tất cả giải đấu <ArrowUpRight size={13} aria-hidden="true" /></Link>}
+  </section>;
 }
 
 function OpenSlotLink({ url, label, external = false, onNavigate }) {

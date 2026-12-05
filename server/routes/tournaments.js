@@ -18,7 +18,7 @@ const canRegister = (tournament) => !tournament.isDemo && tournament.status === 
   tournament.teams.length < tournament.maxTeams * 4;
 const summary = ({ _id, name, sport, venueName, venueAddress, court, startDate, registrationDeadline, maxTeams, teamSize, status, teams, isDemo }) => ({
   _id, name, sport, venueName, venueAddress, court, startDate, registrationDeadline, maxTeams, teamSize, status, isDemo: Boolean(isDemo),
-  approvedCount: teams.filter((team) => team.status === "approved").length,
+  approvedCount: (teams ?? []).filter((team) => team.status === "approved").length,
 });
 
 function textField(value, label, max, { optional = false } = {}) {
@@ -71,8 +71,37 @@ function findManagedCourt(filter, session) {
   return query.select("name active sport subCourts openMinute closeMinute address city").lean();
 }
 
-function managedCourtScope(req) {
-  return req.user.role === "admin" ? {} : { owner: req.user._id };
+function managedCourtScope(user) {
+  return user.role === "admin" ? {} : { owner: user._id };
+}
+
+export async function readManagedTournaments(user, { filter = "all", limit } = {}) {
+  const courts = await Court.find({ ...managedCourtScope(user), ...bookableCourt })
+    .select("name active sport subCourts openMinute closeMinute").sort({ name: 1 }).lean();
+  const managedCourts = { court: { $in: courts.map((court) => court._id) } };
+  const ownership = user.role === "admin" ? { $or: [managedCourts, { isDemo: true, court: null }] } : managedCourts;
+  const query = { ...listedTournamentFilter, ...ownership };
+  if (filter === "upcoming") {
+    query.status = { $in: ["registration", "drafting", "scheduled"] };
+    query.startDate = { $gte: vietnamNowParts().today };
+  } else if (filter !== "all") {
+    query.status = filter;
+    if (filter === "registration") {
+      query.isDemo = { $ne: true };
+      query.registrationDeadline = { $gte: vietnamNowParts().today };
+      const teams = { $ifNull: ["$teams", []] };
+      const approved = { $filter: { input: teams, as: "team", cond: { $eq: ["$$team.status", "approved"] } } };
+      query.$expr = { $and: [
+        { $lt: [{ $size: approved }, "$maxTeams"] },
+        { $lt: [{ $size: teams }, { $multiply: ["$maxTeams", 4] }] },
+      ] };
+    }
+  }
+  const results = Tournament.find(query).select(publicProjection)
+    .sort({ startDate: filter === "upcoming" ? 1 : -1, _id: -1 });
+  if (limit) results.limit(limit);
+  const tournaments = await results.lean();
+  return { tournaments: tournaments.map(summary), courts };
 }
 
 async function getManagedTournament(req, session = null) {
@@ -81,7 +110,7 @@ async function getManagedTournament(req, session = null) {
     if (tournament.isDemo && req.user.role === "admin") return { tournament, court: null };
     throw httpError(404, "Không tìm thấy giải đấu.");
   }
-  const court = await findManagedCourt({ _id: tournament.court, ...managedCourtScope(req) }, session);
+  const court = await findManagedCourt({ _id: tournament.court, ...managedCourtScope(req.user) }, session);
   if (!court) throw httpError(404, "Không tìm thấy giải đấu.");
   return { tournament, court };
 }
@@ -109,12 +138,7 @@ tournamentsRouter.use("/manage", (_req, res, next) => {
 }, requireAuth, requireManager, manage);
 
 manage.get("/", async (req, res) => {
-  const courts = await Court.find({ ...managedCourtScope(req), ...bookableCourt }).select("name active sport subCourts openMinute closeMinute").sort({ name: 1 }).lean();
-  const managedCourts = { court: { $in: courts.map((court) => court._id) } };
-  const ownership = req.user.role === "admin" ? { $or: [managedCourts, { isDemo: true, court: null }] } : managedCourts;
-  const tournaments = await Tournament.find({ ...listedTournamentFilter, ...ownership })
-    .select(publicProjection).sort({ startDate: -1, _id: -1 }).lean();
-  res.json({ tournaments: tournaments.map(summary), courts });
+  res.json(await readManagedTournaments(req.user));
 });
 
 export function tournamentSettings(body = {}) {
@@ -135,7 +159,7 @@ export function tournamentSettings(body = {}) {
 manage.post("/", async (req, res) => {
   const { courtId, ...settings } = tournamentSettings(req.body);
   const tournament = await withTournamentTransaction(async (session) => {
-    const court = await findManagedCourt({ _id: courtId, active: true, ...managedCourtScope(req), ...bookableCourt }, session);
+    const court = await findManagedCourt({ _id: courtId, active: true, ...managedCourtScope(req.user), ...bookableCourt }, session);
     if (!court) throw httpError(404, "Không tìm thấy sân đang hoạt động thuộc quyền quản lý của bạn.");
     const [created] = await Tournament.create([{
       court: court._id, sport: court.sport, venueName: court.name,
@@ -152,7 +176,7 @@ manage.post("/:id/complete", async (req, res) => {
   const tournament = await withTournamentTransaction(async (session) => {
     const { tournament } = await getManagedTournament(req, session);
     if (!tournament.isDemo) throw httpError(409, "Giải đấu đã được hoàn thiện.");
-    const court = await findManagedCourt({ _id: courtId, active: true, sport: tournament.sport, ...managedCourtScope(req), ...bookableCourt }, session);
+    const court = await findManagedCourt({ _id: courtId, active: true, sport: tournament.sport, ...managedCourtScope(req.user), ...bookableCourt }, session);
     if (!court) throw httpError(404, "Không tìm thấy sân đang hoạt động phù hợp với môn thể thao.");
     Object.assign(tournament, settings, { court: court._id, venueName: court.name,
       venueAddress: [court.address, court.address?.includes(court.city) ? "" : court.city].filter(Boolean).join(", "), isDemo: false });
