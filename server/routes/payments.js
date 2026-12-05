@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { Booking, customerBookingSource } from "../models/Booking.js";
 import { httpError } from "../lib/http.js";
 import { getPaymentConfig } from "../lib/vietqr.js";
+import { createDonation, getDonationCodes, getDonationStatus, settleDonation } from "../lib/donations.js";
 
 export const paymentsRouter = Router();
 
@@ -14,6 +15,9 @@ const webhookLimit = rateLimit({
   legacyHeaders: false,
   message: { message: "Quá nhiều yêu cầu webhook." },
 });
+
+const donationStartLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 12, standardHeaders: "draft-8", legacyHeaders: false });
+const donationStatusLimit = rateLimit({ windowMs: 60 * 1000, limit: 90, standardHeaders: "draft-8", legacyHeaders: false });
 
 function extractWebhookToken(req) {
   const authHeader = String(req.get("authorization") || "").trim();
@@ -192,6 +196,19 @@ paymentsRouter.get("/status", (_req, res) => {
   });
 });
 
+paymentsRouter.use("/donations", (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+
+paymentsRouter.post("/donations", donationStartLimit, async (_req, res) => {
+  res.status(201).json(await createDonation());
+});
+
+paymentsRouter.get("/donations/status", donationStatusLimit, async (req, res) => {
+  res.json(await getDonationStatus(req.get("X-Donation-Receipt")));
+});
+
 paymentsRouter.post("/webhook", webhookLimit, async (req, res) => {
   const secret = String(process.env.PAYMENT_WEBHOOK_SECRET || "").trim();
   if (!secret) {
@@ -218,6 +235,13 @@ paymentsRouter.post("/webhook", webhookLimit, async (req, res) => {
       continue;
     }
     const match = /\bMD[- ]?([A-F0-9]{6})\b/i.exec(tx.content);
+    const donationCodes = getDonationCodes(tx.content);
+    if (donationCodes.size) {
+      if (match || donationCodes.size > 1) processed.push({ matched: false, reason: "ambiguous_code" });
+      else if (hasCassoV2Sig) processed.push({ matched: false, reason: "invalid_donation_transfer" });
+      else processed.push(await settleDonation(donationCodes.values().next().value, req.body));
+      continue;
+    }
     if (!match) {
       processed.push({ matched: false, reason: "no_code" });
       continue;

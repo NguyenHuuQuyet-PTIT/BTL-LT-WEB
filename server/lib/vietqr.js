@@ -57,7 +57,7 @@ export function resolveBankInfo(codeOrBin) {
   return null;
 }
 
-export function buildVietQrPayload({ bankBin, accountNo, amount, addInfo = "" }) {
+export function buildVietQrPayload({ bankBin, accountNo, amount, addInfo = "", dynamic = false }) {
   const cleanAccount = String(accountNo || "").replace(/[^A-Za-z0-9]/g, "");
   if (!/^\d{6}$/.test(bankBin) || !cleanAccount) {
     throw new Error("Thông tin ngân hàng nhận chuyển khoản không hợp lệ.");
@@ -78,7 +78,7 @@ export function buildVietQrPayload({ bankBin, accountNo, amount, addInfo = "" })
 
   const body =
     tlv("00", "01") +
-    tlv("01", intAmount > 0 ? "12" : "11") +
+    tlv("01", dynamic || intAmount > 0 ? "12" : "11") +
     merchantAccountInfo +
     tlv("53", "704") +
     (intAmount > 0 ? tlv("54", String(intAmount)) : "") +
@@ -108,6 +108,15 @@ export function getPaymentConfig() {
   };
 }
 
+export function renderVietQr(payload, { width = 260, margin = 2 } = {}) {
+  return QRCode.toDataURL(payload, {
+    width,
+    margin,
+    errorCorrectionLevel: "M",
+    color: { dark: "#0f2f3c", light: "#ffffff" },
+  });
+}
+
 export async function generateDynamicVietQrDataUrl({ amount, bookingCode }) {
   const config = getPaymentConfig();
   if (!config.configured) {
@@ -128,15 +137,7 @@ export async function generateDynamicVietQrDataUrl({ amount, bookingCode }) {
     amount,
     addInfo: bookingCode,
   });
-  const qrDataUrl = await QRCode.toDataURL(payload, {
-    width: 260,
-    margin: 2,
-    errorCorrectionLevel: "M",
-    color: {
-      dark: "#0f2f3c",
-      light: "#ffffff",
-    },
-  });
+  const qrDataUrl = await renderVietQr(payload);
   return {
     configured: true,
     bankName: config.bankName,
