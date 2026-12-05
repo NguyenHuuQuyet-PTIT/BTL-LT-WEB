@@ -22,6 +22,7 @@ export async function importCourtDirectory({ apply = false } = {}) {
   const names = new Set(existing.map(nameKey));
   const addresses = new Set(existing.map((court) => comparable(court.address)));
   const candidates = [];
+  const importedAt = new Date();
   for (const [index, venue] of venues.entries()) {
     const seedKey = `hanoi-directory:${venue.key}`;
     if (keys.has(seedKey) || names.has(nameKey(venue)) || addresses.has(comparable(venue.address))) continue;
@@ -29,6 +30,7 @@ export async function importCourtDirectory({ apply = false } = {}) {
       seedKey, owner: managers[index % managers.length]._id,
       name: venue.name, district: venue.district, address: venue.address,
       city, sport, imageUrl, gallery: [imageUrl], subCourts: [], directoryOnly: true,
+      createdAt: importedAt, updatedAt: importedAt,
     });
     await doc.validate();
     candidates.push(doc.toObject({ versionKey: false }));

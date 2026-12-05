@@ -367,10 +367,10 @@ courtsRouter.get("/", async (req, res) => {
     query._id = { $in: availableIds };
   }
   const sortOption = req.query.sort === "price_asc"
-    ? { pricePerHour: 1, createdAt: -1 }
+    ? { pricePerHour: 1, createdAt: -1, _id: -1 }
     : req.query.sort === "price_desc"
-      ? { pricePerHour: -1, createdAt: -1 }
-      : { createdAt: -1 };
+      ? { pricePerHour: -1, createdAt: -1, _id: -1 }
+      : { createdAt: -1, _id: -1 };
   const [courts, total] = await Promise.all([
     Court.find(query)
       .select("-seedKey")
