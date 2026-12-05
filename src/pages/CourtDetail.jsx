@@ -40,8 +40,8 @@ import {
   time,
   today,
 } from "../lib/format";
-import { setCart } from "../store";
-import { ConfirmDialog, CourtVisual, ErrorNotice } from "../components/Common";
+import { flushCart, setCart } from "../store";
+import { CourtVisual, ErrorNotice } from "../components/Common";
 import { useWeatherContext } from "../components/WeatherContext";
 import "../court-detail-redesign.css";
 
@@ -157,10 +157,11 @@ function CourtDetailPage({ id, search }) {
   const [court, setCourt] = useState(null);
   const [copiedAddress, setCopiedAddress] = useState(false);
   const [selected, setSelected] = useState([]);
+  const [cartError, setCartError] = useState("");
+  const [adding, setAdding] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [linkError, setLinkError] = useState(bookingLink.invalid ? "Khung giờ trong liên kết không hợp lệ. Bạn có thể chọn giờ trên lịch sân." : "");
-  const [replace, setReplace] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const [now, setNow] = useState(() => new Date());
   const [reviewsState, setReviewsState] = useState({
@@ -339,8 +340,10 @@ function CourtDetailPage({ id, search }) {
     });
   }
 
-  function saveCart() {
-    dispatch(
+  async function add() {
+    if (adding || !cart.ready) return;
+    setCartError("");
+    const accepted = dispatch(
       setCart({
         court: {
           _id: court._id,
@@ -355,13 +358,16 @@ function CourtDetailPage({ id, search }) {
         items: selected,
       }),
     );
+    if (!accepted) {
+      setCartError("Giỏ hỗ trợ tối đa 12 nhóm sân/ngày và 48 khung trong mỗi nhóm.");
+      return;
+    }
+    if (cart.scope !== "guest") {
+      setAdding(true);
+      await flushCart(cart.scope).catch(() => {});
+      setAdding(false);
+    }
     navigate("/cart");
-  }
-
-  function add() {
-    if (cart.items.length && (cart.court?._id !== id || cart.date !== date))
-      setReplace(true);
-    else saveCart();
   }
 
   async function reloadReviews() {
@@ -944,10 +950,11 @@ function CourtDetailPage({ id, search }) {
                 <span>Tạm tính</span>
                 <strong aria-live="polite">{selected.length ? money(totalSelected) : "—"}</strong>
               </div>
+              {cartError && <ErrorNotice message={cartError} />}
               <button
                 type="button"
                 className="button button-primary button-wide booking-continue"
-                disabled={!selected.length || !cart.ready}
+                disabled={!selected.length || !cart.ready || adding}
                 onClick={add}
               >
                 Thanh toán <ArrowRight size={18} aria-hidden="true" />
@@ -961,7 +968,7 @@ function CourtDetailPage({ id, search }) {
         </aside>
       </div>
 
-      {selected.length > 0 && <button type="button" className="booking-review-dock" disabled={!cart.ready} onClick={add}>
+      {selected.length > 0 && <button type="button" className="booking-review-dock" disabled={!cart.ready || adding} onClick={add}>
         <span><small>Thanh toán · {selected.length} khung</small><strong>{money(totalSelected)}</strong></span>
         <ArrowRight size={19} aria-hidden="true" />
       </button>}
@@ -1024,16 +1031,6 @@ function CourtDetailPage({ id, search }) {
         )}
       </dialog>
 
-      <ConfirmDialog
-        open={replace}
-        title="Thay đổi giỏ đặt sân?"
-        confirmLabel="Thay giỏ hiện tại"
-        onCancel={() => setReplace(false)}
-        onConfirm={saveCart}
-      >
-        Giỏ hiện tại có lịch ở sân hoặc ngày khác. Các khung giờ cũ sẽ được thay
-        bằng lựa chọn mới.
-      </ConfirmDialog>
     </div>
   );
 }

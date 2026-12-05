@@ -59,27 +59,27 @@ adminRouter.patch("/coupons/:id", async (req, res) => {
 });
 
 adminRouter.get("/overview", async (req, res) => {
-  const [users, activeCourts, bookingsCount] = await Promise.all([
+  const [users, allCourts, bookingsCount] = await Promise.all([
     User.countDocuments({ deletedAt: null }),
-    Court.find({ active: true }).select("_id").lean(),
+    Court.find().select("_id active").lean(),
     Booking.countDocuments({
       status: { $ne: "pending_payment" },
       source: customerBookingSource,
     }),
   ]);
-  const range = ["7d", "30d", "month", "all"].includes(req.query.range)
+  const range = ["today", "7d", "30d", "month", "all"].includes(req.query.range)
     ? req.query.range
     : "all";
-  const allCourts = await Court.find().select("_id").lean();
+  const activeCourtCount = allCourts.filter((court) => court.active).length;
   const stats = await buildRevenueStats({
     courtIds: allCourts.map((c) => c._id),
-    activeCourtCount: activeCourts.length,
+    activeCourtCount,
     courtId: typeof req.query.courtId === "string" ? req.query.courtId : "",
     range,
   });
   res.json({
     users,
-    courts: activeCourts.length,
+    courts: activeCourtCount,
     bookings: bookingsCount,
     ...stats,
   });
@@ -204,7 +204,7 @@ adminRouter.delete("/users/:id", async (req, res) => {
         { _id: req.params.id, role: "owner", deletedAt: null },
         {
           $set: { name: "Tài khoản đã xóa", phone: "", emailVerified: false, phoneVerified: false, deletedAt: new Date(), deletedBy: req.user._id },
-          $unset: { email: 1, phoneLogin: 1, googleId: 1, passwordHash: 1, verification: 1, passwordReset: 1, cartDraft: 1 },
+          $unset: { email: 1, phoneLogin: 1, googleId: 1, passwordHash: 1, verification: 1, passwordReset: 1, cartDraft: 1, cartDrafts: 1 },
         },
         { new: true, session },
       );

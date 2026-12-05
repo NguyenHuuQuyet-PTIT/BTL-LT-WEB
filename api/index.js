@@ -37,15 +37,19 @@ async function connect() {
 
 export default async function handler(req, res) {
   try {
-    await connect();
     const url = new URL(req.url, "http://localhost");
     const route = url.searchParams.get("route");
+    let routePath = url.pathname;
     if (url.pathname === "/api/index" && route) {
       if (!/^[a-z\d/_-]+$/i.test(route))
         return res.status(400).json({ message: "Đường dẫn không hợp lệ." });
       url.searchParams.delete("route");
-      req.url = `/api/${route}${url.search}`;
+      routePath = `/api/${route}`;
+      req.url = `${routePath}${url.search}`;
     }
+    // OAuth start and capability checks use configuration only.
+    const configOnly = req.method === "GET" && (routePath === "/api/auth/config" || routePath === "/api/auth/google/start");
+    if (!configOnly) await connect();
     return app(req, res);
   } catch {
     return res

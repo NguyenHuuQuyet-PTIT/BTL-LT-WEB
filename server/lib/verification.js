@@ -58,16 +58,20 @@ export function warmEmailTransport() {
 
 async function sendSmtpEmail(buildMail, address, code, options = {}) {
   const { transport, user } = getSmtpTransport();
+  const message = buildMail(address, code, user, options);
   try {
-    await transport.sendMail(buildMail(address, code, user, options));
-  } catch {
-    if (cachedTransport === transport) {
-      cachedTransport.close();
-      cachedTransport = null;
-      cachedTransportKey = "";
+    await transport.sendMail(message);
+    return;
+  } catch (error) {
+    // A failure while opening the connection is safe to retry since no message was sent.
+    if (error.command === "CONN" && ["ECONNECTION", "ETIMEDOUT"].includes(error.code)) {
+      try {
+        await transport.sendMail(message);
+        return;
+      } catch { /* Keep the shared pool for other in-flight deliveries. */ }
     }
-    throw httpError(502, "Không gửi được mã email. Vui lòng thử lại sau.");
   }
+  throw httpError(502, "Không gửi được mã email. Vui lòng thử lại sau.");
 }
 
 export async function sendVerificationEmail(address, code, options = {}) {

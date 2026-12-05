@@ -37,6 +37,7 @@ const userSchema = new mongoose.Schema(
     verification: { type: { channel: String, hash: String, expiresAt: Date, sentAt: Date, attempts: Number }, select: false },
     passwordReset: { type: { hash: String, expiresAt: Date, sentAt: Date, attempts: Number, verifiedAt: Date }, select: false },
     cartDraft: { type: cartDraftSchema, select: false },
+    cartDrafts: { type: [cartDraftSchema], select: false, default: undefined },
     role: { type: String, enum: ["customer", "owner", "admin"], default: "customer" },
     deletedAt: { type: Date, default: null },
     deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },

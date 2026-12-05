@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, MapPin } from "lucide-react";
-import { api } from "../lib/api";
+import { readCourtCities } from "../lib/court-catalog";
 import "./CityPicker.css";
 
 export default function CityPicker({ value, onChange, fixedOptions, allLabel = "Tất cả khu vực", optionsLabel = "Tỉnh thành có sân" }) {
@@ -19,10 +19,10 @@ export default function CityPicker({ value, onChange, fixedOptions, allLabel = "
     if (fixedOptions) return;
     let active = true;
     setStatus("loading");
-    api("/courts/cities")
+    readCourtCities()
       .then((result) => {
         if (!active) return;
-        setCities(Array.isArray(result.cities) ? result.cities : []);
+        setCities(result);
         setStatus("ready");
       })
       .catch(() => { if (active) setStatus("error"); });

@@ -8,7 +8,7 @@ import { formatDate, formatDuration, money, time } from "../lib/format";
 import { cartFingerprint } from "../lib/pendingCheckout";
 import { notifyBookingChange } from "../lib/bookingChanges";
 import { isOrderPaid, isPaymentUnavailable, watchOrderPayment } from "../lib/orderPayment";
-import { clearCart, flushCart, publishCartChange, refreshCartScope, removeSlot, setCheckout, store } from "../store";
+import { chooseCartGroup, clearCart, discardCheckout, flushCart, publishCartChange, refreshCartScope, removeSlot, setCheckout, store } from "../store";
 import { CourtVisual, ErrorNotice } from "../components/Common";
 import { QrDepositDialog } from "../components/QrDepositDialog";
 import { VerificationPrompt } from "../components/VerificationPrompt";
@@ -34,8 +34,8 @@ function rememberPaymentDialog(userId, bookingCode) {
 
 function matchesCheckout(userId, code) {
   const current = store.getState().cart;
-  return current.scope === userId && current.checkout?.bookingCode === code &&
-    current.checkout?.fingerprint === cartFingerprint(current);
+  return current.scope === userId && current.groups.some((group) => group.checkout?.bookingCode === code &&
+    group.checkout.fingerprint === cartFingerprint(group));
 }
 
 export default function Cart() {
@@ -87,10 +87,10 @@ export default function Cart() {
 
   useEffect(() => {
     setError("");
+    setNote("");
     setCouponDraft("");
     setCouponRequest(null);
   }, [fingerprint, userId]);
-  useEffect(() => { setNote(""); }, [userId]);
   useEffect(() => {
     if (loading) return;
     const saved = savedPaymentDialog();
@@ -102,7 +102,9 @@ export default function Cart() {
       ? cart.checkout
       : null;
   const activeCode = activePending?.bookingCode;
-  const openCheckout = activeCode === openCode ? activePending : null;
+  const openCheckout = cart.groups.find((group) => group.checkout?.bookingCode === openCode)?.checkout;
+  const blockingHold = !activePending && cart.groups.find((group) => group.checkout && group.court._id === cart.court?._id && group.date === cart.date);
+  const watchedCodes = cart.groups.map((group) => group.checkout?.bookingCode).filter((code) => code && code !== openCode).join("|");
   const verificationRequired = Boolean(user && !user.emailVerified && !user.phoneVerified);
   const draftAmount = cart.items.reduce((sum, item) => sum + Number(item.price), 0);
   const couponContext = `${userId || ""}|${fingerprint}|${draftAmount}`;
@@ -172,24 +174,25 @@ export default function Cart() {
       (code !== openCode && !matchesCheckout(userId, code))) return;
     paidCodeRef.current = code;
     notifyBookingChange();
-    if (code === openCode) refreshCartScope(userId);
+    if (code === openCode || store.getState().cart.checkout?.bookingCode !== code) refreshCartScope(userId);
     else goToPaidOrder(code);
   }, [goToPaidOrder, openCode, userId]);
 
   const handleUnavailable = useCallback((code, reason) => {
     if (!matchesCheckout(userId, code)) return;
     if (code !== openCode) setError(reason.message);
-    dispatch(setCheckout(null));
+    dispatch(discardCheckout(code));
     refreshCartScope(userId);
   }, [dispatch, openCode, userId]);
 
   useEffect(() => {
-    if (!activeCode || activeCode === openCode || !userId || cancellingHold) return;
-    return watchOrderPayment(activeCode, userId, {
-      onStatus(payment) { if (isOrderPaid(payment)) handlePaid(activeCode); },
-      onError(reason) { if (isPaymentUnavailable(reason)) handleUnavailable(activeCode, reason); },
-    }).stop;
-  }, [activeCode, cancellingHold, handlePaid, handleUnavailable, openCode, userId]);
+    if (!watchedCodes || !userId || cancellingHold) return;
+    const watchers = watchedCodes.split("|").map((code) => watchOrderPayment(code, userId, {
+      onStatus(payment) { if (isOrderPaid(payment)) handlePaid(code); },
+      onError(reason) { if (isPaymentUnavailable(reason)) handleUnavailable(code, reason); },
+    }));
+    return () => watchers.forEach((watcher) => watcher.stop());
+  }, [cancellingHold, handlePaid, handleUnavailable, watchedCodes, userId]);
 
   function handleRemoveSlot(item) {
     if (activePending || busy) return;
@@ -214,7 +217,7 @@ export default function Cart() {
       );
       if (!mountedRef.current || store.getState().cart.scope !== userId) return;
       closePayment();
-      if (matchesCheckout(userId, code)) dispatch(setCheckout(null));
+      if (matchesCheckout(userId, code)) dispatch(discardCheckout(code));
       refreshCartScope(userId);
       publishCartChange();
       navigate(`/bookings?${result.requested ? "cancelRequested" : "cancelled"}=1&code=${encodeURIComponent(code)}`);
@@ -229,7 +232,7 @@ export default function Cart() {
   }
 
   async function submit() {
-    if (busy || cancellingHold || verificationRequired || checkingCoupon) return;
+    if (busy || cancellingHold || verificationRequired || checkingCoupon || blockingHold) return;
     if (!user) {
       navigate("/login?next=%2Fcart");
       return;
@@ -326,7 +329,7 @@ export default function Cart() {
     );
   } else page = (
     <div className="container page-space page-enter checkout-page">
-      {!activePending && !busy && <Link
+      {!busy && <Link
         className="back-link"
         to={`/courts/${cart.court._id}?date=${cart.date}`}
       >
@@ -335,6 +338,19 @@ export default function Cart() {
       <div className="page-heading">
         <h1>Kiểm tra lịch đặt</h1>
         <p>Xem lại sân và khung giờ, áp dụng mã giảm giá rồi thanh toán.</p>
+      </div>
+      <div className="checkout-court-groups">
+        {cart.groups.length > 1 && <section aria-label="Các nhóm trong giỏ đặt sân">
+          <header><h2>Giỏ đặt sân</h2><p>Thanh toán riêng cho từng nhóm sân và ngày chơi.</p></header>
+          <div className="checkout-group-list">
+            {cart.groups.map((group) => <button key={group.key} type="button" aria-pressed={cart.activeKey === group.key}
+              disabled={busy || cancellingHold} onClick={() => dispatch(chooseCartGroup(group.key))}>
+              <strong>{group.court.name}</strong>
+              <span>{formatDate(group.date)} · {group.items.length} khung{group.checkout && " · Đang giữ chỗ"}</span>
+            </button>)}
+          </div>
+        </section>}
+        <Link className="text-link" to="/#danh-sach-san">Chọn thêm sân</Link>
       </div>
       <div className="detail-layout">
         <section className="panel checkout-selection" aria-labelledby="checkout-slot-heading">
@@ -446,6 +462,10 @@ export default function Cart() {
               <div className="summary-total"><dt>Tổng thanh toán</dt><dd><strong>{money(totalAmount)}</strong></dd></div>
             </dl>
             {(error || cart.syncError) && <ErrorNotice message={error || cart.syncError} />}
+            {blockingHold && <div className="notice" role="status">
+              Bạn có một đơn đang giữ chỗ tại sân này trong cùng ngày. Bạn có thể thanh toán nhóm mới sau khi xử lý đơn đó.
+              <button type="button" className="text-link" onClick={() => dispatch(chooseCartGroup(blockingHold.key))}>Xem đơn đang giữ chỗ</button>
+            </div>}
             {activePending && (
               <section className="cart-pending-banner" aria-label="Đơn đang giữ chỗ">
                 <div className="checkout-hold-heading">
@@ -471,7 +491,7 @@ export default function Cart() {
               type="button"
               className="button button-primary button-wide checkout-pay-button"
               onClick={submit}
-              disabled={busy || cancellingHold || verificationRequired || checkingCoupon}
+              disabled={busy || cancellingHold || verificationRequired || checkingCoupon || Boolean(blockingHold)}
             >
               {busy && <Loader2 size={17} className="spin" aria-hidden="true" />}
               {user && !busy && !verificationRequired && totalAmount > 0 && <QrCode size={18} aria-hidden="true" />}

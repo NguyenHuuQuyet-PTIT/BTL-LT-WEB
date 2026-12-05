@@ -78,6 +78,8 @@ courtSchema.index(
   { seedKey: 1 },
   { unique: true, partialFilterExpression: { seedKey: { $type: "string" } } },
 );
+courtSchema.index({ active: 1, createdAt: -1, _id: -1 });
+courtSchema.index({ active: 1, sport: 1, createdAt: -1, _id: -1 });
 
 export const Court = mongoose.model("Court", courtSchema);
 export const bookableCourt = { directoryOnly: { $ne: true } };

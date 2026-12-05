@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { today } from "../lib/format";
-import { api } from "../lib/api";
+import { readCourtCities } from "../lib/court-catalog";
 import { parseIpLocation } from "../lib/weather-location";
 import LocationPrompt from "./LocationPrompt";
 
@@ -25,11 +25,11 @@ export function WeatherProvider({ children }) {
         if (!response.ok) throw new Error("IP location unavailable");
         return response.json();
       }),
-      api("/courts/cities", { signal: AbortSignal.timeout(8000) }),
+      readCourtCities(),
     ]);
     if (attempt !== sequence.current) return;
     const next = { ...parseIpLocation(lookup.status === "fulfilled" ? lookup.value : null,
-      cities.status === "fulfilled" ? cities.value?.cities : []), source: "ip" };
+      cities.status === "fulfilled" ? cities.value : []), source: "ip" };
     if (silent && next.status !== "ready" && locationRef.current.status === "ready") return;
     setLocation((previous) => previous.status === next.status && previous.source === next.source && previous.city === next.city && previous.label === next.label &&
       previous.coordinates?.latitude === next.coordinates?.latitude && previous.coordinates?.longitude === next.coordinates?.longitude
@@ -54,10 +54,10 @@ export function WeatherProvider({ children }) {
       const [lookup, cities] = await Promise.allSettled([
         fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?${params}`, { signal: AbortSignal.timeout(8000), referrerPolicy: "no-referrer" })
           .then((response) => { if (!response.ok) throw new Error("Location unavailable"); return response.json(); }),
-        api("/courts/cities", { signal: AbortSignal.timeout(8000) }),
+        readCourtCities(),
       ]);
       if (attempt !== sequence.current) return;
-      const parsed = parseIpLocation({ ...(lookup.status === "fulfilled" ? lookup.value : {}), ...coordinates }, cities.status === "fulfilled" ? cities.value?.cities : []);
+      const parsed = parseIpLocation({ ...(lookup.status === "fulfilled" ? lookup.value : {}), ...coordinates }, cities.status === "fulfilled" ? cities.value : []);
       setLocation({ ...parsed, status: "ready", coordinates, source: "device" });
     };
     try { navigator.geolocation.getCurrentPosition(found, failed, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }); }
