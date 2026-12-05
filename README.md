@@ -50,7 +50,7 @@ Chạy `node --test test-chatbot` hoặc `node --test server/tests/assistant.tes
 
 ## Chạy dự án
 
-Để nạp danh mục sân, tạo tài khoản admin hoặc chủ sân trước. Chạy `node scripts/import-court-directory.js` để xem trước, sau đó thêm `--apply` để ghi vào MongoDB. Ảnh được lưu trên website. Khách đặt theo khung 30 phút. Sau khi đối chiếu giờ, số sân con và giá với cơ sở, quản lý có thể bật **Cho khách thanh toán ngay khi chọn giờ** trong màn hình chỉnh sửa sân. Với các sân cần duyệt từng yêu cầu, VietQR xuất hiện trong **Lịch đặt** sau khi yêu cầu được duyệt.
+Để nạp danh mục sân, tạo tài khoản admin hoặc chủ sân trước. Chạy `node scripts/import-court-directory.js` để xem trước, sau đó thêm `--apply` để ghi vào MongoDB. Ảnh được lưu trên website. Với sân đã mở lịch, khách chọn khung 30 phút và thanh toán bằng VietQR. Hệ thống giữ chỗ tối đa 15 phút và xác nhận khi SePay đối soát đúng số tiền. Quản trị viên quản lý thời hạn, mức giảm và giới hạn sử dụng trong mục **Mã giảm giá**.
 
 ```bash
 npm run dev

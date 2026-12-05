@@ -1,7 +1,7 @@
 import { Router } from "express";
 import mongoose from "mongoose";
 import { rateLimit } from "express-rate-limit";
-import { Court, SPORTS, customerBookableCourt, directoryIllustrationUrl, requiresVenueApproval } from "../models/Court.js";
+import { Court, SPORTS, customerBookableCourt, directoryIllustrationUrl } from "../models/Court.js";
 import { Booking, customerBookingSource, occupiedBookingFilter } from "../models/Booking.js";
 import { Review, recomputeCourtRating } from "../models/Review.js";
 import { Upload } from "../models/Upload.js";
@@ -19,7 +19,6 @@ import {
   vietnamNowParts,
 } from "../lib/slots.js";
 import { httpError, validateObjectId } from "../lib/http.js";
-import { getPaymentConfig } from "../lib/vietqr.js";
 
 export const courtsRouter = Router();
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -165,7 +164,7 @@ function publicCourt(court) {
     return {
       _id, name, sport, city, district, address, imageUrl,
       photoIllustrative: !imageUrl || imageUrl === directoryIllustrationUrl, directoryOnly: true,
-      bookingEnabled, bookingRequiresConfirmation: bookingEnabled && requiresVenueApproval(court),
+      bookingEnabled,
     };
   }
   const { seedKey, ...details } = court;
@@ -614,24 +613,6 @@ courtsRouter.put("/:id", requireAuth, requireManager, async (req, res) => {
   if (!court)
     throw httpError(404, "Không tìm thấy sân hoặc bạn không có quyền quản lý.");
   const updates = courtInput(req.body, court);
-  if (court.directoryOnly) {
-    const { verifiedForCheckout, confirmedVenueRates } = req.body;
-    if (verifiedForCheckout !== undefined && typeof verifiedForCheckout !== "boolean")
-      throw httpError(400, "Chế độ thanh toán không hợp lệ.");
-    const previous = court.toObject();
-    const scheduleChanged = ["openMinute", "closeMinute", "subCourts", "pricePerHour", "priceRules"]
-      .some((field) => JSON.stringify(updates[field]) !== JSON.stringify(previous[field]));
-    if (verifiedForCheckout === true) {
-      if ((!court.verifiedForCheckout || scheduleChanged) && confirmedVenueRates !== true)
-        throw httpError(400, "Hãy xác nhận giá, số sân con và giờ hoạt động với cơ sở trước khi bật thanh toán ngay.");
-      if (!court.acceptsBookingRequests || !getPaymentConfig().configured || updates.pricePerHour <= 0 ||
-        updates.priceRules.some((rule) => rule.pricePerHour <= 0))
-        throw httpError(409, "Cần có lịch, giá và cấu hình VietQR hợp lệ để bật thanh toán ngay.");
-      updates.verifiedForCheckout = true;
-    } else if (verifiedForCheckout === false || scheduleChanged) {
-      updates.verifiedForCheckout = false;
-    }
-  }
   const slotsChanged = updates.openMinute !== court.openMinute || updates.closeMinute !== court.closeMinute ||
     JSON.stringify(updates.subCourts) !== JSON.stringify(court.subCourts);
   const previousUrls = new Set(

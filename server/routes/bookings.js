@@ -2,8 +2,8 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
 import crypto from "node:crypto";
-import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
-import { Court, customerBookableCourt, requiresVenueApproval } from "../models/Court.js";
+import { Booking, PAYMENT_HOLD_MS, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
+import { Court, customerBookableCourt } from "../models/Court.js";
 import { hasCatalogSchedule } from "../lib/catalog-schedule.js";
 import { isLocalCourtImage } from "../lib/court-images.js";
 import { User } from "../models/User.js";
@@ -13,8 +13,8 @@ import { httpError, validateObjectId } from "../lib/http.js";
 import { generateDynamicVietQrDataUrl, getPaymentConfig } from "../lib/vietqr.js";
 import { createNotificationsForBookings, publishBookingNotifications } from "../lib/booking-notifications.js";
 import { cartFingerprint } from "../lib/cart-draft.js";
+import { applyCouponToSlots, bookingAmounts, normalizeCouponCode, quoteCoupon } from "../lib/coupons.js";
 
-const PAYMENT_HOLD_MS = 30 * 60 * 1000;
 const bookingCodePattern = /^MD-(?:[A-F0-9]{6}|[A-F0-9]{16})$/;
 
 export const bookingsRouter = Router();
@@ -32,6 +32,7 @@ const claimLimit = rateLimit({
   legacyHeaders: false,
   message: { message: "Bạn thao tác xác nhận quá nhiều lần, vui lòng chờ." },
 });
+const quoteLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 90, standardHeaders: "draft-8", legacyHeaders: false });
 bookingsRouter.use(requireAuth, (req, _res, next) => {
   if (req.authPortal !== "customer") return next(httpError(403, "Chỉ dùng phiên khách hàng để đặt sân."));
   if (req.get("X-Cart-User") && req.get("X-Cart-User") !== String(req.user._id))
@@ -60,21 +61,11 @@ bookingsRouter.get("/mine", async (req, res) => {
   res.json({ bookings });
 });
 
-bookingsRouter.post("/", bookingLimit, async (req, res) => {
-  if (!req.user.emailVerified && !req.user.phoneVerified) {
-    const error = httpError(403, "Hãy xác thực email hoặc số điện thoại trước khi đặt sân.");
-    error.code = "VERIFICATION_REQUIRED";
-    throw error;
-  }
-  const { courtId, date, starts, subCourt, items, note = "", expectedAmount } = req.body ?? {};
+async function readBookingSelection(body) {
+  const { courtId, date, starts, subCourt, items } = body ?? {};
   if (!validateObjectId(courtId)) throw httpError(400, "Sân không hợp lệ.");
-  if (typeof note !== "string" || note.trim().length > 200) {
-    throw httpError(400, "Ghi chú tối đa 200 ký tự.");
-  }
-  const cleanNote = note.trim();
   const court = await Court.findOne({ _id: courtId, active: true, ...customerBookableCourt }).lean();
   if (!court || (court.directoryOnly && !hasCatalogSchedule(court))) throw httpError(404, "Sân không còn hoạt động.");
-  const requested = requiresVenueApproval(court);
   const courtSubCourts =
     Array.isArray(court.subCourts) && court.subCourts.length
       ? court.subCourts
@@ -101,6 +92,8 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
       });
     }
   } else if (Array.isArray(starts) && starts.length) {
+    if (starts.length > 48 || new Set(starts).size !== starts.length)
+      throw httpError(400, "Danh sách khung giờ bị trùng lặp hoặc vượt quá 48 khung.");
     const targetSubCourt =
       typeof subCourt === "string" && subCourt.trim()
         ? subCourt.trim()
@@ -130,19 +123,38 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
     (a, b) =>
       a.subCourt.localeCompare(b.subCourt, "vi") || a.startMinute - b.startMinute,
   );
+  return { court, date, requestedItems: requestedItems.map((item) => ({ ...item, price: getSlotPrice(court, date, item.startMinute) })) };
+}
+
+bookingsRouter.post("/quote", quoteLimit, async (req, res) => {
+  const couponCode = normalizeCouponCode(req.body?.couponCode);
+  const { requestedItems } = await readBookingSelection(req.body);
+  const subtotal = requestedItems.reduce((sum, item) => sum + item.price, 0);
+  const { couponId, ...quote } = await quoteCoupon({ couponCode, subtotal, userId: req.user._id });
+  res.json(quote);
+});
+
+bookingsRouter.post("/", bookingLimit, async (req, res) => {
+  if (!req.user.emailVerified && !req.user.phoneVerified) {
+    const error = httpError(403, "Hãy xác thực email hoặc số điện thoại trước khi đặt sân.");
+    error.code = "VERIFICATION_REQUIRED";
+    throw error;
+  }
+  const { note = "", expectedAmount } = req.body ?? {};
+  if (typeof note !== "string" || note.trim().length > 200) throw httpError(400, "Ghi chú tối đa 200 ký tự.");
+  const couponCode = normalizeCouponCode(req.body?.couponCode);
+  const { court, date, requestedItems } = await readBookingSelection(req.body);
   const draftFingerprint = cartFingerprint(String(court._id), date, requestedItems);
-  const amountDue = requestedItems.reduce((sum, item) => sum + getSlotPrice(court, date, item.startMinute), 0);
+  const subtotal = requestedItems.reduce((sum, item) => sum + item.price, 0);
   if (expectedAmount !== undefined && (!Number.isSafeInteger(expectedAmount) || expectedAmount < 0))
     throw httpError(400, "Số tiền thanh toán không hợp lệ.");
 
   const paymentConfig = getPaymentConfig();
-  const requiresPayment = !requested && paymentConfig.configured;
-  if (court.verifiedForCheckout && !paymentConfig.configured)
-    throw httpError(503, "Thanh toán VietQR tạm thời chưa sẵn sàng.");
-
-  const newCode = `MD-${crypto.randomBytes(requested || requiresPayment ? 8 : 3).toString("hex").toUpperCase()}`;
+  const canAcceptPayment = paymentConfig.configured && paymentConfig.webhookEnabled;
+  const newCode = `MD-${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
   let bookingCode = newCode;
   let holdExpiresAt = null;
+  let requiresPayment = false;
   let reusedHold = false;
   const session = await mongoose.startSession();
   let bookings;
@@ -167,15 +179,18 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
       }).sort({ subCourt: 1, startMinute: 1 }).session(session).lean();
       if (existingPending.length) {
         const codes = new Set(existingPending.map((item) => item.bookingCode));
-        if (!requiresPayment || codes.size !== 1 || !existingPending[0].bookingCode ||
-          cartFingerprint(String(court._id), date, existingPending) !== draftFingerprint)
-          throw httpError(409, "Bạn có đơn chờ thanh toán tại sân này. Hãy xử lý đơn đó trước khi đổi khung giờ.");
+        if (codes.size !== 1 || !existingPending[0].bookingCode ||
+          cartFingerprint(String(court._id), date, existingPending) !== draftFingerprint ||
+          (existingPending[0].couponCode || "") !== couponCode)
+          throw httpError(409, "Bạn có đơn chờ thanh toán tại sân này. Hãy xử lý đơn đó trước khi đổi khung giờ hoặc mã giảm giá.");
+        if (!canAcceptPayment) throw httpError(503, "Thanh toán VietQR tạm thời chưa sẵn sàng.");
         if (await Booking.exists({ user: req.user._id, court: court._id, bookingCode: existingPending[0].bookingCode,
           status: "confirmed", paymentStatus: "paid" }).session(session))
           throw httpError(409, "Đơn đã được đối soát một phần. Hãy liên hệ quản lý trước khi chuyển khoản thêm.");
         bookings = existingPending;
         bookingCode = existingPending[0].bookingCode;
         holdExpiresAt = existingPending[0].holdExpiresAt;
+        requiresPayment = true;
         reusedHold = true;
         await User.updateOne(
           { _id: req.user._id, deletedAt: null, "cartDraft.fingerprint": draftFingerprint },
@@ -183,39 +198,35 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
         );
         return;
       }
-      if (expectedAmount !== undefined && amountDue !== expectedAmount)
-        throw httpError(409, "Giá sân đã thay đổi. Hãy xem lại số tiền trước khi tiếp tục.");
-      holdExpiresAt = requiresPayment ? new Date(now.getTime() + PAYMENT_HOLD_MS) : null;
-      if (requested) {
-        const taken = await Booking.exists({
-          court: court._id, date,
-          $and: [
-            { $or: requestedItems },
-            { $or: [{ status: { $in: ["confirmed", "pending_payment"] } }, { status: "requested", user: req.user._id }] },
-          ],
-        }).session(session);
-        if (taken) throw httpError(409, "Khung giờ đã được giữ hoặc bạn đã gửi yêu cầu cho khung giờ này.");
-      }
+      const quote = await quoteCoupon({ couponCode, subtotal, userId: req.user._id, now, session });
+      if (expectedAmount !== undefined && quote.total !== expectedAmount)
+        throw httpError(409, "Giá sân hoặc mức ưu đãi đã thay đổi. Hãy xem lại số tiền trước khi tiếp tục.");
+      if (quote.total > 0 && !canAcceptPayment)
+        throw httpError(503, "Thanh toán VietQR tạm thời chưa sẵn sàng.");
+      requiresPayment = quote.total > 0;
+      const confirmedFree = !requiresPayment;
+      const firstTime = Date.parse(`${date}T00:00:00+07:00`) + Math.min(...requestedItems.map((item) => item.startMinute)) * 60000;
+      if (firstTime <= now.getTime()) throw httpError(409, "Một khung giờ đã bắt đầu. Hãy chọn lại lịch.");
+      holdExpiresAt = requiresPayment ? new Date(Math.min(now.getTime() + PAYMENT_HOLD_MS, firstTime)) : null;
       bookings = await Booking.insertMany(
-        requestedItems.map(({ subCourt: targetSubCourt, startMinute }) => ({
+        applyCouponToSlots(requestedItems, quote).map((item) => ({
+          ...item,
           user: req.user._id,
           court: court._id,
-          subCourt: targetSubCourt,
           date,
-          startMinute,
-          price: getSlotPrice(court, date, startMinute),
-          status: requested ? "requested" : requiresPayment ? "pending_payment" : "confirmed",
+          status: requiresPayment ? "pending_payment" : "confirmed",
           holdExpiresAt,
           bookingCode,
-          paymentStatus: "unpaid",
+          paymentStatus: confirmedFree ? "paid" : "unpaid",
+          ...(confirmedFree && { paidAt: now }),
           source: "online",
-          note: cleanNote,
+          note: note.trim(),
         })),
         { session, ordered: true },
       );
       await User.updateOne(
         { _id: req.user._id, deletedAt: null, "cartDraft.fingerprint": draftFingerprint },
-        requested ? { $unset: { cartDraft: 1 } } : { $set: { "cartDraft.bookingCode": bookingCode } },
+        requiresPayment ? { $set: { "cartDraft.bookingCode": bookingCode } } : { $unset: { cartDraft: 1 } },
         { session },
       );
       notifications = await createNotificationsForBookings(bookings, "booking_created", session);
@@ -225,10 +236,10 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
   }
   publishBookingNotifications(notifications);
 
+  const amounts = bookingAmounts(bookings);
   if (requiresPayment) {
-    const totalAmount = bookings.reduce((sum, item) => sum + Number(item.price || 0), 0);
     const qr = await generateDynamicVietQrDataUrl({
-      amount: totalAmount,
+      amount: amounts.amount,
       bookingCode,
     });
     return res.status(reusedHold ? 200 : 201).json({
@@ -238,6 +249,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
       holdExpiresAt,
       payment: {
         ...qr,
+        ...amounts,
         status: "pending_payment",
         paymentStatus: bookings.some((item) => item.paymentStatus === "pending_review") ? "pending_review" : "unpaid",
         paidAt: null,
@@ -246,7 +258,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
     });
   }
 
-  res.status(201).json({ bookingCode, bookings, requiresPayment: false, ...(requested && { requested: true }) });
+  res.status(201).json({ bookingCode, bookings, requiresPayment: false, ...amounts });
 });
 
 async function loadBookingPayment(code, userId) {
@@ -272,7 +284,6 @@ async function loadBookingPayment(code, userId) {
     );
   }
 
-  const amount = items.reduce((sum, item) => sum + Number(item.price || 0), 0);
   const statuses = new Set(items.map((item) => item.paymentStatus || "unpaid"));
   const paymentStatus = statuses.size === 1 && statuses.has("paid")
     ? "paid"
@@ -284,7 +295,7 @@ async function loadBookingPayment(code, userId) {
   const paidAt = items.find((item) => item.paidAt)?.paidAt || null;
   return {
     bookingCode: code,
-    amount,
+    ...bookingAmounts(items),
     status: orderStatus,
     paymentStatus,
     paidAt,
@@ -301,6 +312,8 @@ bookingsRouter.get("/group/:code/payment", async (req, res) => {
   const code = String(req.params.code || "").trim().toUpperCase();
   const payment = await loadBookingPayment(code, req.user._id);
   if (["paid", "partial"].includes(payment.paymentStatus)) return res.json(payment);
+  const config = getPaymentConfig();
+  if (!config.configured || !config.webhookEnabled) throw httpError(503, "Thanh toán VietQR tạm thời chưa sẵn sàng.");
   const qr = await generateDynamicVietQrDataUrl({ amount: payment.amount, bookingCode: code });
   res.json({ ...qr, ...payment });
 });
@@ -366,7 +379,7 @@ bookingsRouter.patch("/group/:code/cancel", async (req, res) => {
         (item.status === "confirmed" || (item.holdExpiresAt && item.holdExpiresAt > now)));
       if (!targets.length) throw httpError(409, "Yêu cầu hủy đã được gửi hoặc giữ chỗ đã hết hạn.");
       const result = await Booking.updateMany({ _id: { $in: targets.map((item) => item._id) }, cancellationRequestedAt: null },
-        { $set: { cancellationRequestedAt: now, holdExpiresAt: null } }, { session });
+        { $set: { cancellationRequestedAt: now } }, { session });
       requested = result.modifiedCount;
       notifications = await createNotificationsForBookings(targets, "cancellation_requested", session);
     });
@@ -386,6 +399,8 @@ bookingsRouter.patch("/:id/cancel", async (req, res) => {
     source: customerBookingSource,
   });
   if (!booking) throw httpError(404, "Không tìm thấy lịch đặt.");
+  if (booking.status === "pending_payment" && booking.coupon)
+    throw httpError(409, "Hãy hủy giữ chỗ cho toàn bộ đơn có mã giảm giá trong giỏ đặt sân.");
   if (!["confirmed", "pending_payment"].includes(booking.status))
     throw httpError(409, "Lịch này đã được hủy.");
   if (booking.cancellationRequestedAt)
@@ -406,7 +421,7 @@ bookingsRouter.patch("/:id/cancel", async (req, res) => {
             { status: "pending_payment", holdExpiresAt: { $gt: now } },
           ],
         },
-        { $set: { cancellationRequestedAt: now, holdExpiresAt: null } },
+        { $set: { cancellationRequestedAt: now } },
         { new: true, session },
       );
       if (!updated) throw httpError(409, "Lịch đặt đã thay đổi. Vui lòng tải lại.");

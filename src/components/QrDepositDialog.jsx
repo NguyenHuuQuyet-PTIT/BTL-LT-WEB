@@ -115,6 +115,8 @@ function PaymentDialog({
     ? [Math.floor(Math.ceil(remaining / 1000) / 60), Math.ceil(remaining / 1000) % 60].map((piece) => String(piece).padStart(2, "0")).join(":")
     : "";
   const amount = status?.amount ?? order.totalPrice;
+  const discount = status?.discount ?? order.discount ?? 0;
+  const couponCode = status?.couponCode ?? order.couponCode;
   const reviewing = !paid && (status?.paymentStatus === "pending_review" || claimSent);
   const currentQuote = quote?.amount === status?.amount ? quote : null;
   const showQr = Boolean(!unavailable && !expired && !paid && !reviewing && status?.paymentStatus === "unpaid" && currentQuote?.configured && currentQuote.qrDataUrl);
@@ -172,7 +174,7 @@ function PaymentDialog({
   } else if (unavailable) {
     details = <div className="checkout-payment-message is-unavailable" role="status">
       <Clock3 size={23} aria-hidden="true" />
-      <div><strong>Phiên này không thể nhận thêm thanh toán</strong><p>Xem trạng thái mới nhất trong lịch đặt.</p></div>
+      <div><strong>Phiên này không thể nhận thêm thanh toán</strong><p>Nếu đã chuyển khoản, gửi mã đơn {code} cho bộ phận hỗ trợ để đối soát.</p></div>
     </div>;
   } else if (status?.paymentStatus === "partial") {
     details = <div className="checkout-payment-message is-unavailable" role="status">
@@ -187,7 +189,7 @@ function PaymentDialog({
   } else if (showQr) {
     details = <>
       <div className="qr-card-box">
-        <div className="qr-svg-wrap">
+        <div className="qr-svg-wrap checkout-qr-code">
           <img src={currentQuote.qrDataUrl} alt={`Mã VietQR thanh toán đơn ${code}`} width="184" height="184" />
           <span className="qr-brand-tag"><QrCode size={14} aria-hidden="true" /> VietQR · NAPAS247</span>
         </div>
@@ -226,7 +228,7 @@ function PaymentDialog({
   }
 
   return (
-    <dialog ref={dialogRef} className="dialog qr-dialog checkout-payment-dialog" aria-labelledby={titleId}
+    <dialog ref={dialogRef} className={`dialog qr-dialog checkout-payment-dialog${paid ? " is-paid" : ""}`} aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === dialogRef.current) onClose(); }}>
       <div className="dialog-body qr-dialog-body">
@@ -238,7 +240,11 @@ function PaymentDialog({
           <button type="button" className="qr-close-btn" aria-label="Đóng mã QR" onClick={onClose}><X size={20} /></button>
         </header>
         <div className="checkout-payment-total">
-          <div><span>{paid ? "Số tiền đã nhận" : "Số tiền thanh toán"}</span><strong>{money(amount)}</strong></div>
+          <div>
+            <span>{paid ? "Số tiền đã nhận" : "Số tiền thanh toán"}</span>
+            <strong>{money(amount)}</strong>
+            {discount > 0 && <span className="checkout-payment-discount">Đã giảm {money(discount)}{couponCode ? ` · ${couponCode}` : ""}</span>}
+          </div>
           {countdown && !paid && !unavailable && <span className="qr-countdown-pill" title="Thời gian giữ chỗ"><Clock3 size={15} aria-hidden="true" /><span>Giữ chỗ <strong className="rev-num">{countdown}</strong></span></span>}
         </div>
         {error && <ErrorNotice message={error} onRetry={!unavailable ? retryPayment : undefined} />}
@@ -248,7 +254,7 @@ function PaymentDialog({
           <div className="qr-footer-right">
             <button type="button" className="button button-secondary" onClick={onClose}>{mode === "cart" && !paid && !unavailable ? "Thu gọn" : "Đóng"}</button>
             {paid && onViewBooking && <button type="button" className="button button-primary" onClick={onViewBooking}>Xem lịch đặt ngay</button>}
-            {showQr && <button type="button" className="button button-primary" disabled={claiming || cancellingHold} onClick={claimPayment}>{claiming ? "Đang gửi..." : "Tôi đã chuyển khoản đủ"}</button>}
+            {showQr && !currentQuote.webhookEnabled && <button type="button" className="button button-primary" disabled={claiming || cancellingHold} onClick={claimPayment}>{claiming ? "Đang gửi..." : "Tôi đã chuyển khoản đủ"}</button>}
           </div>
         </footer>
       </div>

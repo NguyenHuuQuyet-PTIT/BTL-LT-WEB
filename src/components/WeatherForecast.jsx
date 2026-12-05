@@ -4,6 +4,7 @@ import CityPicker from "./CityPicker";
 import { useWeatherContext } from "./WeatherContext";
 import { fetchWeather } from "../lib/fetch-weather";
 import { weatherLandmark } from "../lib/weather-landmarks";
+import { weatherProvinceFor, weatherProvinceOptions } from "../../shared/weather-provinces.js";
 import { currentTimeLabel, formatDate, formatDateTime, today } from "../lib/format";
 import "./WeatherForecast.css";
 
@@ -50,6 +51,7 @@ export default function WeatherForecast() {
   const [opened, setOpened] = useState(false);
   const [clock, setClock] = useState(() => new Date());
   const [hourScroll, setHourScroll] = useState({ previous: false, next: false });
+  const [failedPhoto, setFailedPhoto] = useState("");
   const hoursRef = useRef(null);
   const city = selection?.basis === context.city ? selection.city : context.city;
   const district = city === context.city ? context.district : "";
@@ -60,7 +62,9 @@ export default function WeatherForecast() {
   const data = result?.key === key ? result.data : null;
   const error = result?.key === key ? result.error : "";
   const forecast = data?.days?.[date];
+  const province = weatherProvinceFor(city);
   const landmark = weatherLandmark(city);
+  const photo = landmark && landmark.image !== failedPhoto ? landmark : null;
   const [Icon, condition, tone] = conditionFor(forecast);
   const days = Object.entries(data?.days || {});
   const selectedIndex = Math.max(0, days.findIndex(([day]) => day === date));
@@ -152,18 +156,19 @@ export default function WeatherForecast() {
         </header>
         <div className="weather-panel-body">
           {opened && <>
-          <div className="weather-place"><MapPin size={17} aria-hidden="true" /><span>Khu vực</span><CityPicker value={city || ""} onChange={chooseCity} allLabel="Chọn tỉnh / thành" /></div>
+          <div className="weather-place"><MapPin size={17} aria-hidden="true" /><span>Khu vực</span><CityPicker value={province?.name || city || ""} onChange={chooseCity} fixedOptions={weatherProvinceOptions} allLabel="Chọn tỉnh / thành" optionsLabel="Tỉnh, thành phố dự báo" /></div>
           {!city && !coordinates ? <div className="weather-empty"><CloudSun size={28} /><strong>{locationStatus === "locating" ? "Đang xác định khu vực…" : "Chọn khu vực để xem dự báo"}</strong><span>{locationError || "Bạn có thể chọn thành phố hoặc dùng vị trí thiết bị."}</span>{locationStatus !== "locating" && <><button className="weather-retry" type="button" onClick={requestDeviceLocation}>Dùng vị trí của tôi</button><button className="weather-retry" type="button" onClick={requestLocation}>Thử lại qua IP</button></>}</div> : error ? (
             <div className="weather-empty" role="status"><strong>Chưa tải được dự báo</strong><span>{error}</span><button className="weather-retry" type="button" onClick={() => setRetry((value) => value + 1)}>Thử lại</button></div>
           ) : !data ? <div className="weather-empty" role="status">Đang tải dự báo…</div> : (
             <>
               <div className="weather-overview">
-                <figure className="weather-landmark" data-weather-landmark={landmark ? "city" : "fallback"}>
-                  {landmark && <img className="weather-landmark-image" src={landmark.image} alt={landmark.alt} />}
+                <figure className="weather-landmark" data-weather-landmark={photo ? "city" : "fallback"}>
+                  <img key={photo?.image || "illustration"} className="weather-landmark-image" src={photo?.image || "/images/weather-city-diorama.jpg"}
+                    alt={photo?.alt || ""} decoding="async" onError={photo ? () => setFailedPhoto(photo.image) : undefined} />
                   <div className="weather-landmark-wash" aria-hidden="true" />
                   <figcaption className="weather-landmark-caption">
-                    <span><MapPin size={15} /> {city || data.location || "Khu vực của bạn"}</span>
-                    <strong>{landmark?.name || "Thời tiết quanh bạn"}</strong>
+                    <span><MapPin size={15} /> {province?.name || city || data.location || "Khu vực của bạn"}</span>
+                    <strong>{photo?.name || "Thời tiết quanh bạn"}</strong>
                   </figcaption>
                 </figure>
                 <div className="weather-overview-details">
@@ -236,7 +241,7 @@ export default function WeatherForecast() {
               </div>}
               {!hours.length && <p className="weather-no-day">Chưa có dự báo theo giờ cho ngày này.</p>}
               <p className="weather-source">Dữ liệu mô hình Open-Meteo{data.updatedAt ? ` · Lấy dữ liệu ${formatDateTime(data.updatedAt)}` : ""}</p>
-              {landmark && <details className="weather-photo-credit"><summary>Thông tin ảnh</summary><span>Ảnh: <a href={landmark.source} target="_blank" rel="noreferrer">{landmark.author}</a> · <a href={landmark.licenseUrl} target="_blank" rel="noreferrer">{landmark.license}</a></span></details>}
+              {photo && <details className="weather-photo-credit"><summary>Thông tin ảnh</summary><span>Ảnh: <a href={photo.source} target="_blank" rel="noreferrer">{photo.author}</a> · <a href={photo.licenseUrl} target="_blank" rel="noreferrer">{photo.license}</a></span></details>}
             </>
           )}
           </>}

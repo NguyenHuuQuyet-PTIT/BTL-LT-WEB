@@ -184,7 +184,6 @@ function CourtDetailPage({ id, search }) {
   const dateStripRef = useRef(null);
   const scheduleRef = useRef(null);
   const matrixRef = useRef(null);
-  const summaryRef = useRef(null);
   const pendingLink = useRef(bookingLink.slot);
   const revealLink = useRef(bookingLink.invalid);
   const cart = useSelector((state) => state.cart);
@@ -364,7 +363,6 @@ function CourtDetailPage({ id, search }) {
           pricePerHour: court.pricePerHour,
           subCourts: court.subCourts,
           address: court.address,
-          bookingRequiresConfirmation: court.bookingRequiresConfirmation,
         },
         date,
         items: selected,
@@ -505,7 +503,6 @@ function CourtDetailPage({ id, search }) {
         ];
   const amenities = Array.isArray(court.amenities) ? court.amenities : [];
   const tomorrowDate = daysStrip[1]?.date;
-  const requestBooking = court.bookingRequiresConfirmation === true;
 
   return (
     <div className={`container page-space page-enter court-detail-page booking-detail-page${selected.length ? " has-selection" : ""}`}>
@@ -661,7 +658,7 @@ function CourtDetailPage({ id, search }) {
                 <>
                   <div className="slot-legend">
                     <span>
-                      <i /> {requestBooking ? "Có thể gửi yêu cầu" : "Còn trống"}
+                      <i /> Còn trống
                     </span>
                     <span>
                       <i className="selected" /> Đã chọn
@@ -748,7 +745,7 @@ function CourtDetailPage({ id, search }) {
             <section className="panel tab-panel">
               <div className="section-heading compact">
                 <div>
-                  <h2>{requestBooking ? "Giá dự kiến theo khung giờ" : "Đơn giá thuê sân"}</h2>
+                  <h2>Đơn giá thuê sân</h2>
                   {court.referencePrice && (
                     <p>Giá tham khảo từ cơ sở <strong>{court.referencePrice}</strong></p>
                   )}
@@ -917,7 +914,7 @@ function CourtDetailPage({ id, search }) {
           )}
         </div>
 
-        <aside className="booking-summary" ref={summaryRef} aria-label="Đơn đặt sân" tabIndex={-1}>
+        <aside className="booking-summary" aria-label="Đơn đặt sân">
           <div className="summary-card">
             <div className="booking-summary-heading">
               <div>
@@ -957,7 +954,7 @@ function CourtDetailPage({ id, search }) {
                 </div>
               )}
               <div className="summary-total">
-                <span>{requestBooking ? "Tạm tính" : "Tổng tiền"}</span>
+                <span>Tạm tính</span>
                 <strong aria-live="polite">{selected.length ? money(totalSelected) : "—"}</strong>
               </div>
               <button
@@ -966,22 +963,19 @@ function CourtDetailPage({ id, search }) {
                 disabled={!selected.length || !cart.ready}
                 onClick={add}
               >
-                {requestBooking ? "Xem yêu cầu đặt sân" : "Tiếp tục đặt sân"} <ArrowRight size={18} aria-hidden="true" />
+                Thanh toán <ArrowRight size={18} aria-hidden="true" />
               </button>
               <p className="summary-note">
                 <ShieldCheck size={16} aria-hidden="true" />
-                {requestBooking ? "Mã VietQR sẽ hiện sau khi quản lý xác nhận giờ và giá." : "Thanh toán VietQR sau khi kiểm tra đơn."}
+                Kiểm tra đơn và áp dụng mã giảm giá trước khi mở VietQR.
               </p>
             </div>
           </div>
         </aside>
       </div>
 
-      {selected.length > 0 && <button type="button" className="booking-review-dock" onClick={() => {
-        summaryRef.current?.scrollIntoView({ block: "start" });
-        summaryRef.current?.focus({ preventScroll: true });
-      }}>
-        <span><small>Xem {selected.length} khung đã chọn</small><strong>{money(totalSelected)}</strong></span>
+      {selected.length > 0 && <button type="button" className="booking-review-dock" disabled={!cart.ready} onClick={add}>
+        <span><small>Thanh toán · {selected.length} khung</small><strong>{money(totalSelected)}</strong></span>
         <ArrowRight size={19} aria-hidden="true" />
       </button>}
 

@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { Booking, customerBookingSource, occupiedBookingFilter, releaseExpiredPendingBookings } from "../models/Booking.js";
+import { Booking, PAYMENT_HOLD_MS, customerBookingSource, occupiedBookingFilter, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { Court } from "../models/Court.js";
 import { httpError, validateObjectId } from "./http.js";
 import { hasCatalogSchedule } from "./catalog-schedule.js";
@@ -190,8 +190,9 @@ export async function resolveVenueBooking({ bookingId, manager, decision, checke
       throw httpError(409, "Lịch hoặc giá đã thay đổi. Hãy từ chối yêu cầu này để khách chọn lại.");
     }
     await releaseExpiredPendingBookings({ court: court._id, date: request.date }, { session });
+    const firstTime = Date.parse(`${request.date}T00:00:00+07:00`) + Math.min(...slots.map((slot) => slot.startMinute)) * 60000;
     await Booking.updateMany(group, { $set: { status: "pending_payment", venueConfirmedAt: now,
-      holdExpiresAt: new Date(now.getTime() + 30 * 60 * 1000) } }, { session });
+      holdExpiresAt: new Date(Math.min(now.getTime() + PAYMENT_HOLD_MS, firstTime)) } }, { session });
     return { status: "pending_payment" };
   });
 }
@@ -216,6 +217,8 @@ export async function approveBookingDeposit({
       ? { court: booking.court, user: booking.user, bookingCode: booking.bookingCode }
       : { _id: booking._id };
     const items = await Booking.find({ ...group, ...active }).session(session).lean();
+    if (!applyToGroup && items.length > 1 && items.some((item) => item.coupon))
+      throw httpError(409, "Hãy đối soát toàn bộ đơn khi lịch đặt có mã giảm giá.");
     const targets = items.filter((item) => item.paymentStatus !== "paid" && (applyToGroup || String(item._id) === bookingId));
     const now = new Date();
     if (targets.some((item) => item.cancellationRequestedAt ||

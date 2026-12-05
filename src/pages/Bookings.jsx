@@ -121,13 +121,13 @@ function BookingHistory({ userId }) {
       {params.get("success") === "1" && (paid || booked) && (
         <div className="notice notice-success booking-success-banner" role="status">
           <span>
-            {paid ? "Thanh toán thành công" : "Đặt sân thành công"} (Mã đơn {highlightOrder.bookingCode}). Bạn có thể xem lịch của mình bên dưới.
+            {paid && highlightOrder.totalPrice > 0 ? "Thanh toán thành công" : "Đặt sân thành công"} (Mã đơn {highlightOrder.bookingCode}). Bạn có thể xem lịch của mình bên dưới.
           </span>
         </div>
       )}
       {params.get("cancelRequested") === "1" && highlightOrder?.hasCancellationRequest && (
         <div className="notice notice-success booking-success-banner" role="status">
-          Đã gửi yêu cầu hủy cho đơn {highlightOrder.bookingCode}. Lịch vẫn được giữ cho đến khi quản lý xác nhận.
+          Đã gửi yêu cầu hủy cho đơn {highlightOrder.bookingCode}.
         </div>
       )}
       {params.get("requested") === "1" && highlightOrder?.awaitingVenue && <div className="notice notice-success booking-success-banner" role="status">

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { ArrowLeft, CalendarDays, Clock3, QrCode, ShieldCheck, ShoppingBag, Trash2 } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, Loader2, QrCode, ShieldCheck, ShoppingBag, Tag, Trash2, X } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { api } from "../lib/api";
 import { formatDate, formatDuration, money, time } from "../lib/format";
@@ -32,6 +32,8 @@ export default function Cart() {
   const [cancellingHold, setCancellingHold] = useState(false);
   const [paymentMeta, setPaymentMeta] = useState(null);
   const [qrOpen, setQrOpen] = useState(false);
+  const [couponDraft, setCouponDraft] = useState("");
+  const [couponRequest, setCouponRequest] = useState(null);
   const mountedRef = useRef(false);
   const redirectTimerRef = useRef(null);
   const redirectStartedRef = useRef(false);
@@ -61,17 +63,63 @@ export default function Cart() {
     };
   }, []);
 
-  useEffect(() => { setQrOpen(false); setError(""); }, [fingerprint, userId]);
+  useEffect(() => {
+    setQrOpen(false);
+    setError("");
+    setCouponDraft("");
+    setCouponRequest(null);
+  }, [fingerprint, userId]);
+  useEffect(() => { setNote(""); }, [userId]);
 
   const activePending =
     cart.checkout && cart.checkout.userId === userId && cart.scope === userId && cart.checkout.fingerprint === fingerprint
       ? cart.checkout
       : null;
   const activeCode = activePending?.bookingCode;
-  const requiresReview = cart.court?.bookingRequiresConfirmation === true && !activePending;
   const verificationRequired = Boolean(user && !user.emailVerified && !user.phoneVerified);
   const draftAmount = cart.items.reduce((sum, item) => sum + Number(item.price), 0);
-  const totalAmount = activePending?.totalPrice ?? draftAmount;
+  const couponContext = `${userId || ""}|${fingerprint}|${draftAmount}`;
+  const currentCoupon = couponRequest?.context === couponContext ? couponRequest : null;
+  const checkingCoupon = currentCoupon?.loading === true;
+  const quote = currentCoupon?.quote;
+  const subtotal = activePending?.subtotal ?? quote?.subtotal ?? draftAmount;
+  const discount = activePending?.discount ?? quote?.discount ?? 0;
+  const couponCode = activePending?.couponCode ?? quote?.couponCode;
+  const totalAmount = activePending?.totalPrice ?? quote?.total ?? draftAmount;
+
+  function selectedSlots() {
+    return cart.items.map(({ subCourt, startMinute }) => ({ subCourt, startMinute }));
+  }
+
+  async function applyCoupon(event) {
+    event.preventDefault();
+    const code = couponDraft.trim().toUpperCase();
+    if (!code || checkingCoupon || busy || activePending) return;
+    if (!user) {
+      navigate("/login?next=%2Fcart");
+      return;
+    }
+    const request = { context: couponContext, loading: true };
+    setCouponRequest(request);
+    try {
+      const data = await api("/bookings/quote", {
+        method: "POST",
+        headers: { "X-Cart-User": userId },
+        body: { courtId: cart.court._id, date: cart.date, items: selectedSlots(), couponCode: code },
+      });
+      if (!data?.couponCode || !Number.isSafeInteger(data.total)) {
+        throw new Error("Chưa thể áp dụng mã. Vui lòng thử lại.");
+      }
+      setCouponRequest((current) => current === request ? { context: couponContext, quote: data } : current);
+    } catch (err) {
+      setCouponRequest((current) => current === request ? { context: couponContext, error: err.message } : current);
+    }
+  }
+
+  function removeCoupon() {
+    setCouponDraft("");
+    setCouponRequest(null);
+  }
 
   const goToPaidOrder = useCallback((code) => {
     if (!code || store.getState().cart.scope !== userId) return;
@@ -136,7 +184,7 @@ export default function Cart() {
   }
 
   async function submit() {
-    if (busy || cancellingHold || verificationRequired) return;
+    if (busy || cancellingHold || verificationRequired || checkingCoupon) return;
     if (!user) {
       navigate("/login?next=%2Fcart");
       return;
@@ -160,11 +208,9 @@ export default function Cart() {
           courtId: cart.court._id,
           date: cart.date,
           note: note.trim(),
-          expectedAmount: draftAmount,
-          items: cart.items.map(({ subCourt, startMinute }) => ({
-            subCourt,
-            startMinute,
-          })),
+          expectedAmount: totalAmount,
+          items: selectedSlots(),
+          ...(quote?.couponCode && { couponCode: quote.couponCode }),
         },
       });
       const latest = store.getState().cart;
@@ -177,9 +223,10 @@ export default function Cart() {
           fingerprint,
           userId: user.id,
           bookingCode: created.bookingCode,
-          totalPrice:
-            created.payment?.amount ??
-            cart.items.reduce((sum, item) => sum + item.price, 0),
+          totalPrice: created.payment?.amount ?? totalAmount,
+          subtotal: created.payment?.subtotal ?? subtotal,
+          discount: created.payment?.discount ?? discount,
+          couponCode: created.payment?.couponCode ?? couponCode,
           holdExpiresAt: created.holdExpiresAt,
           initialPayment: created.payment || null,
         };
@@ -192,10 +239,18 @@ export default function Cart() {
       const codeParam = created.bookingCode
         ? `&code=${encodeURIComponent(created.bookingCode)}`
         : "";
-      navigate(`/bookings?${created.requested ? "requested" : "success"}=1${codeParam}`);
+      const paid = created.bookings?.length && created.bookings.every(
+        (booking) => booking.status === "confirmed" && booking.paymentStatus === "paid",
+      );
+      navigate(`/bookings?success=1${paid ? "&paid=1" : ""}${codeParam}`);
     } catch (err) {
+      const current = store.getState().cart;
+      if (!mountedRef.current || current.scope !== userId || cartFingerprint(current) !== fingerprint) return;
       setError(err.message);
-      if (err.status === 409) refreshCartScope(userId);
+      if (err.status === 409) {
+        if (quote) setCouponRequest({ context: couponContext, error: "Vui lòng kiểm tra và áp dụng lại mã giảm giá." });
+        refreshCartScope(userId);
+      }
     } finally {
       setBusy(false);
     }
@@ -234,7 +289,7 @@ export default function Cart() {
       </Link>}
       <div className="page-heading">
         <h1>Kiểm tra lịch đặt</h1>
-        <p>{requiresReview ? "Xem lại khung giờ và giá dự kiến trước khi gửi yêu cầu." : "Kiểm tra sân, khung giờ và số tiền trước khi tiếp tục."}</p>
+        <p>Xem lại sân và khung giờ, áp dụng mã giảm giá rồi thanh toán.</p>
       </div>
       <div className="detail-layout">
         <section className="panel checkout-selection" aria-labelledby="checkout-slot-heading">
@@ -284,11 +339,7 @@ export default function Cart() {
         </section>
         <aside className="booking-summary">
           <div className="summary-card">
-            <h2>{requiresReview ? "Yêu cầu đặt sân" : "Thông tin thanh toán"}</h2>
-            <div className="summary-total">
-              <span>{requiresReview ? "Tổng dự kiến" : "Tổng tiền"}</span>
-              <strong>{money(totalAmount)}</strong>
-            </div>
+            <h2>Thông tin thanh toán</h2>
             {!activePending && <label className="field cart-note-field">
               <span>
                 Ghi chú cho chủ sân <small>(không bắt buộc)</small>
@@ -301,6 +352,51 @@ export default function Cart() {
                 placeholder="Ví dụ: Cần thuê thêm 2 vợt, đến đúng giờ"
               />
             </label>}
+            {!activePending && (
+              <form className="checkout-coupon" onSubmit={applyCoupon}>
+                <div className="checkout-coupon-title">
+                  <Tag size={16} aria-hidden="true" />
+                  {quote ? <span>Mã giảm giá</span> : <label htmlFor="checkout-coupon-code">Mã giảm giá</label>}
+                </div>
+                {quote ? (
+                  <div className="checkout-coupon-applied" role="status">
+                    <CheckCircle2 size={17} aria-hidden="true" />
+                    <span>Đã áp dụng <strong>{quote.couponCode}</strong></span>
+                    <button type="button" className="icon-button" onClick={removeCoupon} disabled={busy} aria-label="Bỏ mã giảm giá">
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="checkout-coupon-entry">
+                    <input
+                      id="checkout-coupon-code"
+                      value={couponDraft}
+                      maxLength={24}
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      placeholder="Nhập mã"
+                      disabled={checkingCoupon || busy}
+                      aria-invalid={Boolean(currentCoupon?.error)}
+                      aria-describedby={currentCoupon?.error ? "checkout-coupon-error" : undefined}
+                      onChange={(event) => {
+                        setCouponDraft(event.target.value);
+                        if (currentCoupon?.error) setCouponRequest(null);
+                      }}
+                    />
+                    <button type="submit" className="button" disabled={!couponDraft.trim() || checkingCoupon || busy}>
+                      {checkingCoupon ? <><Loader2 size={14} className="spin" aria-hidden="true" /> Đang kiểm tra</> : "Áp dụng"}
+                    </button>
+                  </div>
+                )}
+                {currentCoupon?.error && <p id="checkout-coupon-error" role="alert">{currentCoupon.error}</p>}
+              </form>
+            )}
+            <dl className="checkout-invoice" aria-live="polite">
+              <div><dt>Tạm tính</dt><dd>{money(subtotal)}</dd></div>
+              {discount > 0 && <div className="checkout-discount"><dt>Giảm giá{couponCode ? ` · ${couponCode}` : ""}</dt><dd>−{money(discount)}</dd></div>}
+              <div className="summary-total"><dt>Tổng thanh toán</dt><dd><strong>{money(totalAmount)}</strong></dd></div>
+            </dl>
             {(error || cart.syncError) && <ErrorNotice message={error || cart.syncError} />}
             {activePending && (
               <div className="cart-pending-banner" role="status">
@@ -323,11 +419,12 @@ export default function Cart() {
             {verificationRequired && <VerificationPrompt user={user} onVerified={verify} />}
             <button
               type="button"
-              className="button button-primary button-wide"
+              className="button button-primary button-wide checkout-pay-button"
               onClick={submit}
-              disabled={busy || cancellingHold || verificationRequired}
+              disabled={busy || cancellingHold || verificationRequired || checkingCoupon}
             >
-              {user && !busy && !verificationRequired && (activePending || (!requiresReview && paymentMeta?.configured)) && <QrCode size={17} aria-hidden="true" />}
+              {busy && <Loader2 size={17} className="spin" aria-hidden="true" />}
+              {user && !busy && !verificationRequired && totalAmount > 0 && <QrCode size={18} aria-hidden="true" />}
               {busy
                 ? "Đang xử lý..."
                 : user
@@ -335,18 +432,15 @@ export default function Cart() {
                     ? "Xác thực để đặt sân"
                     : activePending
                       ? "Mở mã QR"
-                      : requiresReview
-                        ? "Gửi yêu cầu đặt sân"
-                        : paymentMeta?.configured
-                          ? "Thanh toán đặt sân"
-                          : paymentMeta ? "Xác nhận đặt sân" : "Tiếp tục đặt sân"
+                      : totalAmount === 0 ? "Xác nhận đặt sân" : "Thanh toán đặt sân"
                   : "Đăng nhập để đặt sân"}
             </button>
             <div className="checkout-next-step">
-              {requiresReview ? <><Clock3 size={15} aria-hidden="true" /><span>VietQR sẽ xuất hiện trong <Link to="/bookings">Lịch đặt</Link> sau khi sân xác nhận giờ và giá.</span></>
-                : <><ShieldCheck size={15} aria-hidden="true" /><span>{(activePending || paymentMeta?.configured)
-                  ? paymentMeta?.webhookEnabled ? "Hệ thống tự cập nhật kết quả khi đối soát được chuyển khoản VietQR." : "Chuyển khoản VietQR và theo dõi trạng thái đối soát."
-                  : paymentMeta ? "Hiện sân chưa nhận thanh toán VietQR trực tuyến." : "Phương thức thanh toán sẽ hiển thị ở bước tiếp theo."}</span></>}
+              <ShieldCheck size={15} aria-hidden="true" />
+              <span>{totalAmount === 0 ? "Đơn này không cần chuyển khoản."
+                : paymentMeta && !activePending && (!paymentMeta.configured || !paymentMeta.webhookEnabled) ? "Thanh toán VietQR hiện chưa khả dụng."
+                  : paymentMeta?.webhookEnabled === false ? "VietQR giữ khung giờ tối đa 15 phút để bạn chuyển khoản."
+                    : "VietQR giữ khung giờ tối đa 15 phút. Kết quả tự cập nhật khi đối soát được giao dịch."}</span>
             </div>
           </div>
         </aside>
@@ -361,6 +455,9 @@ export default function Cart() {
                 bookingCode: activePending.bookingCode,
                 userId: activePending.userId,
                 totalPrice: activePending.totalPrice,
+                subtotal: activePending.subtotal,
+                discount: activePending.discount,
+                couponCode: activePending.couponCode,
                 holdExpiresAt: activePending.holdExpiresAt,
                 paymentStatus: "unpaid",
               }

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { User } from "../models/User.js";
-import { Court, customerBookableCourt, requiresVenueApproval } from "../models/Court.js";
+import { Court, customerBookableCourt } from "../models/Court.js";
 import { hasCatalogSchedule } from "../lib/catalog-schedule.js";
 import { isLocalCourtImage } from "../lib/court-images.js";
 import { Booking } from "../models/Booking.js";
@@ -8,6 +8,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 import { buildSlots, getSlotPrice, validateDate } from "../lib/slots.js";
 import { cartFingerprint } from "../lib/cart-draft.js";
+import { bookingAmounts } from "../lib/coupons.js";
 
 export const cartRouter = Router();
 cartRouter.use(requireAuth, (req, res, next) => {
@@ -58,7 +59,7 @@ cartRouter.get("/", async (req, res) => {
   }
 
   const court = await Court.findOne({ _id: draft.court, ...customerBookableCourt })
-    .select("name imageUrl sport pricePerHour priceRules subCourts address active directoryOnly verifiedForCheckout").lean();
+    .select("name imageUrl sport pricePerHour priceRules subCourts address active directoryOnly").lean();
   if (!court) return res.json({ cart: null, checkout: null });
   const bookings = await pendingGroup(req.user._id, draft);
   if (draft.bookingCode && bookings.length && (bookings.some((item) => item.cancellationRequestedAt) || bookings.every((item) =>
@@ -71,20 +72,22 @@ cartRouter.get("/", async (req, res) => {
   const activeHold = heldItems.length && bookings.every((item) => !item.cancellationRequestedAt) &&
     heldItems.every((item) => item.holdExpiresAt && new Date(item.holdExpiresAt) > new Date());
   if (!court.active && !activeHold) return res.json({ cart: null, checkout: null });
-  const priceBySlot = new Map(bookings.map((item) => [`${item.subCourt}:${item.startMinute}`, item.price]));
+  const priceBySlot = new Map(bookings.map((item) => [`${item.subCourt}:${item.startMinute}`, item.originalPrice ?? item.price]));
   const items = draft.items.map((item) => ({
     subCourt: item.subCourt,
     startMinute: item.startMinute,
     price: activeHold ? priceBySlot.get(`${item.subCourt}:${item.startMinute}`) : getSlotPrice(court, draft.date, item.startMinute),
   })).sort((a, b) => a.subCourt.localeCompare(b.subCourt, "vi") || a.startMinute - b.startMinute);
-  const { priceRules, verifiedForCheckout, ...publicCourt } = court;
+  const { priceRules, ...publicCourt } = court;
   if (court.directoryOnly && !isLocalCourtImage(court.imageUrl)) publicCourt.imageUrl = "";
-  const cart = { court: { ...publicCourt, bookingRequiresConfirmation: requiresVenueApproval(court) }, date: draft.date, items };
+  const cart = { court: publicCourt, date: draft.date, items };
+  const amounts = activeHold ? bookingAmounts(bookings) : null;
   const checkout = activeHold ? {
     fingerprint: draft.fingerprint,
     userId: String(req.user._id),
     bookingCode: bookings[0].bookingCode,
-    totalPrice: bookings.reduce((sum, item) => sum + Number(item.price || 0), 0),
+    ...amounts,
+    totalPrice: amounts.amount,
     holdExpiresAt: heldItems.reduce((earliest, item) => new Date(item.holdExpiresAt) < new Date(earliest) ? item.holdExpiresAt : earliest, heldItems[0].holdExpiresAt),
   } : null;
   res.json({ cart, checkout });

@@ -23,6 +23,9 @@ const bookingSchema = new mongoose.Schema(
     date: { type: String, required: true },
     startMinute: { type: Number, required: true },
     price: { type: Number, required: true, min: 0 },
+    originalPrice: { type: Number, min: 0 },
+    coupon: { type: mongoose.Schema.Types.ObjectId, ref: "Coupon" },
+    couponCode: String,
     status: {
       type: String,
       enum: ["requested", "pending_payment", "confirmed", "cancelled"],
@@ -97,6 +100,9 @@ bookingSchema.index(
   },
 );
 
+bookingSchema.index({ coupon: 1, user: 1, bookingCode: 1 }, { partialFilterExpression: { coupon: { $exists: true } } });
+
+export const PAYMENT_HOLD_MS = 15 * 60 * 1000;
 export const Booking = mongoose.model("Booking", bookingSchema);
 export const customerBookingSource = { $nin: ["owner_lock", "tournament"] };
 

@@ -165,19 +165,6 @@
 .management-portal :is(.field input, .field select, .field textarea) { border-color: #ddd2e7; background-color: #fdfbff; }
 .management-portal :is(.field input, .field select, .field textarea):focus { border-color: #9567d1; }
 .management-portal .field :is(label, span:first-child) { color: #4d3e62; }
-.court-checkout-settings { min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
-.court-checkout-settings legend { padding-inline: 5px; font-weight: 700; }
-.court-checkout-settings label { display: flex; align-items: baseline; gap: 9px; }
-.court-checkout-settings input[type="checkbox"] {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--mg-accent);
-}
-.court-checkout-settings input[type="checkbox"]:focus-visible { outline: 2px solid var(--mg-accent); outline-offset: 3px; }
 .management-portal .management-cell-sub,
 .management-portal .management-table-heading span { color: var(--muted); }
 .management-portal .table-scroll th { background: #f5effa; color: #5e4976; }

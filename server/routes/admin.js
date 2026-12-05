@@ -2,6 +2,7 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { User } from "../models/User.js";
 import { Court } from "../models/Court.js";
+import { Coupon } from "../models/Coupon.js";
 import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { requireAdmin, requireAuth } from "../middleware/auth.js";
 import { httpError, validateObjectId } from "../lib/http.js";
@@ -17,9 +18,44 @@ import {
 } from "../lib/management-ops.js";
 import { isFutureSlot, validateBooking, vietnamNowParts } from "../lib/slots.js";
 import { listBookingGroups, restrictToBookingGroup } from "../lib/booking-groups.js";
+import { couponFields, couponUsage } from "../lib/coupons.js";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
+
+function couponView(coupon, counts) {
+  const { _id, code, label, type, value, startsAt, expiresAt, minSubtotal, maxDiscount, usageLimit, perUserLimit, active } = coupon;
+  return { _id, code, label, type, value, startsAt, expiresAt, minSubtotal, maxDiscount, usageLimit, perUserLimit, active,
+    usageCount: counts?.usageCount ?? 0, redeemedCount: counts?.redeemedCount ?? 0 };
+}
+
+adminRouter.get("/coupons", async (_req, res) => {
+  const coupons = await Coupon.find().sort({ createdAt: -1 }).lean();
+  const counts = coupons.length ? await couponUsage(coupons.map((coupon) => coupon._id)) : new Map();
+  res.json({ coupons: coupons.map((coupon) => couponView(coupon, counts.get(String(coupon._id)))) });
+});
+
+adminRouter.post("/coupons", async (req, res) => {
+  const values = couponFields(req.body);
+  try {
+    const coupon = await Coupon.create(values);
+    res.status(201).json({ coupon: couponView(coupon) });
+  } catch (error) {
+    if (error.code === 11000) throw httpError(409, "Mã giảm giá đã tồn tại.");
+    throw error;
+  }
+});
+
+adminRouter.patch("/coupons/:id", async (req, res) => {
+  if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy mã giảm giá.");
+  const current = await Coupon.findById(req.params.id).lean();
+  if (!current) throw httpError(404, "Không tìm thấy mã giảm giá.");
+  const coupon = await Coupon.findOneAndUpdate({ _id: current._id, updatedAt: current.updatedAt },
+    { $set: couponFields(req.body, current) }, { new: true, runValidators: true }).lean();
+  if (!coupon) throw httpError(409, "Mã vừa được cập nhật. Hãy tải lại danh sách và thử lại.");
+  const counts = await couponUsage([coupon._id]);
+  res.json({ coupon: couponView(coupon, counts.get(String(coupon._id))) });
+});
 
 adminRouter.get("/overview", async (req, res) => {
   const [users, activeCourts, bookingsCount] = await Promise.all([
