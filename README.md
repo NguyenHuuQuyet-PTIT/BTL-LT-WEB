@@ -74,6 +74,7 @@ Khi thay đổi `.env` hoặc mã trong thư mục `server`, dừng và chạy l
 - **Chủ sân và admin:** vào `http://localhost:5175/owner/login` hoặc chọn **Vào khu quản lý** ở màn hình đăng nhập của khách. Cổng quản lý chỉ đăng nhập bằng mật khẩu và có chức năng quên mật khẩu.
 - **Thêm chủ sân:** chỉ admin có thể mở **Tài khoản → Thêm chủ sân**, nhập họ tên, email hoặc số điện thoại và mật khẩu ban đầu, sau đó cung cấp thông tin đăng nhập an toàn. Chủ sân chỉ quản lý sân thuộc tài khoản mình và sửa tài khoản của chính mình.
 - **Giao sân:** admin vào **Danh sách sân → Giao quản lý**, chọn tài khoản quản lý và xác nhận **Giao sân**. Mỗi sân có một tài khoản quản lý được chỉ định; admin vẫn có quyền xem tất cả sân và doanh thu.
+- **Quên mật khẩu:** chọn đúng cổng khách hoặc quản lý và nhập email. Để bảo vệ thông tin tài khoản, hệ thống luôn hiển thị thông báo chung; nếu không nhận được mã, hãy kiểm tra email, thư rác và cổng đang dùng.
 - Admin không thể tự đăng ký vai trò quản trị qua website. Sau khi tạo tài khoản và xác thực email tại **Tài khoản**, chạy lệnh sau trong terminal để cấp quyền cho tài khoản đã xác thực:
 
 ```bash
