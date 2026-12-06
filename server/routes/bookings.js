@@ -1,12 +1,20 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
 import { Booking } from "../models/Booking.js";
 import { Court } from "../models/Court.js";
 import { requireAuth } from "../middleware/auth.js";
-import { validateBooking, isFutureSlot } from "../lib/slots.js";
+import { getSlotPrice, isFutureSlot, validateBooking } from "../lib/slots.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 
 export const bookingsRouter = Router();
+const bookingLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Bạn đặt sân quá nhiều lần, vui lòng chờ và thử lại." },
+});
 bookingsRouter.use(requireAuth);
 
 bookingsRouter.get("/mine", async (req, res) => {
@@ -18,21 +26,60 @@ bookingsRouter.get("/mine", async (req, res) => {
   res.json({ bookings });
 });
 
-bookingsRouter.post("/", async (req, res) => {
+bookingsRouter.post("/", bookingLimit, async (req, res) => {
   if (!req.user.emailVerified && !req.user.phoneVerified) {
     const error = httpError(403, "Hãy xác thực email hoặc số điện thoại trước khi đặt sân.");
     error.code = "VERIFICATION_REQUIRED";
     throw error;
   }
-  const { courtId, date, starts } = req.body ?? {};
+  const { courtId, date, starts, subCourt, items } = req.body ?? {};
   if (!validateObjectId(courtId)) throw httpError(400, "Sân không hợp lệ.");
   const court = await Court.findOne({ _id: courtId, active: true }).lean();
   if (!court) throw httpError(404, "Sân không còn hoạt động.");
-  let selected;
+  const courtSubCourts =
+    Array.isArray(court.subCourts) && court.subCourts.length
+      ? court.subCourts
+      : ["Sân 1"];
+  const validSubCourts = new Set(courtSubCourts);
+
+  let requestedItems = [];
+  if (Array.isArray(items) && items.length) {
+    if (items.length > 48)
+      throw httpError(400, "Mỗi lần đặt tối đa 48 khung giờ.");
+    const seen = new Set();
+    for (const item of items) {
+      const targetSubCourt =
+        typeof item?.subCourt === "string" ? item.subCourt.trim() : "";
+      if (!validSubCourts.has(targetSubCourt))
+        throw httpError(400, "Sân con không hợp lệ.");
+      const key = `${targetSubCourt}:${item?.startMinute}`;
+      if (seen.has(key))
+        throw httpError(400, "Danh sách khung giờ bị trùng lặp.");
+      seen.add(key);
+      requestedItems.push({
+        subCourt: targetSubCourt,
+        startMinute: item?.startMinute,
+      });
+    }
+  } else if (Array.isArray(starts) && starts.length) {
+    const targetSubCourt =
+      typeof subCourt === "string" && subCourt.trim()
+        ? subCourt.trim()
+        : courtSubCourts[0];
+    if (!validSubCourts.has(targetSubCourt))
+      throw httpError(400, "Sân con không hợp lệ.");
+    requestedItems = starts.map((startMinute) => ({
+      subCourt: targetSubCourt,
+      startMinute,
+    }));
+  } else {
+    throw httpError(400, "Vui lòng chọn ít nhất một khung giờ.");
+  }
+
   try {
-    selected = validateBooking({
+    validateBooking({
       date,
-      starts,
+      starts: [...new Set(requestedItems.map((item) => item.startMinute))],
       openMinute: court.openMinute,
       closeMinute: court.closeMinute,
     });
@@ -40,17 +87,23 @@ bookingsRouter.post("/", async (req, res) => {
     throw httpError(400, error.message);
   }
 
+  requestedItems.sort(
+    (a, b) =>
+      a.subCourt.localeCompare(b.subCourt, "vi") || a.startMinute - b.startMinute,
+  );
+
   const session = await mongoose.startSession();
   let bookings;
   try {
     await session.withTransaction(async () => {
       bookings = await Booking.insertMany(
-        selected.map((startMinute) => ({
+        requestedItems.map(({ subCourt: targetSubCourt, startMinute }) => ({
           user: req.user._id,
           court: court._id,
+          subCourt: targetSubCourt,
           date,
           startMinute,
-          price: Math.round(court.pricePerHour / 2),
+          price: getSlotPrice(court, date, startMinute),
           status: "confirmed",
         })),
         { session, ordered: true },
@@ -96,7 +149,17 @@ bookingsRouter.put("/:id", async (req, res) => {
     throw httpError(400, "Không thể sửa lịch đã bắt đầu.");
   const court = await Court.findOne({ _id: booking.court, active: true });
   if (!court) throw httpError(404, "Sân không còn hoạt động.");
-  const { date, startMinute } = req.body ?? {};
+  const { date, startMinute, subCourt } = req.body ?? {};
+  const courtSubCourts =
+    Array.isArray(court.subCourts) && court.subCourts.length
+      ? court.subCourts
+      : ["Sân 1"];
+  const nextSubCourt =
+    subCourt !== undefined
+      ? String(subCourt).trim()
+      : booking.subCourt || courtSubCourts[0];
+  if (!courtSubCourts.includes(nextSubCourt))
+    throw httpError(400, "Sân con không hợp lệ.");
   try {
     validateBooking({
       date,
@@ -109,7 +172,12 @@ bookingsRouter.put("/:id", async (req, res) => {
   }
   const updated = await Booking.findOneAndUpdate(
     { _id: booking._id, user: req.user._id, status: "confirmed" },
-    { date, startMinute, price: Math.round(court.pricePerHour / 2) },
+    {
+      date,
+      startMinute,
+      subCourt: nextSubCourt,
+      price: getSlotPrice(court, date, startMinute),
+    },
     { new: true, runValidators: true },
   );
   if (!updated) throw httpError(409, "Lịch đặt đã thay đổi. Vui lòng tải lại.");

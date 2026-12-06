@@ -75,13 +75,13 @@ npm run admin:grant -- quyetnh.ptit@gmail.com
 
 Đăng nhập lại ở cổng quản lý sau khi cấp quyền. Trước khi xác thực email lần đầu, cần cấu hình gửi email theo hướng dẫn dưới đây. Sau khi đăng nhập bằng Google với tài khoản Gmail, email do Google xác thực có thể được dùng để cấp quyền.
 
-Để nạp hoặc cập nhật bộ 60 sân mẫu (đủ 5 môn thể thao tại Hà Nội, TP. Hồ Chí Minh và Đà Nẵng) cùng tài khoản chủ sân demo vào MongoDB Atlas, chạy:
+Để nạp hoặc cập nhật bộ 60 sân mẫu (đủ 5 môn thể thao tại Hà Nội, TP. Hồ Chí Minh, Đà Nẵng và Kiên Giang) vào MongoDB Atlas, chạy:
 
 ```bash
 npm run seed
 ```
 
-Lệnh tạo mới hoặc cập nhật các sân mẫu theo `seedKey` mà không làm trùng dữ liệu và không ghi đè sân do người dùng tự thêm. Tài khoản chủ sân demo mẫu: `owner-hn@mandan.fc`, `owner-hcm@mandan.fc`, `owner-dn@mandan.fc` (mật khẩu mặc định `ManDanOwner2026!`).
+Lệnh tạo mới hoặc cập nhật các sân mẫu theo `seedKey` mà không làm trùng dữ liệu và không ghi đè sân do người dùng tự thêm. Toàn bộ sân mẫu sẽ được gán cho tài khoản quản trị viên/chủ sân có sẵn của bạn (hoặc chỉ định qua `SEED_OWNER_EMAIL` trong `.env`), không tạo tài khoản mẫu có mật khẩu mặc định.
 
 ### 4. Cấu hình xác thực email miễn phí để chạy thử
 

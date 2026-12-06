@@ -59,6 +59,73 @@ export function isFutureSlot(date, start, now = new Date()) {
   return date > today || (date === today && start > currentMinute);
 }
 
+export function isWeekendDate(date) {
+  validateDate(date);
+  const [year, month, day] = date.split("-").map(Number);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return weekday === 0 || weekday === 6;
+}
+
+export function getSlotPricePerHour(court, date, startMinute) {
+  const rules = Array.isArray(court?.priceRules) ? court.priceRules : [];
+  if (!rules.length) return Number(court?.pricePerHour || 0);
+  const weekend = isWeekendDate(date);
+  const specificDayType = weekend ? "weekend" : "weekday";
+  const matchRule =
+    rules.find(
+      (rule) =>
+        rule.dayType === specificDayType &&
+        startMinute >= rule.startMinute &&
+        startMinute < rule.endMinute,
+    ) ||
+    rules.find(
+      (rule) =>
+        rule.dayType === "all" &&
+        startMinute >= rule.startMinute &&
+        startMinute < rule.endMinute,
+    );
+  return Number(matchRule ? matchRule.pricePerHour : court?.pricePerHour || 0);
+}
+
+export function getSlotPrice(court, date, startMinute) {
+  return Math.round(getSlotPricePerHour(court, date, startMinute) / 2);
+}
+
+export function validatePriceRules(rules = []) {
+  if (!Array.isArray(rules))
+    throw new Error("Bảng giá theo khung giờ không hợp lệ.");
+  if (rules.length > 20)
+    throw new Error("Tối đa 20 khung giá cho mỗi sân.");
+  return rules.map((rule) => {
+    const dayType = ["all", "weekday", "weekend"].includes(rule?.dayType)
+      ? rule.dayType
+      : "all";
+    const startMinute = Number(rule?.startMinute);
+    const endMinute = Number(rule?.endMinute);
+    const pricePerHour = Number(rule?.pricePerHour);
+    const label = String(rule?.label ?? "").trim().slice(0, 60);
+    if (
+      !Number.isInteger(startMinute) ||
+      !Number.isInteger(endMinute) ||
+      startMinute < 0 ||
+      endMinute > 1440 ||
+      startMinute >= endMinute ||
+      startMinute % 30 ||
+      endMinute % 30
+    ) {
+      throw new Error("Khung giờ trong bảng giá phải theo bước 30 phút.");
+    }
+    if (
+      !Number.isFinite(pricePerHour) ||
+      pricePerHour < 0 ||
+      pricePerHour > 100_000_000
+    ) {
+      throw new Error("Giá theo giờ trong bảng giá không hợp lệ.");
+    }
+    return { label, dayType, startMinute, endMinute, pricePerHour };
+  });
+}
+
 export function validateBooking({
   date,
   starts,

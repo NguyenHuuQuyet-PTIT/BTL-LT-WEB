@@ -16,6 +16,14 @@ import ManagementWelcome from "../components/ManagementWelcome";
 
 const sports = ["Cầu lông", "Bóng đá", "Tennis", "Pickleball", "Bóng rổ"];
 const options = Array.from({ length: 49 }, (_, index) => index * 30);
+const PRESET_AMENITIES = [
+  "Bãi đỗ xe máy & ô tô",
+  "Đèn LED chống chói",
+  "Nước uống & căng-tin",
+  "Phòng thay đồ & tắm",
+  "Cho thuê vợt / bóng",
+  "Wi-Fi miễn phí",
+];
 const initial = {
   name: "",
   sport: "Cầu lông",
@@ -28,6 +36,9 @@ const initial = {
   pricePerHour: "",
   openMinute: 360,
   closeMinute: 1320,
+  subCourts: ["Sân 1"],
+  priceRules: [],
+  amenities: [],
 };
 
 export function OwnerCourts() {
@@ -102,7 +113,8 @@ export function OwnerCourts() {
                 <span className="category-text">{court.sport}</span>
                 <h2>{court.name}</h2>
                 <p>
-                  <MapPin size={15} /> {court.district}, {court.city}
+                  <MapPin size={15} /> {court.district}, {court.city} ·{" "}
+                  {court.subCourts?.length || 1} sân
                 </p>
                 <strong>
                   {money(court.pricePerHour)} <small>/ giờ</small>
@@ -182,14 +194,17 @@ async function prepareImageDataUrl(file) {
   }
 }
 
-export function CourtForm() {
+export function CourtForm({ admin = false }) {
   const { id } = useParams();
   const navigate = useNavigate();
+  const backPath = admin ? "/admin/courts" : "/owner/courts";
   const [values, setValues] = useState(initial);
   const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [newSubCourt, setNewSubCourt] = useState("");
+  const [newAmenity, setNewAmenity] = useState("");
   useEffect(() => {
     if (!id) return;
     let active = true;
@@ -217,6 +232,73 @@ export function CourtForm() {
   }, [id]);
   const set = (key) => (event) =>
     setValues((current) => ({ ...current, [key]: event.target.value }));
+  function addSubCourt() {
+    const trimmed = newSubCourt.trim();
+    if (!trimmed) return;
+    setValues((current) =>
+      current.subCourts.includes(trimmed)
+        ? current
+        : { ...current, subCourts: [...current.subCourts, trimmed] },
+    );
+    setNewSubCourt("");
+  }
+  function removeSubCourt(name) {
+    setValues((current) =>
+      current.subCourts.length <= 1
+        ? current
+        : {
+            ...current,
+            subCourts: current.subCourts.filter((item) => item !== name),
+          },
+    );
+  }
+  function addPriceRule() {
+    setValues((current) => ({
+      ...current,
+      priceRules: [
+        ...current.priceRules,
+        {
+          label: "Giờ cao điểm",
+          dayType: "weekday",
+          startMinute: 1020,
+          endMinute: Number(current.closeMinute) > 1020 ? Number(current.closeMinute) : 1320,
+          pricePerHour: Number(current.pricePerHour) || 120000,
+        },
+      ],
+    }));
+  }
+  function updatePriceRule(index, key, value) {
+    setValues((current) => ({
+      ...current,
+      priceRules: current.priceRules.map((rule, idx) =>
+        idx === index ? { ...rule, [key]: value } : rule,
+      ),
+    }));
+  }
+  function removePriceRule(index) {
+    setValues((current) => ({
+      ...current,
+      priceRules: current.priceRules.filter((_, idx) => idx !== index),
+    }));
+  }
+  function toggleAmenity(label) {
+    setValues((current) => ({
+      ...current,
+      amenities: current.amenities.includes(label)
+        ? current.amenities.filter((item) => item !== label)
+        : [...current.amenities, label],
+    }));
+  }
+  function addCustomAmenity() {
+    const trimmed = newAmenity.trim();
+    if (!trimmed) return;
+    setValues((current) =>
+      current.amenities.includes(trimmed)
+        ? current
+        : { ...current, amenities: [...current.amenities, trimmed] },
+    );
+    setNewAmenity("");
+  }
   async function handleImageFile(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -245,9 +327,16 @@ export function CourtForm() {
           pricePerHour: Number(values.pricePerHour),
           openMinute: Number(values.openMinute),
           closeMinute: Number(values.closeMinute),
+          subCourts: values.subCourts.length ? values.subCourts : ["Sân 1"],
+          priceRules: values.priceRules.map((rule) => ({
+            ...rule,
+            startMinute: Number(rule.startMinute),
+            endMinute: Number(rule.endMinute),
+            pricePerHour: Number(rule.pricePerHour),
+          })),
         },
       });
-      navigate("/owner/courts");
+      navigate(backPath);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -262,8 +351,8 @@ export function CourtForm() {
     );
   return (
     <div className="container page-space narrow-page page-enter">
-      <Link className="back-link" to="/owner/courts">
-        <ArrowLeft size={16} /> Quản lý sân
+      <Link className="back-link" to={backPath}>
+        <ArrowLeft size={16} /> {admin ? "Danh sách sân" : "Quản lý sân"}
       </Link>
       <div className="page-heading">
         <h1>{id ? "Chỉnh sửa sân" : "Thêm sân mới"}</h1>
@@ -418,8 +507,186 @@ export function CourtForm() {
             </select>
           </label>
         </div>
+
+        <div className="field">
+          <span>
+            Danh sách sân con <small>({values.subCourts.length} sân)</small>
+          </span>
+          <div className="subcourt-pills">
+            {values.subCourts.map((name) => (
+              <span className="subcourt-pill static" key={name}>
+                {name}
+                {values.subCourts.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label={`Xóa ${name}`}
+                    onClick={() => removeSubCourt(name)}
+                  >
+                    ×
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
+          <div className="inline-add-row">
+            <input
+              maxLength={40}
+              value={newSubCourt}
+              onChange={(event) => setNewSubCourt(event.target.value)}
+              placeholder="Ví dụ: Sân 2, Sân VIP..."
+            />
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={addSubCourt}
+            >
+              Thêm sân con
+            </button>
+          </div>
+        </div>
+
+        <div className="field">
+          <div className="field-header-inline">
+            <span>
+              Bảng giá theo khung giờ <small>(không bắt buộc)</small>
+            </span>
+            <button
+              type="button"
+              className="text-link"
+              onClick={addPriceRule}
+            >
+              + Thêm khung giá
+            </button>
+          </div>
+          {values.priceRules.length > 0 && (
+            <div className="price-rules-editor">
+              {values.priceRules.map((rule, index) => (
+                <div className="price-rule-row" key={index}>
+                  <input
+                    maxLength={60}
+                    value={rule.label}
+                    onChange={(event) =>
+                      updatePriceRule(index, "label", event.target.value)
+                    }
+                    placeholder="Tên khung giờ"
+                  />
+                  <select
+                    value={rule.dayType}
+                    onChange={(event) =>
+                      updatePriceRule(index, "dayType", event.target.value)
+                    }
+                  >
+                    <option value="all">Cả tuần</option>
+                    <option value="weekday">Thứ 2 – Thứ 6</option>
+                    <option value="weekend">Cuối tuần</option>
+                  </select>
+                  <select
+                    value={rule.startMinute}
+                    onChange={(event) =>
+                      updatePriceRule(
+                        index,
+                        "startMinute",
+                        Number(event.target.value),
+                      )
+                    }
+                  >
+                    {options.slice(0, -1).map((minute) => (
+                      <option key={minute} value={minute}>
+                        {time(minute)}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={rule.endMinute}
+                    onChange={(event) =>
+                      updatePriceRule(
+                        index,
+                        "endMinute",
+                        Number(event.target.value),
+                      )
+                    }
+                  >
+                    {options.slice(1).map((minute) => (
+                      <option key={minute} value={minute}>
+                        {time(minute)}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100000000"
+                    step="1000"
+                    value={rule.pricePerHour}
+                    onChange={(event) =>
+                      updatePriceRule(
+                        index,
+                        "pricePerHour",
+                        event.target.value,
+                      )
+                    }
+                    placeholder="Giá / giờ"
+                  />
+                  <button
+                    type="button"
+                    className="text-link danger-text"
+                    onClick={() => removePriceRule(index)}
+                  >
+                    Xóa
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="field">
+          <span>
+            Tiện ích sân <small>(không bắt buộc)</small>
+          </span>
+          <div className="subcourt-pills">
+            {PRESET_AMENITIES.map((label) => (
+              <button
+                key={label}
+                type="button"
+                className={`subcourt-pill ${values.amenities.includes(label) ? "active" : ""}`}
+                onClick={() => toggleAmenity(label)}
+              >
+                {label}
+              </button>
+            ))}
+            {values.amenities
+              .filter((label) => !PRESET_AMENITIES.includes(label))
+              .map((label) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="subcourt-pill active"
+                  onClick={() => toggleAmenity(label)}
+                >
+                  {label} ×
+                </button>
+              ))}
+          </div>
+          <div className="inline-add-row">
+            <input
+              maxLength={40}
+              value={newAmenity}
+              onChange={(event) => setNewAmenity(event.target.value)}
+              placeholder="Thêm tiện ích khác..."
+            />
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={addCustomAmenity}
+            >
+              Thêm tiện ích
+            </button>
+          </div>
+        </div>
+
         <div className="form-actions">
-          <Link className="button button-secondary" to="/owner/courts">
+          <Link className="button button-secondary" to={backPath}>
             Hủy
           </Link>
           <button className="button button-primary" disabled={busy}>
@@ -514,7 +781,15 @@ export function OwnerStats() {
                   <tbody>
                     {bookings.map((booking) => (
                       <tr key={booking._id}>
-                        <td>{booking.court?.name || "—"}</td>
+                        <td>
+                          {booking.court?.name || "—"}
+                          {booking.subCourt && (
+                            <small className="subcourt-inline">
+                              {" "}
+                              ({booking.subCourt})
+                            </small>
+                          )}
+                        </td>
                         <td>{booking.user?.name || "—"}</td>
                         <td>{formatDate(booking.date)}</td>
                         <td>{time(booking.startMinute)}</td>
@@ -559,7 +834,7 @@ export function OwnerBookings() {
       {error ? <ErrorNotice message={error} /> : !bookings ? <div className="skeleton skeleton-detail" /> : (
         <div className="panel management-table-panel">
           {bookings.length ? <div className="table-scroll"><table><thead><tr><th>Sân</th><th>Người đặt</th><th>Ngày</th><th>Giờ</th><th>Giá</th><th>Trạng thái</th></tr></thead><tbody>
-            {bookings.map((booking) => <tr key={booking._id}><td>{booking.court?.name || "—"}</td><td>{booking.user?.name || "—"}</td><td>{formatDate(booking.date)}</td><td>{time(booking.startMinute)}</td><td>{money(booking.price)}</td><td><span className={`status ${booking.status === "confirmed" ? "confirmed" : "cancelled"}`}>{booking.status === "confirmed" ? "Đã đặt" : "Đã hủy"}</span></td></tr>)}
+            {bookings.map((booking) => <tr key={booking._id}><td>{booking.court?.name || "—"}{booking.subCourt && <small className="subcourt-inline"> ({booking.subCourt})</small>}</td><td>{booking.user?.name || "—"}</td><td>{formatDate(booking.date)}</td><td>{time(booking.startMinute)}</td><td>{money(booking.price)}</td><td><span className={`status ${booking.status === "confirmed" ? "confirmed" : "cancelled"}`}>{booking.status === "confirmed" ? "Đã đặt" : "Đã hủy"}</span></td></tr>)}
           </tbody></table></div> : <p className="muted">Chưa có lịch đặt nào.</p>}
         </div>
       )}

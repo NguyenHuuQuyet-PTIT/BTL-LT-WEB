@@ -70,9 +70,11 @@ export async function createPasswordUser(data = {}) {
       "Hãy kiểm tra tên, email hoặc số điện thoại, mật khẩu (tối thiểu 8 ký tự) và vai trò.",
     );
   }
+  const phoneFromField = typeof phone === "string" && phone.trim() ? normalizePhone(phone) : null;
   return User.create({
     name,
     ...(normalizedEmail ? { email: normalizedEmail } : { phoneLogin }),
+    ...(normalizedEmail && phoneFromField ? { phoneLogin: phoneFromField } : {}),
     phone: phoneLogin || phone,
     role,
     passwordHash: await bcrypt.hash(password, 12),
@@ -120,17 +122,53 @@ authRouter.get("/me", requireAuth, (req, res) =>
   res.json({ user: publicUser(req.user) }),
 );
 authRouter.patch("/me", requireAuth, async (req, res) => {
-  const { name, phone = "" } = req.body ?? {};
+  const { name, phone = "", email } = req.body ?? {};
   if (
     typeof name !== "string" ||
     name.trim().length < 2 ||
     name.trim().length > 80 ||
     typeof phone !== "string" ||
-    phone.length > 20
+    phone.length > 20 ||
+    (email !== undefined && (typeof email !== "string" || email.length > 254))
   )
     throw httpError(400, "Thông tin tài khoản không hợp lệ.");
+
+  let pendingEmail = null;
+  if (typeof email === "string" && email.trim()) {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (req.user.email) {
+      if (normalizedEmail !== req.user.email)
+        throw httpError(400, "Không thể thay đổi email đã đăng ký.");
+    } else {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail))
+        throw httpError(400, "Địa chỉ email không hợp lệ.");
+      pendingEmail = normalizedEmail;
+    }
+  }
+
+  const trimmedPhone = phone.trim();
+  if (trimmedPhone) {
+    const normalizedPhone = normalizePhone(trimmedPhone);
+    if (!normalizedPhone)
+      throw httpError(400, "Số điện thoại không hợp lệ (ví dụ 0912345678 hoặc +84912345678).");
+    if (normalizedPhone !== req.user.phoneLogin) {
+      req.user.phoneLogin = normalizedPhone;
+      req.user.phoneVerified = false;
+    }
+    req.user.phone = trimmedPhone;
+  } else {
+    if (!req.user.email && !pendingEmail)
+      throw httpError(400, "Tài khoản chưa có email nên không thể xóa số điện thoại đăng nhập.");
+    req.user.phone = "";
+    req.user.phoneLogin = undefined;
+    req.user.phoneVerified = false;
+  }
+
+  if (pendingEmail) {
+    req.user.email = pendingEmail;
+    req.user.emailVerified = false;
+  }
   req.user.name = name.trim();
-  req.user.phone = phone.trim();
   await req.user.save();
   res.json({ user: publicUser(req.user) });
 });
@@ -169,7 +207,14 @@ authRouter.post("/verification/check", requireAuth, verificationCheckLimit, asyn
   const destination = channel === "email" ? user.email : user.phoneLogin;
   if (!destination || !current || current.channel !== channel || current.expiresAt <= new Date() || current.attempts >= 5)
     throw httpError(400, "Mã đã hết hạn hoặc không còn hiệu lực. Vui lòng yêu cầu mã mới.");
-  const valid = channel === "email" ? current.hash === verificationHash(user.id, destination, code) : await (req.app.locals.checkVerificationSms || checkSmsCode)(destination, code);
+  let valid = false;
+  if (channel === "email") {
+    const expectedHash = Buffer.from(verificationHash(user.id, destination, code), "utf8");
+    const actualHash = Buffer.from(String(current.hash || ""), "utf8");
+    valid = expectedHash.length === actualHash.length && crypto.timingSafeEqual(expectedHash, actualHash);
+  } else {
+    valid = await (req.app.locals.checkVerificationSms || checkSmsCode)(destination, code);
+  }
   if (!valid) {
     await User.updateOne({ _id: user._id, "verification.sentAt": current.sentAt }, { $inc: { "verification.attempts": 1 } });
     throw httpError(400, "Mã xác thực không đúng.");
