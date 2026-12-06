@@ -4,11 +4,13 @@ import mongoose from "mongoose";
 import crypto from "node:crypto";
 import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { Court } from "../models/Court.js";
+import { User } from "../models/User.js";
 import { requireAuth } from "../middleware/auth.js";
 import { getSlotPrice, isFutureSlot, validateBooking } from "../lib/slots.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 import { generateDynamicVietQrDataUrl, getPaymentConfig } from "../lib/vietqr.js";
 import { createNotificationsForBookings, publishBookingNotifications } from "../lib/booking-notifications.js";
+import { cartFingerprint } from "../lib/cart-draft.js";
 
 const PAYMENT_HOLD_MS = 30 * 60 * 1000;
 
@@ -27,7 +29,11 @@ const claimLimit = rateLimit({
   legacyHeaders: false,
   message: { message: "Bạn thao tác xác nhận quá nhiều lần, vui lòng chờ." },
 });
-bookingsRouter.use(requireAuth);
+bookingsRouter.use(requireAuth, (req, _res, next) => {
+  if (req.get("X-Cart-User") && req.get("X-Cart-User") !== String(req.user._id))
+    return next(httpError(409, "Tài khoản đăng nhập đã thay đổi. Vui lòng tải lại trang."));
+  next();
+});
 
 bookingsRouter.get("/mine", async (req, res) => {
   const bookings = await Booking.find({
@@ -114,6 +120,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
     (a, b) =>
       a.subCourt.localeCompare(b.subCourt, "vi") || a.startMinute - b.startMinute,
   );
+  const draftFingerprint = cartFingerprint(String(court._id), date, requestedItems);
 
   await releaseExpiredPendingBookings({ court: court._id, date });
   const paymentConfig = getPaymentConfig();
@@ -142,6 +149,10 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
       );
       if (isExactSameSlots) {
         const reuseCode = existingSorted[0].bookingCode;
+        await User.updateOne(
+          { _id: req.user._id, deletedAt: null, "cartDraft.fingerprint": draftFingerprint },
+          { $set: { "cartDraft.bookingCode": reuseCode } },
+        );
         if (existingSorted[0].note !== cleanNote) {
           await Booking.updateMany(
             { user: req.user._id, bookingCode: reuseCode, status: "pending_payment" },
@@ -205,6 +216,11 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
           note: cleanNote,
         })),
         { session, ordered: true },
+      );
+      await User.updateOne(
+        { _id: req.user._id, deletedAt: null, "cartDraft.fingerprint": draftFingerprint },
+        { $set: { "cartDraft.bookingCode": bookingCode } },
+        { session },
       );
       notifications = await createNotificationsForBookings(bookings, "booking_created", session);
     });
@@ -395,57 +411,6 @@ bookingsRouter.patch("/:id/cancel", async (req, res) => {
   res.json({ booking: updated });
 });
 
-bookingsRouter.put("/:id", async (req, res) => {
-  if (!validateObjectId(req.params.id))
-    throw httpError(404, "Không tìm thấy lịch đặt.");
-  const booking = await Booking.findOne({
-    _id: req.params.id,
-    user: req.user._id,
-    status: "confirmed",
-    source: { $ne: "owner_lock" },
-  });
-  if (!booking) throw httpError(404, "Không tìm thấy lịch đặt.");
-  if (booking.cancellationRequestedAt)
-    throw httpError(409, "Không thể đổi giờ khi lịch đang chờ xác nhận hủy.");
-  if (!isFutureSlot(booking.date, booking.startMinute))
-    throw httpError(400, "Không thể sửa lịch đã bắt đầu.");
-  const court = await Court.findOne({ _id: booking.court, active: true });
-  if (!court) throw httpError(404, "Sân không còn hoạt động.");
-  const { date, startMinute, subCourt } = req.body ?? {};
-  const courtSubCourts =
-    Array.isArray(court.subCourts) && court.subCourts.length
-      ? court.subCourts
-      : ["Sân 1"];
-  const nextSubCourt =
-    subCourt !== undefined
-      ? String(subCourt).trim()
-      : booking.subCourt || courtSubCourts[0];
-  if (!courtSubCourts.includes(nextSubCourt))
-    throw httpError(400, "Sân con không hợp lệ.");
-  try {
-    validateBooking({
-      date,
-      starts: [startMinute],
-      openMinute: court.openMinute,
-      closeMinute: court.closeMinute,
-    });
-  } catch (error) {
-    throw httpError(400, error.message);
-  }
-  const nextPrice = getSlotPrice(court, date, startMinute);
-  if (booking.paymentStatus === "paid" && nextPrice > booking.price) {
-    throw httpError(409, "Không thể đổi sang khung giờ có giá cao hơn sau khi đã thanh toán.");
-  }
-  const updated = await Booking.findOneAndUpdate(
-    { _id: booking._id, user: req.user._id, status: "confirmed", cancellationRequestedAt: null },
-    {
-      date,
-      startMinute,
-      subCourt: nextSubCourt,
-      price: nextPrice,
-    },
-    { new: true, runValidators: true },
-  );
-  if (!updated) throw httpError(409, "Lịch đặt đã thay đổi. Vui lòng tải lại.");
-  res.json({ booking: updated });
+bookingsRouter.put("/:id", (_req, _res, next) => {
+  next(httpError(403, "Chỉ quản trị viên được đổi giờ sau khi đặt sân."));
 });

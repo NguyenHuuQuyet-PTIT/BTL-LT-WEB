@@ -24,8 +24,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { api } from "../lib/api";
-import { PENDING_CHECKOUT_KEY, cartFingerprint, loadPendingCheckout, savePendingCheckout } from "../lib/pendingCheckout";
-import { clearCart, store } from "../store";
+import { cartFingerprint } from "../lib/pendingCheckout";
+import { clearCart, refreshCartScope, store } from "../store";
 import BrandIcon from "./BrandIcon";
 
 export function Layout() {
@@ -41,23 +41,22 @@ export function Layout() {
   const { pathname, state } = useLocation();
   const navigationType = useNavigationType();
   useEffect(() => {
-    if (!user?.id || !fingerprint) return;
+    const pending = cart.checkout;
+    if (!user?.id || !fingerprint || cart.scope !== user.id || pending?.userId !== user.id || pending.fingerprint !== fingerprint) return;
     let active = true;
     let checking = false;
     async function syncPayment() {
-      const pending = loadPendingCheckout(fingerprint);
-      if (!active || checking || !pending || (pending.userId && pending.userId !== user.id)) return;
+      if (!active || checking) return;
       checking = true;
       try {
-        const payment = await api(`/bookings/group/${encodeURIComponent(pending.bookingCode)}/payment`, { portal: "customer" });
+        const payment = await api(`/bookings/group/${encodeURIComponent(pending.bookingCode)}/payment`, { portal: "customer", headers: { "X-Cart-User": user.id } });
         if (!active || payment.paymentStatus !== "paid" || payment.status !== "confirmed") return;
-        const current = loadPendingCheckout(fingerprint);
-        if (current?.bookingCode !== pending.bookingCode || current?.userId !== pending.userId || cartFingerprint(store.getState().cart) !== fingerprint) return;
-        savePendingCheckout(null);
+        const current = store.getState().cart;
+        if (current.scope !== user.id || current.checkout?.bookingCode !== pending.bookingCode || cartFingerprint(current) !== fingerprint) return;
         dispatch(clearCart());
         if (pathname === "/cart") navigate(`/bookings?success=1&code=${encodeURIComponent(pending.bookingCode)}`);
-      } catch {
-        /* Keep the cart until the server confirms payment. */
+      } catch (error) {
+        if (active && [404, 410].includes(error.status)) refreshCartScope(user.id);
       } finally {
         checking = false;
       }
@@ -65,22 +64,17 @@ export function Layout() {
     const onVisible = () => {
       if (document.visibilityState === "visible") syncPayment();
     };
-    const onStorage = (event) => {
-      if (event.key === PENDING_CHECKOUT_KEY) syncPayment();
-    };
     syncPayment();
     const timer = setInterval(syncPayment, 3000);
     window.addEventListener("focus", onVisible);
-    window.addEventListener("storage", onStorage);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       active = false;
       clearInterval(timer);
       window.removeEventListener("focus", onVisible);
-      window.removeEventListener("storage", onStorage);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [user?.id, fingerprint, pathname, dispatch, navigate]);
+  }, [user?.id, fingerprint, cart.scope, cart.checkout?.bookingCode, pathname, dispatch, navigate]);
   useEffect(() => {
     const preserveHome =
       pathname === "/" &&

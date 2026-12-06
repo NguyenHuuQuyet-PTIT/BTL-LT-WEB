@@ -434,6 +434,8 @@ authRouter.post("/reset-password", verificationCheckLimit, async (req, res) => {
 
 authRouter.post("/logout", async (req, res) => {
   const session = await resolveAuthUser(req);
+  if (session.user && req.get("X-Auth-User") && req.get("X-Auth-User") !== String(session.user._id))
+    throw httpError(409, "Tài khoản đăng nhập đã thay đổi. Vui lòng tải lại trang.");
   if (session.user && session.tokenId) {
     await RevokedSession.updateOne(
       { _id: session.tokenId }, { $setOnInsert: { expiresAt: session.tokenExpiresAt } }, { upsert: true },
