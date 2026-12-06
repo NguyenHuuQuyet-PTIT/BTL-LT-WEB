@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { httpError } from "../lib/http.js";
+import { estimateIpProvince } from "../lib/ip-weather.js";
 import { validateDate, vietnamNowParts } from "../lib/slots.js";
 import { weatherProvinceFor } from "../../shared/weather-provinces.js";
 
@@ -62,8 +63,11 @@ async function resolvePlace(city, district, signal) {
   const isProvince = province && placeKey(province.name) === cityKey;
   const name = Object.hasOwn(placeNames, cityKey) ? placeNames[cityKey] : isProvince ? province.locality : city;
   const matches = await findPlaces(name, signal);
-  return matches.find((place) => placeKey(place.admin1) === cityKey) || matches[0] ||
-    (isProvince ? { name: province.locality, latitude: province.latitude, longitude: province.longitude } : undefined);
+  const sameProvince = matches.find((place) => placeKey(place.admin1) === cityKey ||
+    (province && weatherProvinceFor(place.admin1)?.name === province.name));
+  return sameProvince || (isProvince
+    ? { name: province.locality, latitude: province.latitude, longitude: province.longitude }
+    : matches[0]);
 }
 
 function offsetDate(date, days) {
@@ -213,22 +217,9 @@ export function createWeatherRouter() {
     if (req.get("Sec-Fetch-Site") === "cross-site") throw httpError(403, "Yêu cầu không hợp lệ.");
     if (process.env.VERCEL !== "1" || req.get("x-vercel-ip-country") !== "VN") return res.status(204).end();
 
-    let city = "";
-    try { city = decodeURIComponent(req.get("x-vercel-ip-city") || "").trim(); }
-    catch { /* Coordinates may still be available. */ }
-    if (city.length > 80 || !validLocationChars.test(city)) city = "";
-
-    const latitude = Number(req.get("x-vercel-ip-latitude")?.trim() || NaN);
-    const longitude = Number(req.get("x-vercel-ip-longitude")?.trim() || NaN);
-    const hasCoordinates = Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
-      Number.isFinite(longitude) && longitude >= -180 && longitude <= 180 && (latitude !== 0 || longitude !== 0);
-    if (!hasCoordinates && !weatherProvinceFor(city)) return res.status(204).end();
-
-    return res.json({
-      countryCode: "VN",
-      city,
-      ...(hasCoordinates ? { latitude: Math.round(latitude * 100) / 100, longitude: Math.round(longitude * 100) / 100 } : {}),
-    });
+    const city = estimateIpProvince(req.get("x-vercel-ip-city"), req.get("x-vercel-ip-country-region"));
+    if (!city) return res.status(204).end();
+    return res.json({ countryCode: "VN", city });
   });
 
   router.post("/nearby", rateLimit({

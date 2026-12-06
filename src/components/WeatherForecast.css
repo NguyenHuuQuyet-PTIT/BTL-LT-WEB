@@ -125,6 +125,31 @@
   font-weight: 700;
 }
 .weather-place > svg { flex: none; color: #514dc4; }
+.weather-location-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  margin: -3px 0 12px;
+  font-size: 12px;
+  color: #475672;
+}
+.weather-location-controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  color: #304b87;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.weather-location-controls button:disabled { opacity: .65; cursor: wait; }
+.weather-location-controls small { flex-basis: 100%; font-size: inherit; }
 .weather-place .city-picker { position: relative; margin-left: auto; min-width: 0; border: 0; background: transparent; }
 .weather-place .city-picker-trigger {
   width: clamp(145px, 44vw, 208px);
