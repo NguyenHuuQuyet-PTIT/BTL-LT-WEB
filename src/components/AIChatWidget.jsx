@@ -277,7 +277,7 @@ export default function AIChatWidget() {
   return (
     <>
     {trail && <svg className="ai-chat-trail" aria-hidden="true"><line className="ai-chat-trail-glow" {...trail} pathLength="100" /><line className="ai-chat-trail-line" {...trail} pathLength="100" /></svg>}
-    <div ref={widgetRef} className={`ai-chat-widget is-${side}${dragPosition && !snapping ? " is-dragging" : ""}${snapping ? " is-snapping" : ""}`}
+    <div ref={widgetRef} className={`ai-chat-widget is-${side}${management ? " is-management" : ""}${dragPosition && !snapping ? " is-dragging" : ""}${snapping ? " is-snapping" : ""}`}
       style={dragPosition ? { right: dragPosition.right, left: "auto", bottom: dragPosition.bottom } : undefined}>
       {open && <section id="ai-chat-panel" className="ai-chat-panel" aria-label="Trợ lý Mân Đàn.FC"
         onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.preventDefault(); closeChat(); } }}>
@@ -297,7 +297,7 @@ export default function AIChatWidget() {
         <form className="ai-chat-composer" onSubmit={sendMessage}>
           <textarea ref={composerRef} value={draft} onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}
-            maxLength={1200} rows={1} placeholder="Hỏi về sân, thời tiết, đặt lịch..." aria-label="Tin nhắn gửi trợ lý" />
+            maxLength={1200} rows={1} placeholder={management ? "Hỏi về lịch sân, doanh thu, giải đấu..." : "Hỏi về sân, thời tiết, đặt lịch..."} aria-label="Tin nhắn gửi trợ lý" />
           <button type="submit" disabled={busy || !draft.trim()} aria-label="Gửi tin nhắn"><Send size={18} /></button>
         </form>
       </section>}
