@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Facebook,
+  HeartHandshake,
   LogOut,
   Mail,
   Menu,
@@ -33,6 +34,7 @@ import BrandIcon from "./BrandIcon";
 import AIChatWidget from "./AIChatWidget";
 import WeatherForecast from "./WeatherForecast";
 import { WeatherProvider } from "./WeatherContext";
+import ProjectSupportDialog from "./ProjectSupportDialog";
 import "./CustomerNavigation.css";
 
 export function Layout() {
@@ -48,6 +50,7 @@ function CustomerLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [googleNotice, setGoogleNotice] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const accountMenuRef = useRef(null);
   const navigate = useNavigate();
   const { pathname, state } = useLocation();
@@ -174,6 +177,11 @@ function CustomerLayout() {
               <span className="customer-nav-icon"><Trophy size={17} aria-hidden="true" /></span><span className="customer-nav-label">Giải đấu</span>
             </NavLink>
             <div className="weather-desktop"><WeatherForecast /></div>
+            <button type="button" className="customer-nav-link project-support-trigger" data-topic="support"
+              aria-haspopup="dialog" onClick={() => setSupportOpen(true)}>
+              <span className="customer-nav-icon"><HeartHandshake size={17} aria-hidden="true" /></span>
+              <span className="customer-nav-label">Ủng hộ dự án</span>
+            </button>
             {!user && (
               <Link
                 className="mobile-login"
@@ -186,6 +194,10 @@ function CustomerLayout() {
           </nav>
           <div className="header-actions">
             <div className="weather-mobile"><WeatherForecast /></div>
+            <button type="button" className="project-support-mobile" aria-label="Ủng hộ dự án" aria-haspopup="dialog"
+              onClick={() => { setMenuOpen(false); setSupportOpen(true); }}>
+              <HeartHandshake size={19} aria-hidden="true" />
+            </button>
             <Link
               className="cart-link"
               to="/cart"
@@ -240,6 +252,8 @@ function CustomerLayout() {
           </div>
         </div>
       </header>
+      <ProjectSupportDialog key={user?.id || "guest"} scope={user?.id || "guest"}
+        open={supportOpen} onClose={() => setSupportOpen(false)} defaultName={user?.name} />
       <main>
         <Outlet />
       </main>
