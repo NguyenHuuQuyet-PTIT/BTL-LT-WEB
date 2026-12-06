@@ -2,7 +2,7 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { requireAuth, requireManager, resolveAuthUser } from "../middleware/auth.js";
 import { Booking } from "../models/Booking.js";
-import { Court } from "../models/Court.js";
+import { Court, bookableCourt } from "../models/Court.js";
 import { Tournament } from "../models/Tournament.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 import { isFutureSlot, vietnamNowParts } from "../lib/slots.js";
@@ -109,7 +109,7 @@ tournamentsRouter.use("/manage", (_req, res, next) => {
 }, requireAuth, requireManager, manage);
 
 manage.get("/", async (req, res) => {
-  const courts = await Court.find(managedCourtScope(req)).select("name active sport subCourts openMinute closeMinute").sort({ name: 1 }).lean();
+  const courts = await Court.find({ ...managedCourtScope(req), ...bookableCourt }).select("name active sport subCourts openMinute closeMinute").sort({ name: 1 }).lean();
   const managedCourts = { court: { $in: courts.map((court) => court._id) } };
   const ownership = req.user.role === "admin" ? { $or: [managedCourts, { isDemo: true, court: null }] } : managedCourts;
   const tournaments = await Tournament.find({ ...listedTournamentFilter, ...ownership })
@@ -135,7 +135,7 @@ export function tournamentSettings(body = {}) {
 manage.post("/", async (req, res) => {
   const { courtId, ...settings } = tournamentSettings(req.body);
   const tournament = await withTournamentTransaction(async (session) => {
-    const court = await findManagedCourt({ _id: courtId, active: true, ...managedCourtScope(req) }, session);
+    const court = await findManagedCourt({ _id: courtId, active: true, ...managedCourtScope(req), ...bookableCourt }, session);
     if (!court) throw httpError(404, "Không tìm thấy sân đang hoạt động thuộc quyền quản lý của bạn.");
     const [created] = await Tournament.create([{
       court: court._id, sport: court.sport, venueName: court.name,
@@ -152,7 +152,7 @@ manage.post("/:id/complete", async (req, res) => {
   const tournament = await withTournamentTransaction(async (session) => {
     const { tournament } = await getManagedTournament(req, session);
     if (!tournament.isDemo) throw httpError(409, "Giải đấu đã được hoàn thiện.");
-    const court = await findManagedCourt({ _id: courtId, active: true, sport: tournament.sport, ...managedCourtScope(req) }, session);
+    const court = await findManagedCourt({ _id: courtId, active: true, sport: tournament.sport, ...managedCourtScope(req), ...bookableCourt }, session);
     if (!court) throw httpError(404, "Không tìm thấy sân đang hoạt động phù hợp với môn thể thao.");
     Object.assign(tournament, settings, { court: court._id, venueName: court.name,
       venueAddress: [court.address, court.address?.includes(court.city) ? "" : court.city].filter(Boolean).join(", "), isDemo: false });

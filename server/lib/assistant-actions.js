@@ -18,7 +18,7 @@ const missing = (message) => ({ reply: message });
 
 async function courtForName(user, name) {
   if (typeof name !== "string" || !name.trim() || name.length > 100) return null;
-  const courts = await Court.find(courtScope(user)).select("name active sport city address subCourts openMinute closeMinute").lean();
+  const courts = await Court.find(courtScope(user)).select("name active sport city address subCourts openMinute closeMinute directoryOnly").lean();
   const matches = courts.filter((court) => normalize(court.name) === normalize(name));
   return matches.length === 1 ? matches[0] : null;
 }
@@ -43,6 +43,7 @@ export async function proposeAction(req, kind, args) {
     if (court.active === args.visible) return missing(args.visible ? "Sân này đã đang hiển thị." : "Sân này đã đang ẩn.");
     return saveProposal(req, court, "visibility", { visible: args.visible }, { visible: args.visible });
   }
+  if (court.directoryOnly) return missing("Sân tra cứu chưa mở lịch đặt trên hệ thống.");
   if (kind === "propose_tournament") {
     let settings;
     try { settings = tournamentSettings({ ...args, courtId: String(court._id) }); }
@@ -96,6 +97,7 @@ export async function confirmAction(req, id) {
       if (!user || !["owner", "admin"].includes(user.role)) throw httpError(403, "Quyền quản lý đã thay đổi. Vui lòng đăng nhập lại.");
       const court = await Court.findOneAndUpdate({ _id: proposal.court, ...courtScope(user) }, { $inc: { __v: 1 } }, { session, timestamps: false }).lean();
       if (!court) throw httpError(404, "Không tìm thấy sân thuộc quyền quản lý.");
+      if (court.directoryOnly && proposal.action !== "visibility") throw httpError(409, "Sân tra cứu chưa mở lịch đặt trên hệ thống.");
       const data = proposal.payload;
       if (proposal.action === "visibility") {
         if (court.active === data.visible) throw httpError(409, "Trạng thái sân đã thay đổi. Hãy tạo đề xuất mới.");

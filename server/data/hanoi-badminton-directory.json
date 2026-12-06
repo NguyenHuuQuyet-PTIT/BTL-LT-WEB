@@ -1,0 +1,386 @@
+[
+  {
+    "key": "san-cau-long-vina-badminton-tong-cuc-5-thanh-tri-ha-noi",
+    "name": "Sân cầu lông Vina Badminton - Tổng Cục 5",
+    "district": "Thanh Trì",
+    "address": "Đ. Số 1, Tổng Cục 5, Xã Tân Triều, Huyện Thanh Trì, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-hg-thanh-tri-ha-noi",
+    "name": "Sân cầu lông HG",
+    "district": "Thanh Trì",
+    "address": "Ng. 512 Đ. Ngọc Hồi, Xã Vĩnh Quỳnh, Huyện Thanh Trì, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-3t-thanh-tri-ha-noi",
+    "name": "Sân cầu lông 3T",
+    "district": "Thanh Trì",
+    "address": "96 Đ. Tựu Liệt, Tt Văn Điển, Huyện Thanh Trì, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-1991-club-thanh-tri-ha-noi",
+    "name": "Sân Cầu Lông 1991 Club",
+    "district": "Thanh Trì",
+    "address": "286 Đ.Nguyễn Xiển, Triều Khúc, Thanh Trì, Huyện Thanh Trì, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-us-badminton-trinh-van-bo-bac-tu-liem-ha-noi",
+    "name": "Sân cầu lông US Badminton Trịnh Văn Bô",
+    "district": "Bắc Từ Liêm",
+    "address": "Cụm công nghiệp vừa và nhỏ Từ Liêm, Đ.Cn 3, Phường Minh Khai, Quận Bắc Từ Liêm, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-hh-hoang-huy-bac-tu-liem-ha-noi",
+    "name": "Sân cầu lông HH (Hoàng Huy)",
+    "district": "Bắc Từ Liêm",
+    "address": "451 Ng. 68 Đ.Phú Diễn, Phường Phú Diễn, Quận Bắc Từ Liêm, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-thcs-phu-do-nam-tu-liem-ha-noi",
+    "name": "Sân cầu lông THCS Phú Đô",
+    "district": "Nam Từ Liêm",
+    "address": "2Q6C+V6V, làng Phú Đô, Phường Phú Đô, Quận Nam Từ Liêm, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-tay-mo-nam-tu-liem-ha-noi",
+    "name": "Sân cầu lông Tây Mỗ",
+    "district": "Nam Từ Liêm",
+    "address": "Trường CĐ công nghệ cao - Hà nội, Nhuệ Giang, Tây Mỗ, Phường Xuân Phương, Quận Nam Từ Liêm, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-402-phuc-dien-nam-tu-liem-ha-noi",
+    "name": "Sân cầu lông 402 Phúc Diễn",
+    "district": "Nam Từ Liêm",
+    "address": "402 Phúc Diễn, Xuân Phương, Phường Xuân Phương, Quận Nam Từ Liêm, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-atus-badminton-ha-dong-ha-noi",
+    "name": "Sân Cầu Lông ATUS Badminton",
+    "district": "Hà Đông",
+    "address": "52 Đ. Hữu Hưng, Dương Nội, Hà Đông, Hà Nội, Phường Dương Nội, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-to-9-dong-mai-ha-dong-ha-noi",
+    "name": "Sân Cầu Lông tổ 9 Đồng Mai",
+    "district": "Hà Đông",
+    "address": "Tổ 9, Y Sơn, Phường Đồng Mai, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-la-duong-sports-ha-dong-ha-noi",
+    "name": "Sân cầu lông La Dương Sports",
+    "district": "Hà Đông",
+    "address": "321 Đt72, La Dương, Phường Dương Nội, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-truong-tieu-hoc-le-quy-don-ha-dong-ha-noi",
+    "name": "Sân Cầu Lông Trường Tiểu Học Lê Quý Đôn",
+    "district": "Hà Đông",
+    "address": "Xp8R+7Jc, Dương Kinh, Phường Dương Nội, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-ba-la-ha-dong-ha-noi",
+    "name": "Sân Cầu Lông Ba La",
+    "district": "Hà Đông",
+    "address": "44 P. Ba La, Phường Phú Lương, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-quoc-viet-badminton-ha-dong-ha-noi",
+    "name": "Sân Cầu Lông Quốc Việt Badminton",
+    "district": "Hà Đông",
+    "address": "948 Đ. Quang Trung, Phường Quang Trung, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-qvbadminton-usilk-ha-dong-ha-noi",
+    "name": "Sân Cầu Lông QVBadminton Usilk",
+    "district": "Hà Đông",
+    "address": "chung cư Usilk 101, Khu đô thị Văn Khê, Phường La Khê, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-dinh-lang-long-bien-ha-noi",
+    "name": "Sân Cầu Lông Đình Làng",
+    "district": "Long Biên",
+    "address": "6 P. Lệ Mật, Phường Việt Hưng, Quận Long Biên, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-thinh-liet-hoang-mai-ha-noi",
+    "name": "Sân Cầu Lông Thịnh Liệt",
+    "district": "Hoàng Mai",
+    "address": "Uỷ ban nhân dân, Giáp Nhị, Phường Thịnh Liệt, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-ac-32-dai-tu-hoang-mai-ha-noi",
+    "name": "Sân Cầu Lông A&C 32 Đại Từ",
+    "district": "Hoàng Mai",
+    "address": "32 P. Đại Từ, Phường Đại Kim, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "key": "clb-cau-long-hai-lam-hoang-mai-ha-noi",
+    "name": "CLB Cầu Lông Hải Lâm",
+    "district": "Hoàng Mai",
+    "address": "100 P. Yên Duyên, Phường Yên Sở, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-duc-thao-hoang-mai-ha-noi",
+    "name": "Sân Cầu Lông Đức Thảo",
+    "district": "Hoàng Mai",
+    "address": "18 Đ. Tam Trinh, Phường Mai Động, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-thph-xuan-dinh-bac-tu-liem-ha-noi",
+    "name": "Sân Cầu Lông THPH Xuân Đỉnh",
+    "district": "Bắc Từ Liêm",
+    "address": "176 Đ. Xuân Đỉnh, Phường Xuân Đỉnh, Quận Bắc Từ Liêm, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-12-khuat-duy-tien-thanh-xuan-ha-noi",
+    "name": "Sân Cầu Lông 12 Khuất Duy Tiến",
+    "district": "Thanh Xuân",
+    "address": "12 Khuất Duy Tiến, Phường Thanh Xuân Trung, Quận Thanh Xuân, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-41-phuong-liet-thanh-xuan-ha-noi",
+    "name": "Sân Cầu Lông 41 Phương Liệt",
+    "district": "Thanh Xuân",
+    "address": "41 P. Phương Liệt, Phường Phương Liệt, Quận Thanh Xuân, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-truong-cap-3-quang-trung-dong-da-ha-noi",
+    "name": "Sân Cầu Lông Trường Cấp 3 Quang Trung",
+    "district": "Đống Đa",
+    "address": "178 Đ. Láng, Phường Thịnh Quang, Quận Đống Đa, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-hk-sport-hoan-kiem-ha-noi",
+    "name": "Sân Cầu Lông HK Sport",
+    "district": "Hoàn Kiếm",
+    "address": "223 Đ. Hồng Hà, Phường Phúc Tân, Quận Hoàn Kiếm, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-nha-thi-dau-dai-hoc-thuy-loi-dong-da-ha-noi",
+    "name": "Sân Cầu Lông Nhà Thi Đấu Đại học Thủy Lợi",
+    "district": "Đống Đa",
+    "address": "2R4H+394, Ng. 95 P. Chùa Bộc, Phường Trung Liệt, Quận Đống Đa, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-fleet-badminton-court-dong-da-ha-noi",
+    "name": "Sân Cầu Lông Fleet Badminton court",
+    "district": "Đống Đa",
+    "address": "2R6G+Mw5, Phường Nam Đồng, Quận Đống Đa, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-nha-van-hoa-phuong-mai-dich-cau-giay-ha-noi",
+    "name": "Sân Cầu Lông Nhà Văn Hóa Phường Mai Dịch",
+    "district": "Cầu Giấy",
+    "address": "1 P. Trần Bình, Mai Dịch, Phường Mai Dịch, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-truong-cao-dang-thuong-mai-du-lich-ha-noi-cau-giay-ha-noi",
+    "name": "Sân Cầu Lông, Trường Cao đẳng Thương mại & Du lịch Hà Nội",
+    "district": "Cầu Giấy",
+    "address": "43/26 P. Doãn Kế Thiện, Tổ Dân Phố Số 18, Phường Dịch Vọng Hậu, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-hoc-vien-chinh-tri-ho-chi-minh-cau-giay-ha-noi",
+    "name": "Sân Cầu Lông Học Viện Chính Trị Hồ Chí Minh",
+    "district": "Cầu Giấy",
+    "address": "P. Phạm Tuấn Tài, Phường Dịch Vọng, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-minh-toan-cau-giay-ha-noi",
+    "name": "Sân Cầu Lông Minh Toàn",
+    "district": "Cầu Giấy",
+    "address": "86 P. Dương Đình Nghệ, Phường Yên Hòa, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "key": "cau-lac-bo-tennis-cau-long-cau-giay-ha-noi",
+    "name": "Câu Lạc Bộ Tennis - Cầu Lông",
+    "district": "Cầu Giấy",
+    "address": "123 P. Hoàng Ngân, Phường Trung Hòa, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-tvc-cau-giay-ha-noi",
+    "name": "Sân Cầu Lông TVC",
+    "district": "Cầu Giấy",
+    "address": "2Qgp+8Wf, Ng. 9 Phạm Văn Bạch, Phường Yên Hòa, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "key": "nha-thi-dau-dai-hoc-su-pham-ha-noi-cau-giay-ha-noi",
+    "name": "Nhà Thi Đấu Đại Học Sư Phạm Hà Nội",
+    "district": "Cầu Giấy",
+    "address": "cổng, 136, Xuân Thủy, 2 Trường Đại học Sư phạm Hà Nội, Phường Dịch Vọng Hậu, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "key": "trung-tam-day-cau-long-duc-thao-cs2-ba-dinh-ha-noi",
+    "name": "Trung Tâm Dạy Cầu Lông Đức Thảo CS2",
+    "district": "Ba Đình",
+    "address": "52 P. Tân Ấp, Phường Phúc Xá, Quận Ba Đình, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-black-pink-co-so-dinh-cong-hoang-mai-ha-noi",
+    "name": "Sân cầu lông Black Pink - Cơ sở Định Công",
+    "district": "Hoàng Mai",
+    "address": "120 Định Công, Phường Định Công, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-bach-dang-hoan-kiem-ha-noi",
+    "name": "Sân Cầu lông Bạch Đằng",
+    "district": "Hoàn Kiếm",
+    "address": "44 Hàm Tử Quan, Phường Chương Dương Độ, Quận Hoàn Kiếm, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-tran-dai-nghia-hai-ba-trung-ha-noi",
+    "name": "Sân Cầu Lông Trần Đại Nghĩa",
+    "district": "Hai Bà Trưng",
+    "address": "72 P. Trần Đại Nghĩa, Phường Đồng Tâm, Quận Hai Bà Trưng, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-an-duong-tay-ho-ha-noi",
+    "name": "Sân cầu lông An Dương",
+    "district": "Tây Hồ",
+    "address": "10 ngách 35 Ng. 76 An Dương, Phường Yên Phụ, Quận Tây Hồ, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-31-htm-cau-giay-ha-noi",
+    "name": "Sân cầu lông 31 HTM",
+    "district": "Cầu Giấy",
+    "address": "31 P. Trần Bình, Phường Mai Dịch, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-to-12-phuong-nghia-do-cau-giay-ha-noi",
+    "name": "Sân cầu lông tổ 12 phường Nghĩa Đô",
+    "district": "Cầu Giấy",
+    "address": "Sâu trong, Ngõ 78, Đường Võ Chí Công, Phường Nghĩa Đô, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-dien-luc-cau-giay-ha-noi",
+    "name": "Sân cầu lông điện lực",
+    "district": "Cầu Giấy",
+    "address": "235 Hoàng Quốc Việt, Khu tập thể Nghĩa Tân, Phường Nghĩa Tân, Quận Cầu Giấy, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-ha-cau-ha-dong-ha-noi",
+    "name": "Sân cầu lông Hà Cầu",
+    "district": "Hà Đông",
+    "address": "Xq8H+Fwg, Phường Hà Cầu, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-la-khe-ha-dong-ha-noi",
+    "name": "Sân cầu lông La Khê",
+    "district": "Hà Đông",
+    "address": "Xq96+Q2J, làng La Khê, Phường La Khê, Quận Hà Đông, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-gia-dinh-1980-dong-da-ha-noi",
+    "name": "Sân Cầu Lông Gia Đình 1980",
+    "district": "Đống Đa",
+    "address": "Sân 3 - Nhà Thể Dục Trường Học Viện Ngân Hàng, Chùa Bộc, Phường Trung Liệt, Quận Đống Đa, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-trung-tam-bong-ban-cau-long-duy-hung-ba-dinh-ha-noi",
+    "name": "Sân cầu lông Trung Tâm Bóng Bàn - Cầu Lông Duy Hưng",
+    "district": "Ba Đình",
+    "address": "120 P. Đốc Ngữ, Phường Vĩnh Phúc, Quận Ba Đình, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-aurora-badminton-co-so-1-hoang-mai-ha-noi",
+    "name": "Sân Cầu Lông Aurora Badminton Cơ sở 1",
+    "district": "Hoàng Mai",
+    "address": "Sân Cầu lông Nhà thi đấu Đền Lừ Hồ, Đền Lừ 3, Phường Hoàng Văn Thụ, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-nguyen-khoai-hoang-mai-ha-noi",
+    "name": "Sân cầu lông Nguyễn Khoái",
+    "district": "Hoàng Mai",
+    "address": "658 Nguyễn Khoái, Phường Thanh Trì, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-quoc-viet-hoang-mai-ha-noi",
+    "name": "Sân cầu lông Quốc Việt",
+    "district": "Hoàng Mai",
+    "address": "104 P. Nguyễn An Ninh, Phường Tương Mai, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-bang-b-hoang-mai-ha-noi",
+    "name": "Sân Cầu Lông Bằng B",
+    "district": "Hoàng Mai",
+    "address": "Ngõ 2 Phố Bằng B, Phường Hoàng Liệt, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-kdt-ao-sao-hoang-mai-ha-noi",
+    "name": "Sân cầu lông KĐT Ao Sào",
+    "district": "Hoàng Mai",
+    "address": "Xvf2+Pmg, đường TT5, Phường Thịnh Liệt, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-50-hoang-mai-ha-noi",
+    "name": "Sân cầu lông 50",
+    "district": "Hoàng Mai",
+    "address": "50 P. Nguyễn Duy Trinh, Phường Hoàng Liệt, Quận Hoàng Mai, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-lizunex-tu-liem-ha-noi",
+    "name": "Sân cầu lông Lizunex",
+    "district": "Nam Từ Liêm",
+    "address": "158 Đường Phú Diễn, Phường Cầu Diễn, Quận Nam Từ Liêm, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-tonkin-nam-tu-liem-ha-noi",
+    "name": "Sân cầu lông Tonkin",
+    "district": "Nam Từ Liêm",
+    "address": "Đường Âu Lạc 3, Phường Tây Mỗ, Quận Nam Từ Liêm, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-doan-thanh-nien-truong-thpt-khuong-dinh-thanh-xuan-ha-noi",
+    "name": "Sân cầu Lông Đoàn Thanh Niên Trường THPT Khương Đình",
+    "district": "Thanh Xuân",
+    "address": "29/78 P. Khương Hạ, Phường Khương Đình, Quận Thanh Xuân, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-vu-huu-thanh-xuan-ha-noi",
+    "name": "Sân Cầu Lông Vũ Hữu",
+    "district": "Thanh Xuân",
+    "address": "266 P. Vũ Hữu, Trung Văn, Phường Thanh Xuân Bắc, Quận Thanh Xuân, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-duong-song-2-lang-yen-ha-noi",
+    "name": "Sân Cầu Lông Đường Sông 2",
+    "district": "Hai Bà Trưng",
+    "address": "Công ty đường sông 2, phố Lãng yên, Phường Thanh Lương, Quận Hai Bà Trưng, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-quan-nhan-thanh-xuan-ha-noi",
+    "name": "Sân Cầu Lông Quan Nhân",
+    "district": "Thanh Xuân",
+    "address": "17 Ngõ 134 Quan Nhân, Phường Nhân Chính, Quận Thanh Xuân, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-31-khuong-ha-quan-thanh-xuan-ha-noi",
+    "name": "Sân cầu lông 31 Khương Hạ",
+    "district": "Thanh Xuân",
+    "address": "31 P. Khương Hạ, Khương Đình, Thanh Xuân, Hà Nội, Việt Nam, Phường Khương Đình, Quận Thanh Xuân, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-bop-pham-hong-thai-ba-dinh-ha-noi",
+    "name": "Sân Cầu Lông Bop Phạm Hồng Thái",
+    "district": "Ba Đình",
+    "address": "Nhà thể chất trường THPT Phạm Hồng Thái, 01 Nguyễn Văn Ngọc, Phường Cống Vị, Quận Ba Đình, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-quan-thanh-ba-dinh-ha-noi",
+    "name": "Sân cầu lông Quán Thánh",
+    "district": "Ba Đình",
+    "address": "115 Quán Thánh, Quận Ba Đình, Hà Nội, Ba Đình, Hà Nội, Phường Cống Vị, Quận Ba Đình, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-ban-co-yeu-chinh-phu-dong-da-ha-noi",
+    "name": "Sân cầu lông ban cơ yếu chính phủ",
+    "district": "Đống Đa",
+    "address": "107 Nguyễn Chí Thanh, Đống Đa, Hà Nội, Đống Đa, Hà Nội, Phường Cát Linh, Quận Đống Đa, Hà Nội"
+  },
+  {
+    "key": "san-cau-long-nha-thi-dau-cau-giay-quan-cau-giay-ha-noi",
+    "name": "Sân cầu lông nhà thi đấu Cầu Giấy",
+    "district": "Cầu Giấy",
+    "address": "35 P. Trần Quý Kiên, Dịch Vọng, Cầu Giấy, Hà Nội, Việt Nam, Phường Dịch Vọng, Quận Cầu Giấy, Hà Nội"
+  }
+]

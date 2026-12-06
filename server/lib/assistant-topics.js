@@ -3,6 +3,24 @@ export const normalizeMessage = (text) => String(text || "").normalize("NFD")
 
 export const stripControlChars = (value) => value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
 
+export function isShortAcknowledgement(message) {
+  const text = normalizeMessage(message).replace(/[^a-z0-9]+/g, " ").trim();
+  return /^(?:(?:da|vang) )?(?:ok(?:e|ay|ey|ie)?|duoc(?: roi| do)?|dong y|dung roi|chot|nhat tri|lay luon|da|vang|u|uh|um|uhm)(?: (?:nhe|nha|luon|di|a|ban))*$/.test(text);
+}
+
+export function refersToCourtRecommendation(message) {
+  const text = normalizeMessage(message).replace(/[^a-z0-9]+/g, " ").trim();
+  return /\b(?:(?:san|khung(?: gio)?|gio|ca|cai|muc) (?:ay|y|do|kia|vua (?:chon|goi y)|tren)|(?:dat|chon|lay|mo) (?:nhu|the) (?:tren|nay|do|ay)|(?:san|gio|khung gio) vua roi)\b/.test(text);
+}
+
+export function recentCourtRecommendation(history) {
+  return history.findLast(({ role, content }) => {
+    if (role !== "assistant") return false;
+    const text = normalizeMessage(content);
+    return /\b(?:goi y|de xuat|con trong)\b/.test(text) && /\bsan\b/.test(text);
+  })?.content || "";
+}
+
 export function chatHistory(value) {
   if (!Array.isArray(value)) return [];
   return value.slice(-8).flatMap((item) => {

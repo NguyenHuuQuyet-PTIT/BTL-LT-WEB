@@ -205,3 +205,5 @@
 @media (prefers-reduced-motion: reduce) {
   .court-detail-page .schedule-scroll-button { transition: none; }
 }
+.court-directory-image { margin: 0 0 16px; }
+.court-directory-image figcaption { margin-top: 6px; color: #52706b; font-size: .85rem; }

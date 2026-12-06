@@ -6,8 +6,9 @@ import { assistantQuota } from "../lib/assistant-quota.js";
 import { resolveAuthUser } from "../middleware/auth.js";
 import { forecastForAssistant } from "./weather.js";
 import { recommendCourts } from "../lib/recommendations.js";
-import { chatHistory, hasOutsideAssistantOutput, isClearlyOutsideWebsite, normalizeMessage, requestsManagementAccess, stripControlChars } from "../lib/assistant-topics.js";
+import { chatHistory, hasOutsideAssistantOutput, isClearlyOutsideWebsite, isShortAcknowledgement, normalizeMessage, recentCourtRecommendation, refersToCourtRecommendation, requestsManagementAccess, stripControlChars } from "../lib/assistant-topics.js";
 import { bookingRequest, findAssistantCourts, nearbyCourtRequest } from "../lib/assistant-courts.js";
+import { isFutureSlot, validateDate } from "../lib/slots.js";
 
 const defaultModel = "gpt-6-luna";
 const validModelPattern = /^[a-zA-Z0-9._:-]{1,80}$/;
@@ -36,6 +37,32 @@ function weatherFallback(forecast) {
   const current = forecast.date === new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()) && forecast.current
     ? `Hiện tại khoảng ${Math.round(forecast.current.temperature)}°C. ` : "";
   return `${current}Dự báo ngày ${day}/${month}/${year}: ${Math.round(forecast.day.min)}–${Math.round(forecast.day.max)}°C, xác suất mưa cao nhất ${Math.round(forecast.day.rain)}%. Dữ liệu Open-Meteo có thể thay đổi; bạn hãy kiểm tra lại trước giờ chơi.`;
+}
+
+function recommendationDiscovery(recommendations, { date, city, district, sport }) {
+  if (!Array.isArray(recommendations)) return null;
+  try {
+    validateDate(date);
+  } catch {
+    return null;
+  }
+  const courts = new Map();
+  for (const entry of recommendations.slice(0, 5)) {
+    if (!entry) continue;
+    const { court, slot } = entry;
+    if (typeof court?.name !== "string" || !validateObjectId(String(court._id)) || !SPORTS.includes(court.sport) ||
+        !slot || (slot.date ?? date) !== date || typeof slot.subCourt !== "string" || !slot.subCourt.trim() || slot.subCourt.length > 40 ||
+        ![slot.startMinute, slot.endMinute].every((minute) => Number.isInteger(minute) && minute % 30 === 0) ||
+        slot.startMinute < 0 || slot.endMinute > 1440 || slot.endMinute <= slot.startMinute || !isFutureSlot(date, slot.startMinute)) continue;
+    const id = String(court._id);
+    if (!courts.has(id)) courts.set(id, { _id: id, name: court.name, sport: court.sport, slots: [] });
+    courts.get(id).slots.push({ ...slot, date });
+  }
+  if (!courts.size) return null;
+  return {
+    reply: "Đây là các sân và khung giờ còn trống có dự báo phù hợp. Bạn chọn khung giờ bên dưới rồi bấm Mở để đặt sân nhé.",
+    discovery: { criteria: { date, city, area: district, sport }, courts: [...courts.values()] },
+  };
 }
 
 function providerError(status, error) {
@@ -97,28 +124,29 @@ export function createAssistantRouter({ getRecommendations = recommendCourts, di
     }
     const history = chatHistory(body.history);
     const discoveryContext = body.discoveryContext;
+    const acknowledgement = isShortAcknowledgement(message);
+    if (/^(?:cam on|thanks|thank you)(?: (?:ban|nhe|nha|nhieu))*[.!\s]*$/.test(normalized)) {
+      return res.set("Cache-Control", "no-store").json({ reply: "Bạn cứ nhắn mình khi cần tìm sân hoặc xem lịch nhé." });
+    }
     const weatherTopic = /\b(?:thoi tiet|du bao|troi mua|mua khong|kha nang mua|gio dep|nhiet do)\b/.test(normalized) || /\bmưa\b/iu.test(message);
     const previousUser = history.findLast((item) => item.role === "user")?.content || "";
     const previous = normalizeMessage(previousUser);
     const followup = /\b(?:kiem tra|ktra|xem|goi y|duoc khong|dc k|di|nua|the nao|hnay|hom nay)\b/.test(normalized);
     const relatedHistory = nearbyCourtRequest.test(previous) || /\b(?:san|dat|choi|gio|lich|thoi tiet|du bao|giai dau|tai khoan)\b/.test(previous);
-    const recommendationTopic = /\b(?:goi y|san nao|gio nao|gio dep|gio choi|tim san|phu hop|o dau|kiem tra|ktra)\b/.test(normalized) && ( /\bsan\b/.test(normalized) || relatedHistory );
+    const recommendationTopic = /\b(?:goi y|san nao|gio nao|gio dep|gio choi|tim san|phu hop|o dau|kiem tra|ktra)\b/.test(normalized) &&
+      (/\b(?:san|choi)\b/.test(normalized) || relatedHistory);
     const requestedSport = SPORTS.find((sport) => normalized.includes(sport.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase()));
     const websiteTopic = weatherTopic || bookingRequest.test(normalized) || nearbyCourtRequest.test(normalized) || /\b(?:san|lich dat|dat lich|huy lich|doi gio|don dat|tai khoan|mat khau|dang nhap|dang ky|xac thuc email|thanh toan|giai dau|doi nhom|doi choi|dong doi|gio hang|gio dat|lich su dat|thanh vien|web nay|website nay|man dan|xin chao|chao|hello|helo|he lo|hi)\b/.test(normalized);
+    const priorRecommendation = (acknowledgement || refersToCourtRecommendation(message)) && recentCourtRecommendation(history);
     const continueDiscovery = (discoveryContext && typeof discoveryContext === "object" && !Array.isArray(discoveryContext)) ||
-      (relatedHistory && normalized.length <= 100);
+      ((relatedHistory || priorRecommendation) && normalized.length <= 100);
+    const acknowledgementReply = { reply: "Bạn cứ gửi tên sân, khu vực hoặc giờ muốn chơi khi cần mình kiểm tra tiếp nhé." };
+    if (acknowledgement && !discoveryContext?.criteria && !priorRecommendation) {
+      return res.set("Cache-Control", "no-store").json(acknowledgementReply);
+    }
     if (!websiteTopic && !continueDiscovery) {
       return res.set("Cache-Control", "no-store").json({ reply: scopeReply });
     }
-    const apiKey = process.env.OPENAI_API_KEY?.trim();
-    if (!apiKey) {
-      throw httpError(503, "Chatbot chưa được cấu hình. Vui lòng liên hệ hỗ trợ.");
-    }
-    const model = process.env.OPENAI_MODEL?.trim() || defaultModel;
-    if (!validModelPattern.test(model)) {
-      throw httpError(502, "Mô hình AI đang được cấu hình không khả dụng. Vui lòng liên hệ hỗ trợ.");
-    }
-
     const ipKey = req.ip || "unknown";
     const activeCount = inFlightByIp.get(ipKey) || 0;
     if (activeCount >= maxConcurrentPerIp) {
@@ -130,8 +158,15 @@ export function createAssistantRouter({ getRecommendations = recommendCourts, di
       await assistantQuota.consume(ipKey);
       const discovery = await discoverCourts({ message, history, discoveryContext, weatherContext: body.weatherContext, courtId: body.courtId });
       if (discovery) return res.set("Cache-Control", "no-store").json(discovery);
+      if (acknowledgement) return res.set("Cache-Control", "no-store").json(acknowledgementReply);
       if (!websiteTopic && !(followup && relatedHistory)) {
         return res.set("Cache-Control", "no-store").json({ reply: "Bạn muốn xem sân, ngày hay khung giờ nào?" });
+      }
+      const apiKey = process.env.OPENAI_API_KEY?.trim();
+      if (!apiKey) throw httpError(503, "Chatbot chưa được cấu hình. Vui lòng liên hệ hỗ trợ.");
+      const model = process.env.OPENAI_MODEL?.trim() || defaultModel;
+      if (!validModelPattern.test(model)) {
+        throw httpError(502, "Mô hình AI đang được cấu hình không khả dụng. Vui lòng liên hệ hỗ trợ.");
       }
       let courtContext = "Không có trang sân cụ thể đang mở.";
       if (typeof body.courtId === "string" && validateObjectId(body.courtId)) {
@@ -170,9 +205,12 @@ export function createAssistantRouter({ getRecommendations = recommendCourts, di
       let recommendationsContext = "";
       if (recommendationTopic) {
         const selection = body.weatherContext && typeof body.weatherContext === "object" && !Array.isArray(body.weatherContext) ? body.weatherContext : {};
-        const verified = await getRecommendations({ city: selection.city || "", district: selection.district || "", date: selection.date,
+        const criteria = { city: selection.city || "", district: selection.district || "", date: selection.date,
           sport: requestedSport || (SPORTS.includes(selection.sport) ? selection.sport : ""),
-          courtId: typeof body.courtId === "string" ? body.courtId : "", coordinates: selection.coordinates || null }).catch(() => null);
+          courtId: typeof body.courtId === "string" ? body.courtId : "", coordinates: selection.coordinates || null };
+        const verified = await getRecommendations(criteria).catch(() => null);
+        const recommendation = recommendationDiscovery(verified?.recommendations, criteria);
+        if (recommendation) return res.set("Cache-Control", "no-store").json(recommendation);
         const safe = verified ? { status: verified.status, checked: verified.checked, complete: verified.complete, checkedAt: verified.checkedAt,
           recommendations: (verified.recommendations || []).slice(0, 5).map(({ court, slot }) => ({ court: { name: court.name, sport: court.sport }, slot })) } : null;
         recommendationsContext = ` Dữ liệu gợi ý sân đã kiểm tra từ hệ thống: ${stripControlChars(JSON.stringify(safe))}`;

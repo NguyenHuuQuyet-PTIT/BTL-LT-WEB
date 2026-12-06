@@ -99,6 +99,7 @@ function CourtDetailPage({ id, search }) {
   const [date, setDate] = useState(bookingLink.date);
   const [tab, setTab] = useState("schedule");
   const [court, setCourt] = useState(null);
+  const [copiedAddress, setCopiedAddress] = useState(false);
   const [availability, setAvailability] = useState({
     subCourts: [],
     times: [],
@@ -216,7 +217,7 @@ function CourtDetailPage({ id, search }) {
   }, [id]);
 
   useEffect(() => {
-    if (!court || court._id !== id) return;
+    if (!court || court._id !== id || court.directoryOnly) return;
     let active = true;
     setSlotsLoading(true);
     setSelected([]);
@@ -382,6 +383,28 @@ function CourtDetailPage({ id, search }) {
         </Link>
       </div>
     );
+
+  if (court.directoryOnly) return (
+    <div className="container page-space page-enter court-detail-page">
+      <Link to="/" state={{ restoreHome: true }} className="back-link"><ArrowLeft size={16} /> Tất cả sân</Link>
+      <div className="detail-heading">
+        <div>
+          <span className="category-text">{court.sport}</span>
+          <h1>{court.name}</h1>
+          <p><MapPin size={17} /> {court.address}</p>
+        </div>
+        <button type="button" className="button button-secondary" onClick={async () => {
+          try { await navigator.clipboard.writeText(court.address); setCopiedAddress(true); }
+          catch { setCopiedAddress(false); }
+        }}>{copiedAddress ? "Đã sao chép" : "Sao chép địa chỉ"}</button>
+      </div>
+      <figure className="court-directory-image">
+        <CourtVisual court={court} className="detail-cover" />
+        <figcaption>Ảnh minh họa</figcaption>
+      </figure>
+      <p>Sân này hiện có thông tin địa điểm. Lịch và giá đặt online chưa mở trên Mân Đàn.FC.</p>
+    </div>
+  );
 
   const locationText = court.catalogImported
     ? court.address

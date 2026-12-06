@@ -1,8 +1,8 @@
 import { Booking } from "../models/Booking.js";
-import { Court, SPORTS } from "../models/Court.js";
+import { Court, SPORTS, bookableCourt } from "../models/Court.js";
 import { forecastForAssistant } from "../routes/weather.js";
 import { assessWeatherSlots } from "../../src/lib/weather-suggestions.js";
-import { normalizeMessage } from "./assistant-topics.js";
+import { isShortAcknowledgement, normalizeMessage, recentCourtRecommendation, refersToCourtRecommendation } from "./assistant-topics.js";
 import { validateObjectId } from "./http.js";
 import { buildSlots, validateDate, vietnamNowParts } from "./slots.js";
 
@@ -42,7 +42,8 @@ function parseDate(text, today) {
   const iso = text.match(/\b\d{4}-\d{2}-\d{2}\b/);
   if (iso) return iso[0];
   if (/\b(?:ngay kia|ngay mot)\b|^mot$/.test(text)) return addDays(today, 2);
-  if (/\b(?:ngay mai|toi mai|sang mai|trua mai|chieu mai|de mai|the mai)\b|^mai\b/.test(text)) return addDays(today, 1);
+  if (/\b(?:ngay mai|toi mai|sang mai|trua mai|chieu mai|de mai|the mai|vao mai)\b|^mai\b/.test(text) ||
+      /\b(?:san|gio) (?:do|ay|y|kia) mai\b/.test(text)) return addDays(today, 1);
   if (/\b(?:hom nay|hnay|toi nay|sang nay|chieu nay|trua nay)\b/.test(text)) return today;
   const local = text.match(/\b(?:ngay\s+)?(\d{1,2})([/.-])(\d{1,2})(?:[/.-](\d{4}))?\b/);
   if (local && (local[2] !== "-" || local[4] || local[0].startsWith("ngay "))) {
@@ -95,6 +96,22 @@ function stateFrom(value) {
     subCourt: typeof state.subCourt === "string" && state.subCourt.length <= 40 ? state.subCourt : "",
   };
 }
+
+function rememberedCourts(context, date) {
+  if (!Array.isArray(context?.courts)) return [];
+  const courts = new Map();
+  for (const court of context.courts.slice(0, maxResults)) {
+    if (!validId(court?._id) || courts.has(court._id)) continue;
+    const slots = Array.isArray(court.slots) ? court.slots.slice(0, 3).filter((slot) =>
+      slot && date && (slot.date ?? date) === date && validMinute(slot.startMinute) &&
+      validMinute(slot.endMinute) && slot.endMinute > slot.startMinute &&
+      typeof slot.subCourt === "string" && slot.subCourt.trim() && slot.subCourt.length <= 40) : [];
+    courts.set(court._id, { id: court._id, slots });
+  }
+  return [...courts.values()];
+}
+
+const formatTime = (minute) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 
 function explicitArea(text) {
   const leading = text.match(/^(.+?)\s+(?:co|con)\s+(?:(?:nhung|cac)\s+)?san\b/);
@@ -257,16 +274,15 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
   const words = normalize(text);
   if (otherRequest.test(words) || bookingHelp.test(words)) return null;
   const previous = stateFrom(discoveryContext);
-  const previousIds = Array.isArray(discoveryContext?.courts)
-    ? discoveryContext.courts.slice(0, maxResults).map((court) => court?._id).filter(validId)
-    : [];
+  const remembered = rememberedCourts(discoveryContext, previous?.date);
+  const previousIds = remembered.map(({ id }) => id);
   const priorQuestion = history.findLast((line) => line?.role === "user" &&
     (discoveryRequest.test(normalize(line.content)) || nearbyCourtRequest.test(normalize(line.content))))?.content;
   const { today, currentMinute } = vietnamNowParts(now);
   const incomingDate = parseDate(text, today);
   const times = parseTime(text, Boolean(previous));
   const ordinal = ordinalOf(words);
-  const anotherTime = /\b(?:con (?:khung|gio).*(?:nua|khac)|(?:khung gio|gio) khac)\b/.test(words);
+  const anotherTime = /\b(?:con (?:khung|gio).*(?:nua|khac)|(?:khung(?: gio)?|gio) khac)\b/.test(words);
   const anotherCourt = /\bsan khac\b/.test(words);
   const requestedSport = sportOf(words);
   const anySport = /\bmon (?:nao|gi) cung (?:duoc|ok)\b/.test(words);
@@ -275,22 +291,50 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
   const acceptsAnySport = !requestedSport && (anySport || previous?.anySport === true);
   const requestedArea = explicitArea(words);
   const wantsNearby = !user && nearbyCourtRequest.test(words);
-  const shift = /\b(?:buoi |\w+ )(sang|trua|chieu)\b|^(sang|trua|chieu)$/.exec(words)?.slice(1).find(Boolean) ||
-    (/\b(?:buoi toi|toi nay|toi mai|chieu toi)\b/.test(words) ? "toi" : "");
+  const refersToPageCourt = !user && validId(courtId) && /\b(?:san nay|san dang mo|trang san hien tai)\b/.test(words) &&
+    (bookingRequest.test(words) || discoveryRequest.test(words) || times.length > 0);
+  const shift = /\bbuoi (sang|trua|chieu|toi)\b/.exec(words)?.[1] ||
+    /\b(sang|trua|chieu) (?:nay|mai)\b/.exec(words)?.[1] || /\bmai (sang|trua|chieu)\b/.exec(words)?.[1] ||
+    (/\b(?:toi nay|toi mai|chieu toi)\b/.test(words) ? "toi" : weekdayShift.has(words) ? words : "");
   const namedSearch = /\b(?:tim san|san .+ (?:con|trong)|san .+ o)\b/.test(words) && words.split(" ").length >= 4;
-  const broadSearch = /\b(?:tim san|goi y san|dat cho khach|(?:co|con) (?:nhung |cac )?san(?: nao)?)\b/.test(words);
+  const contextualSuggestion = /\b(?:nen|phu hop|goi y|gio dep)\b/.test(words) && /\b(?:san|choi)\b/.test(words) &&
+    /\b(?:thoi tiet|o dau|choi san|gio dep|xem|goi y)\b/.test(words);
+  const broadSearch = /\b(?:tim san|goi y san|dat cho khach|(?:co|con) (?:nhung |cac )?san(?: nao)?)\b/.test(words) || contextualSuggestion;
+  const acknowledgement = isShortAcknowledgement(message);
+  const refersToChoice = refersToCourtRecommendation(words);
+  const continuingChoice = Boolean(previous && (acknowledgement || refersToChoice));
+  const ordinalCourt = ordinal >= 0 && (!previous?.courtId || /\b(?:thu|lua chon)\b/.test(words));
+  const priorSuggestion = !previous && (acknowledgement || refersToChoice) ? recentCourtRecommendation(history) : "";
+  const priorSuggestionText = normalizeMessage(priorSuggestion);
+  const priorTimes = priorSuggestion ? parseTime(priorSuggestionText) : [];
+  const rememberedCourt = ordinalCourt ? remembered[ordinal] :
+    remembered.length === 1 ? remembered[0] : remembered.find(({ id }) => id === previous?.courtId);
+  const rememberedSlot = (continuingChoice || ordinalCourt) && !times.length && !shift && !requestedSport && !requestedArea && !anotherTime && !anotherCourt && !refersToPageCourt &&
+    rememberedCourt?.slots.length === 1 ? rememberedCourt.slots[0] : null;
+  if (continuingChoice && acknowledgement && remembered.length && !rememberedSlot) {
+    return { reply: "Bạn chọn sân và giờ trong danh sách vừa gợi ý, rồi bấm Mở để tiếp tục nhé." };
+  }
+  if (continuingChoice && refersToChoice && !times.length && !requestedSport && !requestedArea && !anotherCourt && ordinal < 0 && remembered.length > 1 && !rememberedCourt) {
+    return { reply: "Bạn muốn chọn sân nào trong danh sách vừa gợi ý? Bạn có thể gửi tên sân hoặc chọn khung giờ bên dưới sân đó." };
+  }
+  if (acknowledgement && !rememberedSlot && !priorSuggestion) {
+    if (previous?.booking && previous.awaiting) return askForBookingCriteria(previous, previous.courtId, false);
+    return null;
+  }
   const hasTarget = requestedArea || requestedSport || incomingDate || times.length || previous || namedSearch || booking || (!user && validId(courtId)) ||
     (broadSearch && (user || cleanPlace(weatherContext?.city)));
-  const followup = previous && (incomingDate || times.length || ordinal >= 0 || requestedSport || anySport || anyDate || requestedArea || shift ||
+  const followup = refersToPageCourt || previous && (continuingChoice || anotherTime || incomingDate || times.length || ordinal >= 0 || requestedSport || anySport || anyDate || requestedArea || shift ||
     /\b(?:san (?:nay|do|kia|[a-z0-9])|khung(?: gio)? (?:nao|nay|do)|ktra|kiem tra|con (?:gio|khung)|dat cho khach|gio khac|san khac|goi y (?:di|tiep))\b/.test(words));
   const possibleLocation = (previous || priorQuestion) && /^[a-z0-9 ]+$/.test(words) && (words.split(" ").length >= 2 || previous?.awaiting === "area" || /^(?:hn|hcm|tphcm)$/.test(words)) &&
     words.split(" ").length <= 4 && !/^(?:xin )?chao|^cam on\b/.test(words);
   const areaReply = previous?.awaiting === "area" && possibleLocation && !requestedSport && !incomingDate && !times.length && !shift
     && !/^(?:xem|tim|goi y|gio|san|thoi tiet|mai|hom nay)\b/.test(words) ? cleanPlace(message) : "";
-  const freshSearch = wantsNearby || ((discoveryRequest.test(words) || (!user && bookingRequest.test(words))) && hasTarget);
+  const freshSearch = wantsNearby || Boolean(priorSuggestion) ||
+    ((discoveryRequest.test(words) || (!user && bookingRequest.test(words))) && hasTarget) || contextualSuggestion;
   if (!freshSearch && !followup && !(priorQuestion && (times.length || incomingDate || requestedSport)) && !possibleLocation) return null;
 
-  const date = incomingDate || (anyDate ? today : previous?.date) || (priorQuestion ? parseDate(normalizeMessage(priorQuestion), today) : "") ||
+  const date = incomingDate || (anyDate ? today : previous?.date) || parseDate(priorSuggestionText, today) ||
+    (priorQuestion ? parseDate(normalizeMessage(priorQuestion), today) : "") ||
     (validDate(weatherContext?.date) && (!booking || weatherContext.date !== today) ? weatherContext.date : booking ? "" : today);
   const state = {
     booking,
@@ -302,9 +346,9 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
     sport: acceptsAnySport ? "" : requestedSport || previous?.sport || (priorQuestion ? sportOf(normalize(priorQuestion)) : "") ||
       (SPORTS.includes(weatherContext?.sport) ? weatherContext.sport : ""),
     courtId: "",
-    startMinute: times.length ? times[0] : anotherTime ? null : previous?.startMinute ?? null,
-    endMinute: times.length ? times[1] ?? null : anotherTime ? null : previous?.endMinute ?? null,
-    shift: times.length ? "" : (shift || previous?.shift || ""),
+    startMinute: times.length ? times[0] : anotherTime || shift ? null : rememberedSlot?.startMinute ?? previous?.startMinute ?? priorTimes[0] ?? null,
+    endMinute: times.length ? times[1] ?? null : anotherTime || shift ? null : rememberedSlot?.endMinute ?? previous?.endMinute ?? priorTimes[1] ?? null,
+    shift: times.length || rememberedSlot ? "" : (shift || previous?.shift || ""),
     subCourt: "",
   };
   if (date && (!validDate(date) || date < today)) {
@@ -317,10 +361,15 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
 
   if (user && user.role !== "admin" && (user.role !== "owner" || !validId(String(user._id)))) return null;
   const scope = user?.role === "owner" ? { owner: user._id } : {};
-  const catalog = await Court.find({ ...scope, active: true }).sort({ _id: 1 }).limit(maxCourts + 1)
+  const catalog = await Court.find({ ...scope, active: true, ...bookableCourt }).sort({ _id: 1 }).limit(maxCourts + 1)
     .select("name sport city district address openMinute closeMinute subCourts").lean();
   const courtsById = new Map(catalog.slice(0, maxCourts).map((court) => [String(court._id), court]));
   const byName = namesInText([...courtsById.values()], words);
+  if (priorSuggestion && !byName.length) {
+    const named = [...courtsById.values()].filter((court) => contains(normalize(priorSuggestionText), normalize(court.name)));
+    if (named.length !== 1) return { reply: "Bạn gửi giúp mình tên sân muốn chọn để mình kiểm tra đúng lịch nhé." };
+    byName.push(named[0]);
+  }
   const placeName = !byName.length ? areaNames([...courtsById.values()])
     .find((place) => requestedArea ? normalize(place) === normalize(requestedArea) || cityKey(place) === cityKey(requestedArea)
       : contains(words, normalize(place)) || cityKey(words) === cityKey(place)) : "";
@@ -331,22 +380,28 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
   }
   const sameArea = !requestedArea && !placeName || normalize(state.area) === normalize(previous?.area);
   const sameSport = !requestedSport || requestedSport === previous?.sport;
-  const ordinalCourt = ordinal >= 0 && (!previous?.courtId || /\b(?:thu|lua chon)\b/.test(words));
   const activeCourtId = byName.length === 1 ? String(byName[0]._id)
+    : refersToPageCourt ? courtId
     : ordinalCourt && previousIds.length && sameArea && sameSport ? previousIds[ordinal]
-    : sameArea && sameSport && !anotherCourt ? (previous?.courtId || (!user && !state.area && validId(courtId) ? courtId : ""))
+    : sameArea && sameSport && !anotherCourt ? ((continuingChoice && rememberedCourt?.id) || previous?.courtId || (!user && !state.area && validId(courtId) ? courtId : ""))
     : "";
   if (ordinalCourt && !activeCourtId) return resultFor("Bạn chọn một sân trong danh sách vừa gợi ý hoặc gửi tên sân nhé.", state);
   let candidates = [...courtsById.values()];
   if (activeCourtId) {
-    const selected = courtsById.get(activeCourtId) || await Court.findOne({ ...scope, _id: activeCourtId, active: true })
+    const selected = courtsById.get(activeCourtId) || await Court.findOne({ ...scope, _id: activeCourtId, active: true, ...bookableCourt })
       .select("name sport city district address openMinute closeMinute subCourts").lean();
     if (!selected) return resultFor("Sân này hiện không có trong phạm vi tìm kiếm. Bạn có thể chọn sân khác nhé.", state);
     candidates = [selected];
     state.courtId = String(selected._id);
     state.city = selected.city;
     state.sport = selected.sport;
-    state.subCourt = pickedSubCourt(words, selected) || (previous?.courtId === state.courtId && selected.subCourts?.includes(previous.subCourt) ? previous.subCourt : "");
+    const subCourts = selected.subCourts?.length ? selected.subCourts : ["Sân 1"];
+    const wantedSubCourt = rememberedCourt?.id === state.courtId ? rememberedSlot?.subCourt : "";
+    if (wantedSubCourt && !subCourts.includes(wantedSubCourt)) {
+      return resultFor("Sân con vừa chọn hiện không còn khả dụng. Bạn hãy chọn sân con hoặc giờ khác nhé.", state);
+    }
+    state.subCourt = pickedSubCourt(words, selected) || wantedSubCourt ||
+      (previous?.courtId === state.courtId && subCourts.includes(previous.subCourt) ? previous.subCourt : "");
   } else {
     candidates = candidates.filter((court) => (!state.area ? !state.city || cityKey(court.city) === cityKey(state.city) : areaMatches(court, state.area)) &&
       (!state.sport || court.sport === state.sport) && (!anotherCourt || String(court._id) !== previous?.courtId));
@@ -367,9 +422,12 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
     date <= addDays(today, 15) ? fetchCandidateForecasts(candidates, state, weatherContext, !user) : new Map(),
   ]);
   const minimumStart = date === today ? currentMinute + 1 : 0;
+  const excludedStart = anotherTime && !times.length && date === previous?.date
+    ? previous.startMinute ?? (rememberedCourt?.id === state.courtId ? rememberedCourt.slots[0]?.startMinute : null)
+    : null;
   const results = candidates.map((court) => ({
     _id: String(court._id), name: court.name, sport: court.sport, address: court.address,
-    slots: courtOptions(court, state, occupied.get(String(court._id)), forecasts.get(court.city), minimumStart, anotherTime && !times.length ? previous?.startMinute : null),
+    slots: courtOptions(court, state, occupied.get(String(court._id)), forecasts.get(court.city), minimumStart, excludedStart),
   })).filter((court) => court.slots.length)
     .sort((a, b) => compareSlots(a.slots[0], b.slots[0]));
   const region = state.courtId ? "tại sân này" : state.area ? `ở khu vực ${state.area}` : state.city ? `ở ${state.city}`
@@ -381,6 +439,10 @@ export async function findAssistantCourts({ message, history = [], discoveryCont
     return resultFor(`${summary} Bạn muốn thử khu vực, môn hoặc giờ khác không?`, state);
   }
   const subset = results.slice(0, maxResults);
+  if ((rememberedSlot || priorSuggestion && state.startMinute !== null) && state.courtId && subset[0].slots.length === 1) {
+    const slot = subset[0].slots[0];
+    return resultFor(`Mình vừa kiểm tra ${subset[0].name}, ${slot.subCourt}, ${formatTime(slot.startMinute)}–${formatTime(slot.endMinute)} ngày ${day}. Bạn bấm Mở để tiếp tục đặt sân.`, state, subset);
+  }
   const messagePrefix = state.courtId ? `Mình đã kiểm tra giờ trống tại ${subset[0].name} ngày ${day}.`
     : `Đây là các sân còn trống ${region} ngày ${day}.`;
   return resultFor(`${messagePrefix} ${describeWeather(subset)} Bạn có thể chọn một khung giờ để mở trang đặt sân đã điền sẵn.`, state, subset);
