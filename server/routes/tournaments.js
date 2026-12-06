@@ -117,7 +117,7 @@ manage.get("/", async (req, res) => {
   res.json({ tournaments: tournaments.map(summary), courts });
 });
 
-function tournamentSettings(body = {}) {
+export function tournamentSettings(body = {}) {
   body = body ?? {};
   const { courtId, startDate, registrationDeadline, maxTeams, teamSize, penaltyShootout } = body;
   if (!validateObjectId(courtId)) throw httpError(400, "Vui lòng chọn sân.");

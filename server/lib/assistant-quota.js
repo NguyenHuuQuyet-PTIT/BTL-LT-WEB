@@ -25,7 +25,8 @@ async function increment(collection, key, limit, expiresAt) {
 }
 
 export const assistantQuota = {
-  async consume(ip, now = Date.now()) {
+  async consume(ip, now = Date.now(), scope = "customer") {
+    if (!["customer", "management"].includes(scope)) throw new Error("Invalid assistant quota scope");
     if (!mongoose.connection.db) throw httpError(503, "Chatbot tạm thời không khả dụng. Vui lòng thử lại sau.");
     const collection = mongoose.connection.db.collection("assistant_quotas");
     indexPromise ??= collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch((error) => {
@@ -36,10 +37,11 @@ export const assistantQuota = {
     const window = Math.floor(now / WINDOW_MS);
     const day = Math.floor(now / DAY_MS);
     const ipHash = createHash("sha256").update(ipKeyGenerator(ip || "unknown")).digest("hex");
-    if (!await increment(collection, `ip:${window}:${ipHash}`, 18, new Date((window + 1) * WINDOW_MS))) {
+    const prefix = scope === "management" ? "management:" : "";
+    if (!await increment(collection, `${prefix}ip:${window}:${ipHash}`, 18, new Date((window + 1) * WINDOW_MS))) {
       throw httpError(429, "Bạn gửi tin nhắn quá nhanh. Vui lòng chờ một lát rồi thử lại.");
     }
-    if (!await increment(collection, `global:${day}`, 300, new Date((day + 1) * DAY_MS))) {
+    if (!await increment(collection, `${prefix}global:${day}`, 300, new Date((day + 1) * DAY_MS))) {
       throw httpError(503, "Chatbot đã đạt giới hạn sử dụng hôm nay. Vui lòng thử lại sau.");
     }
   },
