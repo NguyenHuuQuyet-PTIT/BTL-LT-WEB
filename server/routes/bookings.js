@@ -12,7 +12,7 @@ import { getSlotPrice, isFutureSlot, validateBooking, vietnamNowParts } from "..
 import { httpError, validateObjectId } from "../lib/http.js";
 import { generateDynamicVietQrDataUrl, getPaymentConfig } from "../lib/vietqr.js";
 import { createNotificationsForBookings, publishBookingNotifications } from "../lib/booking-notifications.js";
-import { cartFingerprint } from "../lib/cart-draft.js";
+import { cartFingerprint, removeBookedCartItems } from "../lib/cart-draft.js";
 import { applyCouponToSlots, bookingAmounts, normalizeCouponCode, quoteCoupon } from "../lib/coupons.js";
 
 const bookingCodePattern = /^MD-(?:[A-F0-9]{6}|[A-F0-9]{16})$/;
@@ -198,10 +198,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
         holdExpiresAt = existingPending[0].holdExpiresAt;
         requiresPayment = true;
         reusedHold = true;
-        await User.updateOne(
-          { _id: req.user._id, deletedAt: null, "cartDraft.fingerprint": draftFingerprint },
-          { $set: { "cartDraft.bookingCode": bookingCode } }, { session },
-        );
+        await removeBookedCartItems({ user: req.user._id, court: court._id, date, items: requestedItems, session });
         return;
       }
       const quote = await quoteCoupon({ couponCode, subtotal, userId: req.user._id, now, session });
@@ -230,11 +227,7 @@ bookingsRouter.post("/", bookingLimit, async (req, res) => {
         })),
         { session, ordered: true },
       );
-      await User.updateOne(
-        { _id: req.user._id, deletedAt: null, "cartDraft.fingerprint": draftFingerprint },
-        requiresPayment ? { $set: { "cartDraft.bookingCode": bookingCode } } : { $unset: { cartDraft: 1 } },
-        { session },
-      );
+      await removeBookedCartItems({ user: req.user._id, court: court._id, date, items: requestedItems, session });
       notifications = await createNotificationsForBookings(bookings, "booking_created", session);
     });
   } finally {

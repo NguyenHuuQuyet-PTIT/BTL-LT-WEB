@@ -14,8 +14,7 @@ import {
   vietnamNowParts,
 } from "./slots.js";
 
-function shiftVietnamDate(daysDelta) {
-  const { today } = vietnamNowParts();
+function shiftVietnamDate(daysDelta, today = vietnamNowParts().today) {
   const [y, m, d] = today.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + daysDelta));
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
@@ -285,16 +284,18 @@ export async function buildRevenueStats({
     if (!matched) throw httpError(404, "Không tìm thấy sân trong danh sách quản lý.");
     targetIds = [matched];
   }
-  const { today } = vietnamNowParts();
-  let minDate = "";
-  if (range === "7d") minDate = shiftVietnamDate(-6);
-  else if (range === "30d") minDate = shiftVietnamDate(-29);
-  else if (range === "month") minDate = `${today.slice(0, 7)}-01`;
+  const now = new Date();
+  const { today } = vietnamNowParts(now);
+  const minDates = { today, "7d": shiftVietnamDate(-6, today), "30d": shiftVietnamDate(-29, today), month: `${today.slice(0, 7)}-01` };
+  const minDate = Object.hasOwn(minDates, range) ? minDates[range] : "";
 
   const match = {
     court: { $in: targetIds },
-    status: "confirmed",
     source: customerBookingSource,
+    $or: [
+      { status: "confirmed" },
+      { status: "pending_payment", holdExpiresAt: { $gt: now }, cancellationRequestedAt: null },
+    ],
     ...(minDate ? { date: { $gte: minDate, $lte: today } } : {}),
   };
 
@@ -311,12 +312,12 @@ export async function buildRevenueStats({
                 estimatedRevenue: { $sum: "$price" },
                 paidRevenue: {
                   $sum: {
-                    $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$price", 0],
+                    $cond: [{ $and: [{ $eq: ["$status", "confirmed"] }, { $eq: ["$paymentStatus", "paid"] }] }, "$price", 0],
                   },
                 },
                 paidBookings: {
                   $sum: {
-                    $cond: [{ $eq: ["$paymentStatus", "paid"] }, 1, 0],
+                    $cond: [{ $and: [{ $eq: ["$status", "confirmed"] }, { $eq: ["$paymentStatus", "paid"] }] }, 1, 0],
                   },
                 },
               },
@@ -366,7 +367,7 @@ export async function buildRevenueStats({
       },
     ]),
     Booking.find(match)
-      .sort({ date: -1, startMinute: -1 })
+      .sort({ date: -1, startMinute: -1, _id: -1 })
       .limit(20)
       .populate("court", "name")
       .populate("user", "name phone")
@@ -416,12 +417,19 @@ export async function buildRevenueStats({
     revenue: shiftMap.get(def.key)?.revenue ?? 0,
   }));
 
+  const estimatedRevenue = summary?.estimatedRevenue ?? 0;
+  const paidRevenue = summary?.paidRevenue ?? 0;
+  const totalBookings = summary?.totalBookings ?? 0;
+  const paidBookings = summary?.paidBookings ?? 0;
   return {
     courtCount: activeCourtCount,
-    totalBookings: summary?.totalBookings ?? 0,
-    estimatedRevenue: summary?.estimatedRevenue ?? 0,
-    paidRevenue: summary?.paidRevenue ?? 0,
-    paidBookings: summary?.paidBookings ?? 0,
+    reportDate: today,
+    totalBookings,
+    estimatedRevenue,
+    paidRevenue,
+    paidBookings,
+    pendingRevenue: estimatedRevenue - paidRevenue,
+    pendingBookings: totalBookings - paidBookings,
     recent,
     dailySeries,
     courtBreakdown,

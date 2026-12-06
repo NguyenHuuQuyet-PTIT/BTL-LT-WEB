@@ -302,3 +302,14 @@
   .checkout-payment-dialog .qr-dialog-footer { justify-content: flex-end; padding-top: 8px; }
   .checkout-payment-dialog .qr-dialog-footer .button { min-height: 39px; padding-inline: 11px; }
 }
+.checkout-court-groups { display: grid; gap: 12px; margin: 0 0 20px; }
+.checkout-court-groups section { display: grid; min-width: 0; gap: 12px; }
+.checkout-court-groups h2 { margin: 0 0 3px; font-size: 1.125rem; }
+.checkout-court-groups p { margin: 0; color: var(--muted); font-size: .9rem; }
+.checkout-group-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.checkout-group-list button { display: grid; gap: 4px; min-width: 0; padding: 12px 14px; text-align: left; color: #21464e; border: 1px solid #d1e6e5; background: #f6faf9; border-radius: 12px; }
+.checkout-group-list button strong { overflow-wrap: anywhere; }
+.checkout-group-list button span { color: #4a666e; font-size: .85rem; }
+.checkout-group-list button:is(:hover, :focus-visible) { border-color: #478f89; }
+.checkout-group-list button[aria-pressed="true"] { border-color: #287b73; background: #e6f5ef; box-shadow: inset 0 0 0 1px #287b73; }
+.checkout-court-groups > .text-link { justify-self: start; }

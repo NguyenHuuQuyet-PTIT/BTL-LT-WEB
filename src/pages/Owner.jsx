@@ -882,11 +882,9 @@ export function OwnerStats() {
                         <td>{money(booking.price)}</td>
                         <td>
                           <span
-                            className={`status ${booking.status === "confirmed" ? "confirmed" : "cancelled"}`}
+                            className={`status ${booking.status === "pending_payment" ? "pending" : "confirmed"}`}
                           >
-                            {booking.status === "confirmed"
-                              ? "Đã đặt"
-                              : "Đã hủy"}
+                            {booking.status === "pending_payment" ? "Đang giữ chỗ" : "Đã đặt"}
                           </span>
                         </td>
                       </tr>

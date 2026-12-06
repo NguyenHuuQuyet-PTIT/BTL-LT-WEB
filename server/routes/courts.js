@@ -333,12 +333,15 @@ courtsRouter.get("/", async (req, res) => {
   }
   if (req.query.availableOnly === "1") {
     query.$and = [customerBookableCourt];
-    const targetDate = typeof req.query.date === "string" && req.query.date ? req.query.date : vietnamNowParts().today;
+    const { today, currentMinute } = vietnamNowParts();
+    const targetDate = typeof req.query.date === "string" && req.query.date ? req.query.date : today;
     try {
       validateDate(targetDate);
     } catch (error) {
       throw httpError(400, error.message);
     }
+    if (targetDate < today) return res.json({ courts: [], total: 0, page, pages: 0 });
+    const earliestSlot = targetDate === today ? currentMinute + 1 : 0;
     const candidates = await Court.find(query).select("_id openMinute closeMinute subCourts").lean();
     const candidateIds = candidates.map((court) => court._id);
     const booked = candidateIds.length
@@ -360,12 +363,9 @@ courtsRouter.get("/", async (req, res) => {
       .filter((court) => {
         const occupied = occupiedMap.get(String(court._id)) || new Set();
         const subCourts = court.subCourts?.length ? court.subCourts : ["Sân 1"];
-        const slots = buildSlots(court.openMinute, court.closeMinute);
+        const slots = buildSlots(court.openMinute, court.closeMinute).filter((slot) => slot >= earliestSlot);
         return subCourts.some((subCourt) =>
-          slots.some(
-            (slot) =>
-              !occupied.has(`${subCourt}:${slot}`) && isFutureSlot(targetDate, slot),
-          ),
+          slots.some((slot) => !occupied.has(`${subCourt}:${slot}`)),
         );
       })
       .map((court) => court._id);

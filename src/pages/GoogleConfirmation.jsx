@@ -49,8 +49,18 @@ export function GooglePending() {
       }
     }
     timer = window.setInterval(check, 3000);
+    function checkWhenVisible() {
+      if (document.visibilityState === "visible") check();
+    }
+    document.addEventListener("visibilitychange", checkWhenVisible);
+    window.addEventListener("focus", checkWhenVisible);
     check();
-    return () => { active = false; window.clearInterval(timer); };
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", checkWhenVisible);
+      window.removeEventListener("focus", checkWhenVisible);
+    };
   }, []);
   if (status === "expired") return <ConfirmationCard icon={ShieldCheck} title="Liên kết đã hết hạn"
     description="Bạn hãy đăng nhập lại bằng Google để nhận liên kết xác nhận mới.">

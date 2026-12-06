@@ -13,15 +13,25 @@ import { sendGoogleConfirmationEmail } from "../lib/verification.js";
 
 export const googleRouter = Router();
 const cookieName = "google_login_state";
+const attemptPrefix = `${cookieName}_`;
 const flowCookieName = "google_confirmation_flow";
 const cookieOptions = { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 10 * 60 * 1000 };
+const attemptCookieOptions = { ...cookieOptions, path: "/api/auth/google" };
 const flowCookieOptions = { ...cookieOptions, path: "/api/auth/google", maxAge: 15 * 60 * 1000 };
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const invalidLink = "Liên kết xác nhận không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại bằng Google.";
 const conflictMessage = "Không thể tự động liên kết tài khoản này. Vui lòng liên hệ hỗ trợ.";
 const configured = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REDIRECT_URI);
-const client = (req) => req.app.locals.googleAuthClient || new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, process.env.GOOGLE_REDIRECT_URI);
+let cachedOAuth;
+function client(req) {
+  if (req.app.locals.googleAuthClient) return req.app.locals.googleAuthClient;
+  const settings = [process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, process.env.GOOGLE_REDIRECT_URI];
+  if (!cachedOAuth || settings.some((value, index) => value !== cachedOAuth.settings[index])) {
+    cachedOAuth = { settings, oauth: new OAuth2Client(...settings) };
+  }
+  return cachedOAuth.oauth;
+}
 const hash = (value) => crypto.createHash("sha256").update(value).digest("hex");
 const clearFlow = (res) => res.clearCookie(flowCookieName, { ...flowCookieOptions, maxAge: undefined });
 const flowHash = (req) => tokenPattern.test(req.cookies?.[flowCookieName] || "") ? hash(req.cookies[flowCookieName]) : "";
@@ -56,12 +66,26 @@ googleRouter.get("/config", (req, res) => res.json({
 
 googleRouter.get("/google/start", (req, res) => {
   if (req.query.portal === "management") throw httpError(403, "Khu quản lý chỉ hỗ trợ đăng nhập bằng mật khẩu.");
-  if (!configured()) throw httpError(503, "Đăng nhập Google chưa được cấu hình.");
+  if (!configured() || !process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)
+    throw httpError(503, "Đăng nhập Google chưa được cấu hình.");
   const next = typeof req.query.next === "string" && req.query.next.length <= 1000 ? req.query.next : "";
+  if (process.env.NODE_ENV === "production") {
+    const canonical = new URL("/api/auth/google/start", process.env.GOOGLE_REDIRECT_URI);
+    if (canonical.protocol !== "https:" || canonical.username || canonical.password)
+      throw httpError(503, "Đăng nhập Google chưa được cấu hình.");
+    if (req.get("host")?.toLowerCase() !== canonical.host) {
+      canonical.searchParams.set("portal", "customer");
+      if (next) canonical.searchParams.set("next", next);
+      return res.redirect(canonical.href);
+    }
+  }
   const state = crypto.randomBytes(32).toString("base64url");
   const codeVerifier = crypto.randomBytes(48).toString("base64url");
   const codeChallenge = crypto.createHash("sha256").update(codeVerifier).digest("base64url");
-  res.cookie(cookieName, jwt.sign({ state, portal: "customer", next, codeVerifier }, process.env.JWT_SECRET, { expiresIn: "10m", algorithm: "HS256" }), cookieOptions);
+  const existingAttempts = Object.keys(req.cookies || {}).filter((name) => name.startsWith(attemptPrefix) && tokenPattern.test(name.slice(attemptPrefix.length)));
+  for (const name of existingAttempts.slice(3)) res.clearCookie(name, { ...attemptCookieOptions, maxAge: undefined });
+  res.cookie(`${attemptPrefix}${state}`, jwt.sign({ state, portal: "customer", next, codeVerifier }, process.env.JWT_SECRET,
+    { expiresIn: "10m", algorithm: "HS256" }), attemptCookieOptions);
   res.redirect(client(req).generateAuthUrl({ scope: ["openid", "email", "profile"], state, code_challenge: codeChallenge, code_challenge_method: "S256", prompt: "select_account" }));
 });
 
@@ -69,44 +93,61 @@ googleRouter.get("/google/callback", callbackLimit, async (req, res) => {
   const fail = (reason) => res.redirect(`/login?google_error=${reason}`);
   try {
     if (!configured()) return fail("unavailable");
-    const stateData = jwt.verify(req.cookies[cookieName] || "", process.env.JWT_SECRET, { algorithms: ["HS256"] });
-    res.clearCookie(cookieName, { ...cookieOptions, maxAge: undefined });
+    const { state, code } = req.query;
+    if (typeof state !== "string" || !tokenPattern.test(state)) return fail("state");
+    const attemptName = `${attemptPrefix}${state}`;
+    const legacy = !req.cookies?.[attemptName];
+    let stateData;
+    try {
+      stateData = jwt.verify(req.cookies?.[legacy ? cookieName : attemptName] || "", process.env.JWT_SECRET, { algorithms: ["HS256"] });
+    } catch { return fail("state"); }
     if (stateData.portal === "management") return fail("management");
-    if (typeof req.query.state !== "string" || typeof stateData.state !== "string") return fail("state");
+    if (stateData.portal !== "customer" || typeof stateData.state !== "string") return fail("state");
     const expected = Buffer.from(stateData.state);
-    const actual = Buffer.from(req.query.state);
+    const actual = Buffer.from(state);
     if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return fail("state");
-    if (typeof req.query.code !== "string") return fail("cancelled");
+    res.clearCookie(legacy ? cookieName : attemptName, { ...(legacy ? cookieOptions : attemptCookieOptions), maxAge: undefined });
+    if (typeof code !== "string" || !code) return fail("cancelled");
     const oauth = client(req);
-    const { tokens } = await oauth.getToken({ code: req.query.code, codeVerifier: stateData.codeVerifier, redirect_uri: process.env.GOOGLE_REDIRECT_URI });
+    const [{ tokens }] = await Promise.all([
+      oauth.getToken({ code, codeVerifier: stateData.codeVerifier, redirect_uri: process.env.GOOGLE_REDIRECT_URI }),
+      // The public signing keys can be fetched during the authorization-code exchange.
+      oauth.getFederatedSignonCerts?.().catch(() => undefined),
+    ]);
     const ticket = await oauth.verifyIdToken({ idToken: tokens.id_token, audience: process.env.GOOGLE_CLIENT_ID });
     const identity = ticket.getPayload();
     const email = typeof identity?.email === "string" ? identity.email.trim().toLowerCase() : "";
     if (typeof identity?.sub !== "string" || !identity.sub || identity.sub.length > 255 || !email ||
         email.length > 254 || !emailPattern.test(email) || identity.email_verified !== true) return fail("identity");
 
-    const googleUser = await User.findOne({ googleId: identity.sub, deletedAt: null });
+    const googleUser = await User.findOne({ googleId: identity.sub, deletedAt: null }).select("email emailVerified role sessionVersion");
     if (googleUser?.emailVerified) {
       clearFlow(res);
       signIn(res, googleUser, "customer");
       return res.redirect(destinationFor(googleUser, "customer", stateData.next));
     }
     if (googleUser && googleUser.email !== email) return fail("identity");
-    const emailUser = googleUser || await User.findOne({ email, deletedAt: null });
+    const emailUser = googleUser || await User.findOne({ email, deletedAt: null }).select("googleId").lean();
     if (emailUser?.googleId && emailUser.googleId !== identity.sub) return fail("existing");
 
-    const recent = await GoogleAuthChallenge.findOne({ googleId: identity.sub, email, confirmedAt: null,
-      expiresAt: { $gt: new Date() }, updatedAt: { $gt: new Date(Date.now() - 60_000) } }).lean();
-    if (recent) return recent.browserHash === flowHash(req) ? res.redirect("/google/pending") : fail("email_rate");
-
+    const now = new Date();
+    const recentCutoff = new Date(now.getTime() - 60_000);
     const token = crypto.randomBytes(32).toString("base64url");
     const browserToken = crypto.randomBytes(32).toString("base64url");
     const tokenHash = hash(token);
     const name = typeof identity.name === "string" && identity.name.trim().length >= 2 ? identity.name.trim().slice(0, 80) : "Người chơi";
-    await GoogleAuthChallenge.findOneAndUpdate({ googleId: identity.sub }, {
-      $set: { googleId: identity.sub, email, name, tokenHash, browserHash: hash(browserToken),
-        expiresAt: new Date(Date.now() + flowCookieOptions.maxAge), confirmedAt: null, finishedAt: null, user: null },
-    }, { upsert: true, new: true, runValidators: true });
+    try {
+      await GoogleAuthChallenge.updateOne({ googleId: identity.sub,
+        $or: [{ expiresAt: { $lte: now } }, { updatedAt: { $lte: recentCutoff } }],
+      }, { $set: { googleId: identity.sub, email, name, tokenHash, browserHash: hash(browserToken),
+        expiresAt: new Date(now.getTime() + flowCookieOptions.maxAge), confirmedAt: null, finishedAt: null, user: null },
+      }, { upsert: true, runValidators: true });
+    } catch (error) {
+      if (error.code !== 11000 || !error.keyPattern?.googleId) throw error;
+      const recent = await GoogleAuthChallenge.findOne({ googleId: identity.sub, email, confirmedAt: null,
+        expiresAt: { $gt: now } }).select("browserHash").lean();
+      return recent && recent.browserHash === flowHash(req) ? res.redirect("/google/pending") : fail("email_rate");
+    }
     try {
       await (req.app.locals.sendGoogleConfirmationEmail || sendGoogleConfirmationEmail)(email, confirmationLink(token));
     } catch {
@@ -116,7 +157,6 @@ googleRouter.get("/google/callback", callbackLimit, async (req, res) => {
     res.cookie(flowCookieName, browserToken, flowCookieOptions);
     return res.redirect("/google/pending");
   } catch {
-    res.clearCookie(cookieName, { ...cookieOptions, maxAge: undefined });
     return fail("unavailable");
   }
 });
@@ -144,7 +184,7 @@ async function linkChallenge(tokenHash, sameBrowser, authenticatedUser) {
           if (!user.emailVerified && !sameAccount) {
             update.$set.phone = "";
             update.$set.phoneVerified = false;
-            update.$unset = { passwordHash: 1, phoneLogin: 1, verification: 1, passwordReset: 1, cartDraft: 1 };
+            update.$unset = { passwordHash: 1, phoneLogin: 1, verification: 1, passwordReset: 1, cartDraft: 1, cartDrafts: 1 };
             update.$inc = { sessionVersion: 1 };
           }
           user = await User.findOneAndUpdate({ _id: user._id, deletedAt: null }, update, { new: true, session });
@@ -193,12 +233,16 @@ googleRouter.get("/google/pending", async (req, res) => {
 googleRouter.post("/google/finish", confirmationLimit, async (req, res) => {
   const browserHash = flowHash(req);
   if (!browserHash) throw httpError(400, invalidLink);
-  const challenge = await GoogleAuthChallenge.findOneAndUpdate({
+  const eligible = {
     browserHash, confirmedAt: { $ne: null }, finishedAt: null, expiresAt: { $gt: new Date() },
-  }, { $set: { finishedAt: new Date() } }, { new: true });
+  };
+  const challenge = await GoogleAuthChallenge.findOne(eligible).select("user googleId").lean();
   if (!challenge?.user) throw httpError(400, invalidLink);
-  const user = await User.findOne({ _id: challenge.user, googleId: challenge.googleId, emailVerified: true, deletedAt: null });
+  const user = await User.findOne({ _id: challenge.user, googleId: challenge.googleId, emailVerified: true, deletedAt: null }).select("sessionVersion");
   if (!user) throw httpError(400, invalidLink);
+  const claimed = await GoogleAuthChallenge.updateOne({ ...eligible, _id: challenge._id, expiresAt: { $gt: new Date() } },
+    { $set: { finishedAt: new Date() } });
+  if (!claimed.modifiedCount) throw httpError(400, invalidLink);
   signIn(res, user, "customer");
   res.set("Cache-Control", "no-store").json({ status: "signed_in", userId: String(user._id) });
 });

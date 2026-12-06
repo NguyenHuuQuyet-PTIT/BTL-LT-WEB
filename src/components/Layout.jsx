@@ -47,7 +47,7 @@ export function Layout() {
 function CustomerLayout() {
   const { user, logout } = useAuth();
   const cart = useSelector((state) => state.cart);
-  const count = cart.items.length;
+  const count = cart.groups?.reduce((total, group) => total + group.items.length, 0) ?? cart.items.length;
   const fingerprint = cartFingerprint(cart);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -270,7 +270,7 @@ function CustomerLayout() {
             <nav className="footer-links" aria-label="Tài khoản">
               <h3>Tài khoản</h3>
               <Link to="/account">Thông tin tài khoản</Link>
-              <Link to="/login">Đăng nhập</Link>
+              <Link to={user ? "/" : "/login"} state={user ? { resetTop: true } : undefined}>Đăng nhập</Link>
             </nav>
             <div className="footer-links footer-contact">
               <h3>Liên hệ</h3>

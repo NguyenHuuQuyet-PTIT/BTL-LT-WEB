@@ -15,6 +15,7 @@ import { formatDate, formatDuration, money, time } from "../lib/format";
 import { ErrorNotice } from "./Common";
 
 const RANGE_OPTIONS = [
+  { value: "today", label: "Hôm nay" },
   { value: "7d", label: "7 ngày" },
   { value: "30d", label: "30 ngày" },
   { value: "month", label: "Tháng này" },
@@ -163,7 +164,11 @@ function downloadCsv({ rows, range }) {
     time(b.startMinute),
     PAY_BADGES[b.paymentStatus || "unpaid"]?.text || "Chưa thanh toán",
     String(b.price ?? 0),
-  ])].map((cols) => cols.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","));
+  ])].map((cols) => cols.map((cell) => {
+    const text = String(cell);
+    const safe = /^[\t\r\n]|^\s*[=+@-]/u.test(text) ? `'${text}` : text;
+    return `"${safe.replace(/"/g, '""')}"`;
+  }).join(","));
   const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -193,7 +198,10 @@ export function RevenueDashboard({
   const dailyJson = JSON.stringify(data?.dailySeries || []);
   const sportsJson = JSON.stringify(data?.sportBreakdown || []);
   const shiftsJson = JSON.stringify(data?.shiftBreakdown || []);
-  const paddedDaily = useMemo(() => buildPaddedDailySeries(JSON.parse(dailyJson)), [dailyJson]);
+  const paddedDaily = useMemo(() => {
+    const days = JSON.parse(dailyJson);
+    return range === "today" ? days : buildPaddedDailySeries(days);
+  }, [dailyJson, range]);
   const sportBreakdown = useMemo(() => JSON.parse(sportsJson), [sportsJson]);
   const courtBreakdown = (data?.courtBreakdown || []).slice(0, 6);
   const shiftBreakdown = useMemo(() => JSON.parse(shiftsJson), [shiftsJson]);
@@ -201,10 +209,10 @@ export function RevenueDashboard({
 
   const totalRevenue = Number(data?.estimatedRevenue || 0);
   const paidRevenue = Number(data?.paidRevenue || 0);
-  const pendingRevenue = Math.max(0, totalRevenue - paidRevenue);
+  const pendingRevenue = Number(data?.pendingRevenue ?? Math.max(0, totalRevenue - paidRevenue));
   const totalBookings = Number(data?.totalBookings || 0);
   const paidBookings = Number(data?.paidBookings || 0);
-  const collectionRate = totalRevenue > 0 ? Math.round((paidRevenue / totalRevenue) * 100) : 0;
+  const collectionRate = totalRevenue > 0 ? Math.floor((paidRevenue / totalRevenue) * 100) : 0;
   const avgPerSlot = totalBookings > 0 ? Math.round(totalRevenue / totalBookings) : 0;
   const maxCourtRevenue = Math.max(...courtBreakdown.map((c) => Number(c.revenue || 0)), 1);
 
@@ -507,7 +515,7 @@ export function RevenueDashboard({
       <div className="rev-header">
         <div className="page-heading">
           <h1>Trung tâm doanh thu</h1>
-          <p>{admin ? "Báo cáo từ các lịch còn hiệu lực trên toàn hệ thống." : "Báo cáo từ các lịch còn hiệu lực tại sân của bạn."} Lịch đã thanh toán vẫn được tính trong lúc chờ xác nhận hủy.</p>
+          <p>{admin ? "Báo cáo toàn hệ thống theo ngày chơi, giờ Việt Nam." : "Báo cáo sân của bạn theo ngày chơi, giờ Việt Nam."} Doanh thu dự kiến gồm cả các lượt giữ chỗ còn hạn.</p>
         </div>
 
         <div className="rev-controls">
@@ -585,7 +593,7 @@ export function RevenueDashboard({
 
             <article className="rev-kpi-card">
               <div className="rev-kpi-top">
-                <span className="rev-kpi-label">KHUNG GIỜ ĐÃ ĐẶT</span>
+                <span className="rev-kpi-label">KHUNG GIỜ CÒN HIỆU LỰC</span>
                 <span className="rev-icon-pill orange">
                   <CalendarDays size={15} />
                 </span>
@@ -606,7 +614,7 @@ export function RevenueDashboard({
               </div>
               <strong className="rev-kpi-val rev-num">{money(avgPerSlot)}</strong>
               <div className="rev-kpi-foot rev-kpi-progress">
-                <span>Đơn đã thanh toán: {paidBookings}/{totalBookings}</span>
+                <span>Khung đã thanh toán: {paidBookings}/{totalBookings}</span>
                 <div className="rev-mini-bar">
                   <i style={{ width: `${collectionRate}%` }} />
                 </div>
@@ -629,7 +637,7 @@ export function RevenueDashboard({
                   <div className="rev-card-head">
                     <div>
                       <h2>Diễn biến doanh thu &amp; lưu lượng</h2>
-                      <p>Doanh thu và số khung giờ theo ngày.</p>
+                      <p>Doanh thu dự kiến và số khung giờ theo ngày chơi.</p>
                     </div>
                     <div className="rev-card-tools">
                       {peakDay && Number(peakDay.revenue || 0) > 0 && (

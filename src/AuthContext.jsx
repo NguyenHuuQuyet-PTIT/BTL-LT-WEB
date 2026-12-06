@@ -8,6 +8,15 @@ import { activateCartScope, currentGuestCart, flushCart, removeGuestCart, store,
 
 const AuthContext = createContext(null);
 
+async function readSession(portal) {
+  try {
+    return (await api("/auth/session", { portal })).user;
+  } catch (error) {
+    if (error.status && error.status < 500) throw error;
+    return (await api("/auth/session", { portal })).user;
+  }
+}
+
 export function AuthProvider({ children }) {
   const [sessions, setSessions] = useState({
     customer: { user: null, loading: true, loaded: false },
@@ -27,7 +36,7 @@ export function AuthProvider({ children }) {
     const version = ++sessionVersion.current;
     async function loadSession() {
       let account = null;
-      try { account = (await api("/auth/session", { portal })).user; } catch { /* A failed session check acts as signed out. */ }
+      try { account = await readSession(portal); } catch { /* An unavailable session check acts as signed out. */ }
       if (!active || version !== sessionVersion.current) return;
       // Keep the guest-cart marker while Google email confirmation is still pending.
       const googleLogin = portal === "customer" && account && !googleConfirmationPending ? consumeGoogleLogin(account.id) : null;
@@ -36,7 +45,7 @@ export function AuthProvider({ children }) {
           await activateCartScope(account?.id, { transferGuest: Boolean(account && googleLogin === "guest"), preserveGuest: googleConfirmationPending });
         } catch (error) {
           if (error.status !== 409) throw error;
-          account = (await api("/auth/session", { portal })).user;
+          account = await readSession(portal);
           await activateCartScope(account?.id, { preserveGuest: googleConfirmationPending });
         }
       }

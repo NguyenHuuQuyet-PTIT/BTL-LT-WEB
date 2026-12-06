@@ -119,7 +119,7 @@ ownerRouter.get("/stats", async (req, res) => {
   const courts = await Court.find({ owner: req.user._id })
     .select("_id active")
     .lean();
-  const range = ["7d", "30d", "month", "all"].includes(req.query.range)
+  const range = ["today", "7d", "30d", "month", "all"].includes(req.query.range)
     ? req.query.range
     : "all";
   const stats = await buildRevenueStats({

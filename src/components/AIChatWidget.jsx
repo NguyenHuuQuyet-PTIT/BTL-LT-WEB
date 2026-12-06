@@ -210,16 +210,6 @@ function ChatSession({ scope, user }) {
   }, [open]);
 
   useEffect(() => {
-    if (pathname !== "/" || !context) return undefined;
-    const suggestForSearch = () => {
-      if (!open) autoOpenRef.current = true;
-      setOpen(true);
-    };
-    window.addEventListener("mandan:find-courts", suggestForSearch);
-    return () => window.removeEventListener("mandan:find-courts", suggestForSearch);
-  }, [pathname, context, open]);
-
-  useEffect(() => {
     if (!open || !showWeatherSuggestion || (!context?.city && !context?.coordinates) || !context.date) return undefined;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(18000)]);

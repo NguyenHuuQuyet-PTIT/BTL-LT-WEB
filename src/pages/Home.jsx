@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
 import { ArrowDown, Search, SlidersHorizontal } from "lucide-react";
-import { api } from "../lib/api";
+import { readCourtCatalog } from "../lib/court-catalog";
 import { today } from "../lib/format";
 import { CourtCard, ErrorNotice, LoadingCards } from "../components/Common";
 import HeroScene from "../components/HeroScene";
@@ -53,24 +53,16 @@ export default function Home() {
   const [result, setResult] = useState(
     () => restoreSnapshot?.result ?? { courts: [], total: 0, pages: 0 },
   );
-  const [loading, setLoading] = useState(() => !restoreSnapshot);
+  const [loading, setLoading] = useState(() => !restoreSnapshot?.result);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const introRef = useRef(null);
   const catalogRef = useRef(null);
   const scrollYRef = useRef(restoreSnapshot?.scrollY ?? 0);
-  const queryKey = JSON.stringify({ filters, page, reload });
-  const restoredKeyRef = useRef(
-    restoreSnapshot
-      ? JSON.stringify({
-          filters: restoreSnapshot.filters,
-          page: restoreSnapshot.page,
-          reload: 0,
-        })
-      : "",
-  );
+  const queryKey = JSON.stringify({ filters, page });
+  const resultKeyRef = useRef(restoreSnapshot?.resultKey);
   const latestRef = useRef({ draft, filters, page, result });
-  latestRef.current = { draft, filters, page, result };
+  latestRef.current = { draft, filters, page, ...(resultKeyRef.current === queryKey && { result, resultKey: queryKey }) };
 
   useEffect(() => {
     setWeatherContext({ city: draft.city, district: "", date: draft.date || today(), courtId: "", courtName: "", sport: draft.sport });
@@ -130,12 +122,10 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    const silent = restoredKeyRef.current === queryKey;
-    if (!silent) {
-      restoredKeyRef.current = "";
-      setLoading(true);
-    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const silent = reload === 0 && resultKeyRef.current === queryKey;
+    if (!silent) setLoading(true);
     setError("");
     const query = new URLSearchParams({ page: String(page), limit: "12" });
     for (const key of ["q", "sport", "city"])
@@ -150,20 +140,21 @@ export default function Home() {
       query.set("availableOnly", "1");
       if (filters.date) query.set("date", filters.date);
     }
-    api(`/courts?${query}`)
+    readCourtCatalog(query, signal)
       .then((data) => {
-        if (active) setResult(data);
+        if (!signal.aborted) {
+          resultKeyRef.current = queryKey;
+          setResult(data);
+        }
       })
       .catch((err) => {
-        if (active && !silent) setError(err.message);
+        if (!signal.aborted && !silent) setError(err.message);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!signal.aborted) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
-  }, [filters, page, reload]);
+    return () => controller.abort();
+  }, [filters, page, queryKey, reload]);
 
   useEffect(() => {
     if (!("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -185,9 +176,10 @@ export default function Home() {
 
   function search(event) {
     event.preventDefault();
+    const sameFilters = Object.keys(initial).every((key) => filters[key] === draft[key]);
     setPage(1);
-    setFilters({ ...draft });
-    window.dispatchEvent(new Event("mandan:find-courts"));
+    if (!sameFilters) setFilters({ ...draft });
+    else if (page === 1 && (error || filters.availableOnly)) setReload((value) => value + 1);
   }
   function updateImmediate(patch) {
     setDraft((value) => ({ ...value, ...patch }));
