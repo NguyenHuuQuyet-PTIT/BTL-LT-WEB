@@ -6,14 +6,14 @@ function endHourKey(date, endMinute) {
   return end.toISOString().slice(0, 13) + ":00";
 }
 
-export function recommendWeatherSlots({ date, hours, matrix, now = new Date() }) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "") || !Array.isArray(hours) || !hours.length) return { status: "missing", options: [] };
+export function recommendWeatherSlots({ date, hours, matrix, now = new Date(), durationMinutes = 60 }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "") || !Array.isArray(hours) || !hours.length || ![30, 60].includes(durationMinutes)) return { status: "missing", options: [] };
   const byHour = new Map(hours.filter((hour) => hour && typeof hour.time === "string").map((hour) => [hour.time, hour]));
   let candidates;
   if (Array.isArray(matrix)) {
     candidates = matrix.flatMap((row) => {
       const slots = new Set((row.slots || []).filter((slot) => slot.available === true).map((slot) => slot.startMinute));
-      return [...slots].filter((minute) => slots.has(minute + 30)).map((startMinute) => ({ startMinute, subCourt: row.subCourt }));
+      return [...slots].filter((minute) => durationMinutes === 30 || slots.has(minute + 30)).map((startMinute) => ({ startMinute, subCourt: row.subCourt }));
     });
     if (!candidates.length) return { status: "no-availability", options: [] };
   } else {
@@ -22,7 +22,7 @@ export function recommendWeatherSlots({ date, hours, matrix, now = new Date() })
   let withForecast = 0;
   const options = candidates.flatMap((candidate) => {
     if (!Number.isInteger(candidate.startMinute) || !isFutureSlot(date, candidate.startMinute, now)) return [];
-    const samples = [candidate.startMinute + 30, candidate.startMinute + 60].map((minute) => byHour.get(endHourKey(date, minute)));
+    const samples = Array.from({ length: durationMinutes / 30 }, (_, index) => byHour.get(endHourKey(date, candidate.startMinute + (index + 1) * 30)));
     if (samples.some((sample) => !sample || !Number.isFinite(sample.rain) || !Number.isFinite(sample.temperature) || !Number.isFinite(sample.code))) return [];
     withForecast++;
     const rain = Math.max(...samples.map((sample) => sample.rain));

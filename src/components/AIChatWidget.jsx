@@ -3,8 +3,7 @@ import { ArrowUpRight, CloudSun, MapPin, Send, Sparkles, X } from "lucide-react"
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { api } from "../lib/api";
 import { fetchWeather } from "../lib/fetch-weather";
-import { recommendWeatherSlots } from "../lib/weather-suggestions";
-import { formatDate, time, today } from "../lib/format";
+import { formatDate, formatDateTime, time, today } from "../lib/format";
 import BrandIcon from "./BrandIcon";
 import { useWeatherContext } from "./WeatherContext";
 import "./AIChatWidget.css";
@@ -45,45 +44,10 @@ function requestedDate(message, selectedDate) {
 
 async function loadSuggestions(context, signal, weatherOnly) {
   if (weatherOnly) return { status: "weather-only", forecast: await fetchWeather(context, signal) };
-  if (!context.city && !context.courtId) return { status: "choose-city", forecast: await fetchWeather(context, signal) };
-  const [forecast, checked] = await Promise.all([
-    fetchWeather(context, signal),
-    (async () => {
-      let candidates;
-      let failed = false;
-      if (context.courtId) {
-        candidates = [{ _id: context.courtId, name: context.courtName, sport: context.sport }];
-      } else {
-        const categories = context.sport ? [context.sport] : sports;
-        const searches = await Promise.allSettled(categories.map((sport) => {
-          const query = new URLSearchParams({ city: context.city, sport, limit: "2", page: "1" });
-          return api(`/courts?${query}`, { signal });
-        }));
-        failed = searches.some((search) => search.status === "rejected");
-        candidates = searches.flatMap((search) => search.status === "fulfilled" && Array.isArray(search.value?.courts) ? search.value.courts : []);
-      }
-      const checks = await Promise.allSettled(candidates.map(async (court) => {
-        const availability = await api(`/courts/${encodeURIComponent(court._id)}/availability?date=${encodeURIComponent(context.date)}`, { signal });
-        if (!Array.isArray(availability?.matrix)) throw new Error("Không có lịch trống");
-        return { court, matrix: availability.matrix };
-      }));
-      return { checks, failed: failed || checks.some((check) => check.status === "rejected") };
-    })(),
-  ]);
-  if (!Array.isArray(forecast.hours) || !forecast.hours.some((hour) => hour.time?.startsWith(`${context.date}T`))) {
-    return { status: "missing-weather", forecast, recommendations: [], failed: checked.failed };
-  }
-  const recommendations = [];
-  for (const check of checked.checks) {
-    if (check.status !== "fulfilled") continue;
-    const { court, matrix } = check.value;
-    const result = recommendWeatherSlots({ date: context.date, hours: forecast.hours, matrix });
-    if (result.status !== "ok") continue;
-    const slot = result.options.reduce((best, next) => next.score < best.score ? next : best);
-    if (!context.courtId && recommendations.some((item) => item.court.sport === court.sport)) continue;
-    recommendations.push({ court, slot });
-  }
-  return { status: recommendations.length ? "ok" : checked.failed ? "partial" : "none", forecast, recommendations, failed: checked.failed };
+  return api("/assistant/recommendations", { method: "POST", signal, body: {
+    city: context.city || "", district: context.district || "", date: context.date,
+    sport: context.sport || "", courtId: context.courtId || "", coordinates: context.coordinates || null,
+  } });
 }
 
 export default function AIChatWidget() {
@@ -102,6 +66,7 @@ export default function AIChatWidget() {
   const [suggestion, setSuggestion] = useState(null);
   const [suggestionRefresh, setSuggestionRefresh] = useState(0);
   const [adviceDate, setAdviceDate] = useState(null);
+  const [adviceSport, setAdviceSport] = useState(null);
   const widgetRef = useRef(null);
   const suppressClickRef = useRef(false);
   const autoOpenRef = useRef(false);
@@ -114,9 +79,11 @@ export default function AIChatWidget() {
   const courtMatch = useMatch("/courts/:id");
   const { pathname } = useLocation();
   const { context: baseContext, locationStatus, locationError, requestDeviceLocation } = useWeatherContext();
-  const contextBasis = baseContext ? `${baseContext.city}|${baseContext.date}|${baseContext.courtId}` : "";
-  const context = useMemo(() => adviceDate?.basis === contextBasis ? { ...baseContext, date: adviceDate.date } : baseContext,
-    [adviceDate, contextBasis, baseContext]);
+  const contextBasis = baseContext ? `${baseContext.city}|${baseContext.date}|${baseContext.courtId}|${baseContext.sport}` : "";
+  const context = useMemo(() => baseContext ? { ...baseContext,
+    ...(adviceDate?.basis === contextBasis ? { date: adviceDate.date } : {}),
+    ...(adviceSport?.basis === contextBasis ? { sport: adviceSport.sport } : {}),
+  } : baseContext, [adviceDate, adviceSport, contextBasis, baseContext]);
   const management = /^\/(?:owner|admin)(?:\/|$)/.test(pathname);
   const showWeatherSuggestion = Boolean(context && (pathname === "/" || courtMatch || management));
   const suggestionKey = context ? `${context.city}|${context.district}|${context.date}|${context.courtId}|${context.sport}|${context.coordinates?.latitude}|${context.coordinates?.longitude}` : "";
@@ -264,8 +231,10 @@ export default function AIChatWidget() {
     setDraft("");
     setMessages((current) => [...current, { role: "user", content: message }]);
     const targetDate = requestedDate(message, context?.date);
+    const targetSport = sports.find((sport) => normalized(message).includes(normalized(sport)));
     const relevant = /\b(?:thoi tiet|du bao|mua|nang|san|dat|choi|gio)\b/.test(normalized(message));
     if (context && relevant && targetDate !== context.date) setAdviceDate({ basis: contextBasis, date: targetDate });
+    if (context && targetSport && !context.courtId) setAdviceSport({ basis: contextBasis, sport: targetSport });
     setBusy(true);
     setError("");
     try {
@@ -276,7 +245,7 @@ export default function AIChatWidget() {
           history: messages.slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 1200) })),
           courtId: courtMatch?.params.id,
           ...(context && { weatherContext: {
-            city: context.city, district: context.district, sport: context.sport, date: targetDate,
+            city: context.city, district: context.district, sport: targetSport || context.sport, date: targetDate,
             coordinates: context.coordinates,
           } }),
         },
@@ -352,15 +321,15 @@ function WeatherSuggestion({ context, suggestion, locationStatus, locationError,
       {suggestion.status === "weather-only" && forecast?.days?.[context.date] && <p>Dự báo ngày {date}: {Math.round(forecast.days[context.date].min)}–{Math.round(forecast.days[context.date].max)}°C · khả năng mưa cao nhất {Math.round(forecast.days[context.date].rain)}%.</p>}
       {suggestion.status === "choose-city" && <p>Chọn thành phố trong mục Thời tiết để mình tìm sân gần bạn nhé.</p>}
       {suggestion.status === "ok" && <ul className="ai-chat-weather-slots">{suggestion.recommendations.map(({ court, slot }) =>
-        <li key={court._id}>
+        <li key={`${court._id}:${slot.subCourt}:${slot.startMinute}`}>
           <Link to={`/courts/${court._id}?date=${context.date}`}><span>{court.sport || "Sân bạn chọn"}</span><strong>{court.name || context.courtName}</strong><ArrowUpRight size={15} /></Link>
-          <small>{time(slot.startMinute)}–{time(slot.startMinute + 60)} · {slot.subCourt} · Mưa {Math.round(slot.rain)}% · {Math.round(slot.temperature)}°C</small>
+          <small>{time(slot.startMinute)}–{time(slot.endMinute ?? slot.startMinute + 60)} · {slot.subCourt} · Mưa {Math.round(slot.rain)}% · {Math.round(slot.temperature)}°C</small>
         </li>)}</ul>}
       {suggestion.status === "none" && <p>Chưa tìm thấy ca trống có dự báo đạt tiêu chí gợi ý trong các sân đã kiểm tra. Bạn vẫn có thể xem lịch trực tiếp, nhất là sân trong nhà.</p>}
       {suggestion.status === "partial" && <p>Một số lịch sân chưa tải được; bạn hãy cập nhật lại hoặc xem trực tiếp từng sân.</p>}
       {suggestion.status === "missing-weather" && <p>Chưa có dự báo theo giờ cho ngày này; bạn hãy chọn ngày gần hơn hoặc thử lại sau.</p>}
       {suggestion.failed && suggestion.status === "ok" && <p>Một số sân chưa kiểm tra được lịch.</p>}
-      <span className="ai-chat-weather-source">Dự báo có thể khác tại sân; lịch trống có thể thay đổi.{context.usingLocation && context.locationSource === "ip" ? " Khu vực ước tính theo IP có thể chưa chính xác." : ""}</span>
+      <span className="ai-chat-weather-source">{Number.isInteger(suggestion.checked) ? `Đã kiểm tra ${suggestion.checked}${Number.isInteger(suggestion.total) && suggestion.total !== suggestion.checked ? `/${suggestion.total}` : ""} sân. ` : ""}{suggestion.checkedAt && formatDateTime(suggestion.checkedAt) ? `Kiểm tra lúc ${formatDateTime(suggestion.checkedAt)}. ` : ""}Dự báo có thể khác tại sân; lịch trống có thể thay đổi.{context.usingLocation && context.locationSource === "ip" ? " Khu vực ước tính theo IP có thể chưa chính xác." : ""}</span>
     </>}
   </aside>;
 }

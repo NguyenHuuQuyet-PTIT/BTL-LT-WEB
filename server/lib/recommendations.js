@@ -1,0 +1,81 @@
+import { Court, SPORTS } from "../models/Court.js";
+import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
+import { httpError, validateObjectId } from "./http.js";
+import { buildSlots, isFutureSlot, validateDate } from "./slots.js";
+import { forecastForAssistant } from "../routes/weather.js";
+import { recommendWeatherSlots } from "../../src/lib/weather-suggestions.js";
+
+const maxCourts = 500;
+const placePattern = /^[\p{L}\p{N}\s.,'/-]+$/u;
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export async function recommendCourts(input = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw httpError(400, "Yêu cầu gợi ý không hợp lệ.");
+  const { date, city = "", district = "", courtId = "", sport = "", coordinates = null } = input;
+  try { validateDate(date); } catch { throw httpError(400, "Ngày tìm sân không hợp lệ."); }
+  if (typeof city !== "string" || city.length > 80 || (city.trim() && !placePattern.test(city.trim())) ||
+      typeof district !== "string" || district.length > 80 || (district.trim() && !placePattern.test(district.trim())) ||
+      typeof sport !== "string" || (sport && !SPORTS.includes(sport)) ||
+      typeof courtId !== "string" || (courtId && !validateObjectId(courtId))) throw httpError(400, "Thông tin tìm sân không hợp lệ.");
+  if (coordinates !== null && (!coordinates || typeof coordinates !== "object" || Array.isArray(coordinates) ||
+      typeof coordinates.latitude !== "number" || !Number.isFinite(coordinates.latitude) || Math.abs(coordinates.latitude) > 90 ||
+      typeof coordinates.longitude !== "number" || !Number.isFinite(coordinates.longitude) || Math.abs(coordinates.longitude) > 180)) {
+    throw httpError(400, "Vị trí không hợp lệ.");
+  }
+
+  let selectedCourt = null;
+  if (courtId) {
+    selectedCourt = await Court.findOne({ _id: courtId, active: true }).select("city district").lean();
+    if (!selectedCourt) throw httpError(404, "Không tìm thấy sân đang hoạt động.");
+  }
+  const selectedCity = selectedCourt?.city || city.trim();
+  const weatherInput = selectedCourt
+    ? { city: selectedCourt.city, district: selectedCourt.district, date }
+    : { city: selectedCity, district: district.trim(), coordinates, date };
+  const forecast = await forecastForAssistant(weatherInput).catch(() => null);
+  const weather = forecast ? { location: forecast.location, current: forecast.current, days: forecast.day ? { [date]: forecast.day } : {}, hours: forecast.hours, updatedAt: forecast.updatedAt } : null;
+  if (!selectedCity) return { status: "choose-city", forecast: weather, recommendations: [], checked: 0, complete: true };
+  if (!forecast?.hours?.length) return { status: "missing-weather", forecast: weather, recommendations: [], checked: 0, complete: false };
+
+  const query = { active: true, ...(courtId ? { _id: courtId } : { city: new RegExp(`^${escapeRegex(selectedCity)}$`, "i") }), ...(sport ? { sport } : {}) };
+  const [courts, total] = await Promise.all([
+    Court.find(query).sort({ _id: 1 }).select("name sport city district openMinute closeMinute subCourts").limit(maxCourts).lean(),
+    Court.countDocuments(query),
+  ]);
+  const ids = courts.map((court) => court._id);
+  if (ids.length) await releaseExpiredPendingBookings({ court: { $in: ids }, date });
+  const bookings = ids.length ? await Booking.find({ court: { $in: ids }, date, status: { $in: ["confirmed", "pending_payment"] } }).select("court subCourt startMinute").lean() : [];
+  const occupied = new Map();
+  for (const booking of bookings) {
+    const id = String(booking.court);
+    if (!occupied.has(id)) occupied.set(id, new Set());
+    occupied.get(id).add(`${booking.subCourt || "Sân 1"}:${booking.startMinute}`);
+  }
+
+  const options = [];
+  let checked = 0;
+  let failed = false;
+  let missingWeather = false;
+  for (const court of courts) {
+    try {
+      const blocked = occupied.get(String(court._id)) || new Set();
+      const times = buildSlots(court.openMinute, court.closeMinute);
+      const matrix = (court.subCourts?.length ? court.subCourts : ["Sân 1"]).map((subCourt) => ({
+        subCourt, slots: times.map((startMinute) => ({ startMinute, available: !blocked.has(`${subCourt}:${startMinute}`) && isFutureSlot(date, startMinute) })),
+      }));
+      let durationMinutes = 60;
+      let result = recommendWeatherSlots({ date, hours: forecast.hours, matrix });
+      if (result.status !== "ok") {
+        durationMinutes = 30;
+        result = recommendWeatherSlots({ date, hours: forecast.hours, matrix, durationMinutes });
+      }
+      if (result.status === "missing") missingWeather = true;
+      checked += 1;
+      for (const slot of result.options) options.push({ court: { _id: court._id, name: court.name, sport: court.sport }, slot: { ...slot, endMinute: slot.startMinute + durationMinutes } });
+    } catch { failed = true; }
+  }
+  options.sort((a, b) => a.slot.score - b.slot.score || (b.slot.endMinute - b.slot.startMinute) - (a.slot.endMinute - a.slot.startMinute) || a.slot.startMinute - b.slot.startMinute);
+  const recommendations = courtId ? options.slice(0, 3) : options.filter((item, index) => options.findIndex((other) => other.court.sport === item.court.sport) === index);
+  const complete = !failed && !missingWeather && checked === total;
+  return { status: recommendations.length ? "ok" : missingWeather ? "missing-weather" : complete ? "none" : "partial", forecast: weather, recommendations, checked, total, complete, failed: !complete, checkedAt: new Date().toISOString() };
+}

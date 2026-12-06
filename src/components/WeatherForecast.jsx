@@ -3,6 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Cloud, CloudFog, CloudLightnin
 import CityPicker from "./CityPicker";
 import { useWeatherContext } from "./WeatherContext";
 import { fetchWeather } from "../lib/fetch-weather";
+import { weatherLandmark } from "../lib/weather-landmarks";
 import { currentTimeLabel, formatDate, formatDateTime, today } from "../lib/format";
 import "./WeatherForecast.css";
 
@@ -45,6 +46,7 @@ export default function WeatherForecast() {
   const data = result?.key === key ? result.data : null;
   const error = result?.key === key ? result.error : "";
   const forecast = data?.days?.[date];
+  const landmark = weatherLandmark(city);
   const [Icon, condition, tone] = conditionFor(forecast);
   const days = Object.entries(data?.days || {});
   const selectedIndex = Math.max(0, days.findIndex(([day]) => day === date));
@@ -98,6 +100,17 @@ export default function WeatherForecast() {
             <div className="weather-empty" role="status"><strong>Chưa tải được dự báo</strong><span>{error}</span><button className="weather-retry" type="button" onClick={() => setRetry((value) => value + 1)}>Thử lại</button></div>
           ) : !data ? <div className="weather-empty" role="status">Đang tải dự báo…</div> : (
             <>
+              <div className="weather-overview">
+              <figure className="weather-landmark" data-weather-landmark={landmark ? "city" : "fallback"}>
+                {landmark && <img className="weather-landmark-image" src={landmark.image} alt={landmark.alt} />}
+                <div className="weather-landmark-wash" aria-hidden="true" />
+                <figcaption className="weather-landmark-caption">
+                  <span><MapPin size={15} /> {city || data.location || "Khu vực của bạn"}</span>
+                  <strong>{landmark?.name || "Thời tiết quanh bạn"}</strong>
+                  {landmark && <small>Ảnh: <a href={landmark.source} target="_blank" rel="noreferrer">{landmark.author}</a> · <a href={landmark.licenseUrl} target="_blank" rel="noreferrer">{landmark.license}</a></small>}
+                </figcaption>
+              </figure>
+              <div className="weather-overview-details">
               <div className="weather-current" data-tone={tone}>
                 <div className="weather-current-place"><span><MapPin size={15} /> {usingLocation ? `${context.locationLabel || city || "Khu vực của bạn"} · ${context.locationSource === "device" ? "vị trí thiết bị" : "ước tính theo IP"}` : data.location || city}</span><time dateTime={date}><CalendarDays size={15} /> {formatDate(date)}</time></div>
                 {data.current && <p className="weather-footnote">Hiện tại: {rounded(data.current.temperature)}°C · {data.current.code <= 1 ? "Trời quang" : conditionFor(data.current)[1]} · Ước tính theo mô hình</p>}
@@ -107,6 +120,8 @@ export default function WeatherForecast() {
               {week.length > 0 && <div className="weather-days-section"><div className="weather-section-heading"><div><span>NHỮNG NGÀY TỚI</span><h3>{shortDay(week[0][0])} – {shortDay(week.at(-1)[0])}</h3></div><div className="weather-navigation"><button type="button" aria-label="Các ngày trước" disabled={start === 0} onClick={() => moveWeek(Math.max(0, start - 7))}><ChevronLeft size={17} /></button><button type="button" aria-label="Các ngày tiếp theo" disabled={start + 7 >= days.length} onClick={() => moveWeek(Math.min(start + 7, days.length - 1))}><ChevronRight size={17} /></button></div></div>
                 <div className="weather-days" role="group" aria-label="Chọn ngày dự báo">{week.map(([day, item]) => { const [DayIcon, label] = conditionFor(item); return <button key={day} type="button" className="weather-day" aria-pressed={day === date} onClick={() => chooseDate(day)} aria-label={`${formatDate(day)}, ${label}, ${rounded(item.min)} đến ${rounded(item.max)} độ, khả năng mưa ${rounded(item.rain)} phần trăm`}><strong>{weekday.format(new Date(`${day}T12:00:00Z`))}</strong><time dateTime={day}>{shortDay(day)}</time><DayIcon size={23} aria-hidden="true" /><b>{rounded(item.max)}° <small>{rounded(item.min)}°</small></b><span><Droplet size={12} /> {rounded(item.rain)}%</span></button>; })}</div>
               </div>}
+              </div>
+              </div>
               {hours.length > 0 && <div className="weather-hours-section"><div className="weather-section-heading"><div><span>CHI TIẾT</span><h3>Dự báo theo giờ</h3></div><small>Giờ Việt Nam</small></div><div className="weather-hours">{hours.map((hour) => { const [HourIcon, label] = conditionFor(hour); return <div className="weather-hour" key={hour.time} title={`${label}, mưa ${rounded(hour.rain)}%`}><time>{hour.time.slice(11, 16)}</time><HourIcon size={19} /><strong>{rounded(hour.temperature)}°</strong><span><Droplet size={11} />{rounded(hour.rain)}%</span></div>; })}</div><p className="weather-hour-note"><Wind size={14} /> Xác suất mưa phản ánh khoảng một giờ trước mốc hiển thị.</p></div>}
               <p className="weather-source">Dữ liệu Open-Meteo{data.updatedAt ? ` · Cập nhật ${formatDateTime(data.updatedAt)}` : ""}</p>
             </>
