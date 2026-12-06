@@ -41,15 +41,21 @@ export function validateDate(date) {
     throw new Error("Ngày đặt sân không hợp lệ.");
 }
 
-export function isFutureSlot(date, start, now = new Date()) {
+export function vietnamNowParts(now = new Date()) {
   const parts = Object.fromEntries(
     vietnamClock
       .formatToParts(now)
       .filter((part) => part.type !== "literal")
       .map((part) => [part.type, part.value]),
   );
-  const today = `${parts.year}-${parts.month}-${parts.day}`;
-  const currentMinute = Number(parts.hour) * 60 + Number(parts.minute);
+  return {
+    today: `${parts.year}-${parts.month}-${parts.day}`,
+    currentMinute: Number(parts.hour) * 60 + Number(parts.minute),
+  };
+}
+
+export function isFutureSlot(date, start, now = new Date()) {
+  const { today, currentMinute } = vietnamNowParts(now);
   return date > today || (date === today && start > currentMinute);
 }
 

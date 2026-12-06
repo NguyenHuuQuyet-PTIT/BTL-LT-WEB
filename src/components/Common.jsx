@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowRight, MapPin } from "lucide-react";
+import { AlertCircle, ArrowRight, Clock3, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
+import { money, time } from "../lib/format";
 
 export function ErrorNotice({ message, onRetry }) {
   return (
@@ -40,7 +41,9 @@ export function CourtVisual({ court, className = "" }) {
 }
 
 export function CourtCard({ court, date }) {
-  const external = court.bookingEnabled === false;
+  const locationText = [court.address, court.district, court.city]
+    .filter(Boolean)
+    .join(", ");
   return (
     <article className="court-card">
       <Link
@@ -50,6 +53,7 @@ export function CourtCard({ court, date }) {
       >
         <CourtVisual court={court} />
         <span className="sport-label">{court.sport}</span>
+        <span className="court-online-badge">Đặt online</span>
       </Link>
       <div className="court-card-content">
         <h3>
@@ -58,9 +62,18 @@ export function CourtCard({ court, date }) {
           </Link>
         </h3>
         <p className="court-address">
-          <MapPin size={15} /> {external ? court.address : [court.district, court.city].filter(Boolean).join(", ")}
+          <MapPin size={15} /> <span>{locationText}</span>
         </p>
+        {Number.isInteger(court.openMinute) && Number.isInteger(court.closeMinute) && (
+          <p className="court-hours">
+            <Clock3 size={14} /> {time(court.openMinute)} – {time(court.closeMinute)}
+          </p>
+        )}
         <div className="court-card-bottom">
+          <div className="court-card-price">
+            <strong>{money(court.pricePerHour)}</strong>
+            <small> / giờ</small>
+          </div>
           <Link
             className="court-link"
             to={`/courts/${court._id}${date ? `?date=${date}` : ""}`}

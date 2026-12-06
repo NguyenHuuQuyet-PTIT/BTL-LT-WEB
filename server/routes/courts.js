@@ -1,27 +1,36 @@
 import { Router } from "express";
 import { Court, SPORTS } from "../models/Court.js";
 import { Booking } from "../models/Booking.js";
+import { Upload } from "../models/Upload.js";
 import { requireAuth, requireOwner } from "../middleware/auth.js";
-import { buildSlots, isFutureSlot, validateDate } from "../lib/slots.js";
+import { buildSlots, isFutureSlot, validateDate, vietnamNowParts } from "../lib/slots.js";
 import { httpError, validateObjectId } from "../lib/http.js";
-import courtImages from "../lib/court-images.json" with { type: "json" };
 
 export const courtsRouter = Router();
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+function detectImageType(buffer) {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff)
+    return "image/jpeg";
+  if (
+    buffer.length >= 8 &&
+    buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  )
+    return "image/png";
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  )
+    return "image/webp";
+  return null;
+}
+
 function publicCourt(court) {
-  const { source, ...details } = court;
-  let imageUrl = courtImages[String(court._id)] || details.imageUrl;
-  try {
-    const hostname = new URL(imageUrl).hostname;
-    if (hostname === "alobo.vn" || hostname.endsWith(".alobo.vn")) imageUrl = "";
-  } catch { /* Relative image paths stay on this website. */ }
+  const { seedKey, ...details } = court;
   return {
     ...details,
-    imageUrl,
-    bookingEnabled: source?.provider !== "alobo",
-    publishedHours: source?.publishedHours || "",
-    contactPhone: source?.contactPhone || "",
+    bookingEnabled: true,
   };
 }
 
@@ -34,6 +43,7 @@ function courtInput(body = {}) {
     address,
     description = "",
     imageUrl = "",
+    contactPhone = "",
     pricePerHour,
     openMinute,
     closeMinute,
@@ -43,7 +53,9 @@ function courtInput(body = {}) {
     fields.some((value) => typeof value !== "string" || !value.trim()) ||
     !SPORTS.includes(sport) ||
     typeof description !== "string" ||
-    typeof imageUrl !== "string"
+    typeof imageUrl !== "string" ||
+    typeof contactPhone !== "string" ||
+    contactPhone.trim().length > 30
   )
     throw httpError(400, "Vui lòng nhập đầy đủ thông tin sân.");
   const price = Number(pricePerHour);
@@ -59,7 +71,8 @@ function courtInput(body = {}) {
   if (
     imageUrl &&
     !/^https?:\/\//i.test(imageUrl) &&
-    !/^\/images\/[a-z0-9-]+\.(png|jpe?g|webp)$/i.test(imageUrl)
+    !/^\/images\/(?:courts\/)?[a-z0-9-]+\.(png|jpe?g|webp)$/i.test(imageUrl) &&
+    !/^\/api\/courts\/uploads\/[a-f0-9]{24}$/i.test(imageUrl)
   )
     throw httpError(400, "Đường dẫn ảnh không hợp lệ.");
   return {
@@ -70,6 +83,7 @@ function courtInput(body = {}) {
     address,
     description,
     imageUrl,
+    contactPhone: contactPhone.trim(),
     pricePerHour: price,
     openMinute: open,
     closeMinute: close,
@@ -105,10 +119,55 @@ courtsRouter.get("/", async (req, res) => {
       { city: search },
     ];
   }
+  const minPrice = req.query.minPrice !== undefined && req.query.minPrice !== "" ? Number(req.query.minPrice) : null;
+  const maxPrice = req.query.maxPrice !== undefined && req.query.maxPrice !== "" ? Number(req.query.maxPrice) : null;
+  if (
+    (minPrice !== null && (!Number.isFinite(minPrice) || minPrice < 0)) ||
+    (maxPrice !== null && (!Number.isFinite(maxPrice) || maxPrice < 0))
+  ) {
+    throw httpError(400, "Khoảng giá không hợp lệ.");
+  }
+  if (minPrice !== null || maxPrice !== null) {
+    query.pricePerHour = {
+      ...(minPrice !== null ? { $gte: minPrice } : {}),
+      ...(maxPrice !== null ? { $lte: maxPrice } : {}),
+    };
+  }
+  if (req.query.availableOnly === "1") {
+    const targetDate = typeof req.query.date === "string" && req.query.date ? req.query.date : vietnamNowParts().today;
+    try {
+      validateDate(targetDate);
+    } catch (error) {
+      throw httpError(400, error.message);
+    }
+    const candidates = await Court.find(query).select("_id openMinute closeMinute").lean();
+    const candidateIds = candidates.map((court) => court._id);
+    const booked = candidateIds.length
+      ? await Booking.aggregate([
+          { $match: { court: { $in: candidateIds }, date: targetDate, status: "confirmed" } },
+          { $group: { _id: "$court", starts: { $addToSet: "$startMinute" } } },
+        ])
+      : [];
+    const occupiedMap = new Map(booked.map((item) => [String(item._id), new Set(item.starts)]));
+    const availableIds = candidates
+      .filter((court) => {
+        const occupied = occupiedMap.get(String(court._id)) || new Set();
+        return buildSlots(court.openMinute, court.closeMinute).some(
+          (slot) => !occupied.has(slot) && isFutureSlot(targetDate, slot),
+        );
+      })
+      .map((court) => court._id);
+    query._id = { $in: availableIds };
+  }
+  const sortOption = req.query.sort === "price_asc"
+    ? { pricePerHour: 1, createdAt: -1 }
+    : req.query.sort === "price_desc"
+      ? { pricePerHour: -1, createdAt: -1 }
+      : { createdAt: -1 };
   const [courts, total] = await Promise.all([
     Court.find(query)
-      .select("-source.bookingUrl -source.referenceUrl")
-      .sort({ imageUrl: -1, createdAt: -1 })
+      .select("-seedKey")
+      .sort(sortOption)
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
@@ -117,11 +176,42 @@ courtsRouter.get("/", async (req, res) => {
   res.json({ courts: courts.map(publicCourt), total, page, pages: Math.ceil(total / limit) });
 });
 
+courtsRouter.post("/upload", requireAuth, requireOwner, async (req, res) => {
+  const { dataUrl } = req.body ?? {};
+  const match =
+    typeof dataUrl === "string"
+      ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl)
+      : null;
+  if (!match) throw httpError(400, "Định dạng ảnh không hợp lệ. Chỉ hỗ trợ JPG, PNG hoặc WebP.");
+  const declaredType = match[1];
+  const buffer = Buffer.from(match[2], "base64");
+  if (!buffer.length || buffer.length > 2 * 1024 * 1024)
+    throw httpError(400, "Ảnh vượt quá dung lượng tối đa 2 MB.");
+  const actualType = detectImageType(buffer);
+  if (!actualType || actualType !== declaredType)
+    throw httpError(400, "Tệp ảnh không hợp lệ hoặc bị hỏng.");
+  const doc = await Upload.create({ owner: req.user._id, contentType: actualType, data: buffer });
+  res.status(201).json({ imageUrl: `/api/courts/uploads/${doc._id}` });
+});
+
+courtsRouter.get("/uploads/:id", async (req, res) => {
+  if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy ảnh.");
+  const doc = await Upload.findById(req.params.id).lean();
+  if (!doc) throw httpError(404, "Không tìm thấy ảnh.");
+  const buffer = Buffer.isBuffer(doc.data) ? doc.data : Buffer.from(doc.data.buffer);
+  res.set({
+    "Content-Type": doc.contentType,
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+  });
+  res.send(buffer);
+});
+
 courtsRouter.get("/:id", async (req, res) => {
   if (!validateObjectId(req.params.id))
     throw httpError(404, "Không tìm thấy sân.");
   const court = await Court.findOne({ _id: req.params.id, active: true })
-    .select("-source.bookingUrl -source.referenceUrl")
+    .select("-seedKey")
     .populate("owner", "name")
     .lean();
   if (!court) throw httpError(404, "Không tìm thấy sân.");
@@ -136,8 +226,6 @@ courtsRouter.get("/:id/availability", async (req, res) => {
     active: true,
   }).lean();
   if (!court) throw httpError(404, "Không tìm thấy sân.");
-  if (court.source?.provider === "alobo")
-    throw httpError(409, "Lịch trống của sân này chưa được cập nhật.");
   try {
     validateDate(req.query.date);
   } catch (error) {

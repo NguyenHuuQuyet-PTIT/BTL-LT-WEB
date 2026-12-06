@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CalendarDays, Clock3, MapPin } from "lucide-react";
 import { api } from "../lib/api";
-import { formatDate, money, time, today } from "../lib/format";
+import { formatDate, isFutureSlot, money, time, today } from "../lib/format";
 import { ConfirmDialog, ErrorNotice } from "../components/Common";
 
 function EditDialog({ booking, onClose, onSaved }) {
@@ -207,7 +207,7 @@ export default function Bookings() {
               </div>
               <div className="booking-actions">
                 <strong>{money(booking.price)}</strong>
-                {booking.status === "confirmed" && booking.date >= today() && (
+                {booking.status === "confirmed" && isFutureSlot(booking.date, booking.startMinute) && (
                   <div>
                     <button
                       className="text-link"

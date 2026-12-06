@@ -52,6 +52,7 @@ export default function Auth({ register = false, management = false }) {
       setBusy(false);
     }
   }
+  const isPhoneIdentity = /^(?:0|\+?84)\d*/.test(values.identity.trim());
   const set = (name) => (event) =>
     setValues((current) => ({ ...current, [name]: event.target.value }));
   const card = (
@@ -71,32 +72,18 @@ export default function Auth({ register = false, management = false }) {
         {(error || googleError) && <ErrorNotice message={error || googleError} />}
         <form className="form-stack" onSubmit={submit}>
           {register && (
-            <>
-              <label className="field">
-                <span>Họ và tên</span>
-                <input
-                  required
-                  minLength={2}
-                  maxLength={80}
-                  value={values.name}
-                  onChange={set("name")}
-                  placeholder="Tên của bạn"
-                  autoComplete="name"
-                />
-              </label>
-              <label className="field">
-                <span>
-                  Số điện thoại <small>(không bắt buộc)</small>
-                </span>
-                <input
-                  maxLength={20}
-                  value={values.phone}
-                  onChange={set("phone")}
-                  placeholder="Số điện thoại liên hệ"
-                  autoComplete="tel"
-                />
-              </label>
-            </>
+            <label className="field">
+              <span>Họ và tên</span>
+              <input
+                required
+                minLength={2}
+                maxLength={80}
+                value={values.name}
+                onChange={set("name")}
+                placeholder="Tên của bạn"
+                autoComplete="name"
+              />
+            </label>
           )}
           <label className="field">
             <span>Email hoặc số điện thoại</span>
@@ -110,6 +97,20 @@ export default function Auth({ register = false, management = false }) {
               autoComplete="username"
             />
           </label>
+          {register && !isPhoneIdentity && (
+            <label className="field">
+              <span>
+                Số điện thoại liên hệ <small>(không bắt buộc)</small>
+              </span>
+              <input
+                maxLength={20}
+                value={values.phone}
+                onChange={set("phone")}
+                placeholder="Số điện thoại liên hệ khi đặt sân"
+                autoComplete="tel"
+              />
+            </label>
+          )}
           <div className="field">
             <label htmlFor="auth-password">Mật khẩu</label>
             <span className="password-field">

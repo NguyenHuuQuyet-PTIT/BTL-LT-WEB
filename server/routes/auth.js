@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
 import { User } from "../models/User.js";
-import { portalFromRequest, requireAuth, sessionCookie } from "../middleware/auth.js";
+import { portalFromRequest, requireAuth, resolveAuthUser, sessionCookie } from "../middleware/auth.js";
 import { httpError } from "../lib/http.js";
 import { checkSmsCode, normalizePhone, sendSmsCode, sendVerificationEmail, verificationHash } from "../lib/verification.js";
 
@@ -109,6 +109,11 @@ authRouter.post("/login", authLimit, async (req, res) => {
     throw httpError(403, "Tài khoản này không có quyền vào khu vực quản lý.");
   signIn(res, user, portal);
   res.json({ user: publicUser(user) });
+});
+
+authRouter.get("/session", async (req, res) => {
+  const { user } = await resolveAuthUser(req);
+  res.json({ user: user ? publicUser(user) : null });
 });
 
 authRouter.get("/me", requireAuth, (req, res) =>
