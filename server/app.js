@@ -47,11 +47,12 @@ export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendV
     next();
   });
   app.use((req, res, next) => {
-    if (
-      !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
-      req.get("Sec-Fetch-Site") === "cross-site"
-    )
-      return res.status(403).json({ message: "Yêu cầu không hợp lệ." });
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.path !== "/api/payments/webhook") {
+      const origin = req.get("Origin");
+      if (req.get("Sec-Fetch-Site") === "cross-site" ||
+        (origin && origin !== `${req.protocol}://${req.get("Host")}`))
+        return res.status(403).json({ message: "Yêu cầu không hợp lệ." });
+    }
     next();
   });
   const smallJson = express.json({ limit: "20kb" });
@@ -94,6 +95,8 @@ export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendV
     }
     if (error.name === "ValidationError" || error.name === "CastError")
       return res.status(400).json({ message: "Dữ liệu nhập không hợp lệ." });
+    if (error.name === "DocumentNotFoundError")
+      return res.status(401).json({ message: "Tài khoản không còn hoạt động. Vui lòng đăng nhập lại." });
     if (error.type === "entity.parse.failed")
       return res.status(400).json({ message: "Dữ liệu gửi lên không hợp lệ." });
     const status =

@@ -10,6 +10,7 @@ import {
 import { useAuth } from "./AuthContext";
 import { Layout } from "./components/Layout";
 import { ManagementLayout } from "./components/ManagementLayout";
+import { APP_PORTAL } from "./lib/portal";
 const Home = lazy(() => import("./pages/Home"));
 const CourtDetail = lazy(() => import("./pages/CourtDetail"));
 const Auth = lazy(() => import("./pages/Auth"));
@@ -77,6 +78,13 @@ function ManagementHome() {
   return <Navigate to={user.role === "admin" ? "/admin" : "/owner/stats"} replace />;
 }
 
+function NotFound({ management = false }) {
+  return <div className="container page-space"><div className="empty-state"><h1>Không tìm thấy trang</h1>
+    <p>Trang bạn tìm có thể đã được thay đổi.</p>
+    <Link className="button button-primary" to={management ? "/owner" : "/"}>{management ? "Về khu quản lý" : "Về trang chủ"}</Link>
+  </div></div>;
+}
+
 export default function App() {
   return (
     <Suspense
@@ -86,9 +94,10 @@ export default function App() {
         </div>
       }
     >
-      <Routes>
+      {APP_PORTAL === "management" ? <Routes>
+        <Route index element={<Navigate to="/owner" replace />} />
         <Route path="owner/login" element={<Auth management />} />
-        <Route path="owner/register" element={<Auth management register />} />
+        <Route path="owner/forgot-password" element={<ForgotPassword management />} />
         <Route element={<Protected management roles={["owner", "admin"]} />}>
           <Route element={<ManagementLayout />}>
             <Route path="owner" element={<ManagementHome />} />
@@ -100,6 +109,7 @@ export default function App() {
               <Route path="owner/stats" element={<OwnerStats />} />
               <Route path="owner/revenue" element={<OwnerRevenue />} />
               <Route path="owner/bookings" element={<OwnerBookings />} />
+              <Route path="owner/account" element={<Account management />} />
             </Route>
             <Route element={<Protected management roles={["admin"]} />}>
               <Route path="admin" element={<AdminOverview />} />
@@ -110,9 +120,12 @@ export default function App() {
               <Route path="admin/schedule" element={<OwnerSchedule admin />} />
               <Route path="admin/bookings" element={<AdminBookings />} />
               <Route path="admin/users" element={<AdminUsers />} />
+              <Route path="admin/account" element={<Account management />} />
             </Route>
           </Route>
         </Route>
+        <Route path="*" element={<NotFound management />} />
+      </Routes> : <Routes>
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="courts/:id" element={<CourtDetail />} />
@@ -126,20 +139,10 @@ export default function App() {
           </Route>
           <Route
             path="*"
-            element={
-              <div className="container page-space">
-                <div className="empty-state">
-                  <h1>Không tìm thấy trang</h1>
-                  <p>Trang bạn tìm có thể đã được thay đổi.</p>
-                  <Link className="button button-primary" to="/">
-                    Về trang chủ
-                  </Link>
-                </div>
-              </div>
-            }
+            element={<NotFound />}
           />
         </Route>
-      </Routes>
+      </Routes>}
     </Suspense>
   );
 }

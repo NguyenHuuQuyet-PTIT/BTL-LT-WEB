@@ -500,7 +500,7 @@ export function RevenueDashboard({
             <option value="">Tất cả sân</option>
             {courts.map((c) => (
               <option key={c._id} value={c._id}>
-                {c.name}
+                {c.name}{c.active === false ? " (đã ẩn)" : ""}
               </option>
             ))}
           </select>

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import mongoose from "mongoose";
 import { User } from "../models/User.js";
 import { Court } from "../models/Court.js";
 import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
@@ -21,7 +22,7 @@ adminRouter.use(requireAuth, requireAdmin);
 
 adminRouter.get("/overview", async (req, res) => {
   const [users, activeCourts, bookingsCount] = await Promise.all([
-    User.countDocuments(),
+    User.countDocuments({ deletedAt: null }),
     Court.find({ active: true }).select("_id").lean(),
     Booking.countDocuments({
       status: { $ne: "pending_payment" },
@@ -53,8 +54,8 @@ function pageOptions(query) {
 
 adminRouter.get("/courts", async (req, res) => {
   if (req.query.all === "1") {
-    const courts = await Court.find({ active: true })
-      .select("name sport subCourts")
+    const courts = await Court.find(req.query.includeArchived === "1" ? {} : { active: true })
+      .select("name sport subCourts active")
       .sort({ name: 1 })
       .lean();
     return res.json({ courts });
@@ -85,18 +86,58 @@ adminRouter.patch("/courts/:id/status", async (req, res) => {
   res.json({ court });
 });
 
+adminRouter.patch("/courts/:id/manager", async (req, res) => {
+  if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy sân.");
+  const { managerId } = req.body ?? {};
+  if (typeof managerId !== "string" || !validateObjectId(managerId))
+    throw httpError(400, "Tài khoản quản lý không hợp lệ.");
+
+  const session = await mongoose.startSession();
+  let result;
+  try {
+    await session.withTransaction(async () => {
+      const manager = await User.findOneAndUpdate(
+        { _id: managerId, role: { $in: ["owner", "admin"] }, deletedAt: null },
+        { $inc: { courtWriteVersion: 1 } },
+        { new: true, session },
+      ).select("name email phone role").lean();
+      if (!manager) throw httpError(400, "Tài khoản quản lý không còn hoạt động hoặc không hợp lệ.");
+      const court = await Court.findByIdAndUpdate(
+        req.params.id, { $set: { owner: manager._id } }, { new: true, session },
+      ).select("name owner active").lean();
+      if (!court) throw httpError(404, "Không tìm thấy sân.");
+      result = { ...court, owner: manager };
+    });
+  } finally {
+    await session.endSession();
+  }
+  res.json({ court: result });
+});
+
 adminRouter.get("/users", async (req, res) => {
   const { page, limit, skip } = pageOptions(req.query);
   const [users, total] = await Promise.all([
-    User.find()
+    User.find({ deletedAt: null })
       .select("name email phone role createdAt")
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),
-    User.countDocuments(),
+    User.countDocuments({ deletedAt: null }),
   ]);
-  res.json({ users, total, page, pages: Math.ceil(total / limit) });
+  const ownerIds = users.filter((user) => user.role === "owner").map((user) => user._id);
+  const counts = ownerIds.length ? await Court.aggregate([
+    { $match: { owner: { $in: ownerIds } } },
+    { $group: { _id: "$owner", count: { $sum: 1 } } },
+  ]) : [];
+  const courtCounts = new Map(counts.map((item) => [String(item._id), item.count]));
+  res.json({ users: users.map((user) => ({ ...user, courtCount: courtCounts.get(String(user._id)) || 0 })), total, page, pages: Math.ceil(total / limit) });
+});
+
+adminRouter.get("/owners", async (_req, res) => {
+  const owners = await User.find({ role: "owner", deletedAt: null })
+    .select("name email phone").sort({ name: 1, _id: 1 }).lean();
+  res.json({ owners });
 });
 
 adminRouter.post("/users", async (req, res) => {
@@ -104,6 +145,39 @@ adminRouter.post("/users", async (req, res) => {
     throw httpError(400, "Chỉ có thể thêm tài khoản chủ sân tại đây.");
   const user = await createPasswordUser({ ...req.body, role: "owner" });
   res.status(201).json({ user: publicUser(user) });
+});
+
+adminRouter.delete("/users/:id", async (req, res) => {
+  if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy tài khoản chủ sân.");
+  const transferTo = req.body?.transferTo || String(req.user._id);
+  if (typeof transferTo !== "string" || !validateObjectId(transferTo) || transferTo === req.params.id)
+    throw httpError(400, "Người tiếp nhận sân không hợp lệ.");
+
+  const session = await mongoose.startSession();
+  let transferredCourts = 0;
+  try {
+    await session.withTransaction(async () => {
+      const recipient = await User.findOneAndUpdate(
+        { _id: transferTo, role: { $in: ["owner", "admin"] }, deletedAt: null },
+        { $inc: { courtWriteVersion: 1 } }, { new: true, session },
+      );
+      if (!recipient) throw httpError(400, "Người tiếp nhận không còn là tài khoản quản lý hợp lệ.");
+      const deleted = await User.findOneAndUpdate(
+        { _id: req.params.id, role: "owner", deletedAt: null },
+        {
+          $set: { name: "Tài khoản đã xóa", phone: "", emailVerified: false, phoneVerified: false, deletedAt: new Date(), deletedBy: req.user._id },
+          $unset: { email: 1, phoneLogin: 1, googleId: 1, passwordHash: 1, verification: 1, passwordReset: 1 },
+        },
+        { new: true, session },
+      );
+      if (!deleted) throw httpError(404, "Không tìm thấy tài khoản chủ sân còn hoạt động.");
+      const result = await Court.updateMany({ owner: deleted._id }, { $set: { owner: recipient._id } }, { session });
+      transferredCourts = result.modifiedCount;
+    });
+  } finally {
+    await session.endSession();
+  }
+  res.json({ deleted: true, transferredCourts });
 });
 
 adminRouter.get("/bookings", async (req, res) => {

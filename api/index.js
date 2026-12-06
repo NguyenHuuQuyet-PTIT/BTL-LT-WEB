@@ -3,6 +3,7 @@ import { createApp } from "../server/app.js";
 import { migrateUserIndexes } from "../server/models/User.js";
 import { migrateBookingIndexes } from "../server/models/Booking.js";
 import { BookingNotification } from "../server/models/BookingNotification.js";
+import { RevokedSession } from "../server/models/RevokedSession.js";
 import { Review } from "../server/models/Review.js";
 
 const app = createApp();
@@ -21,7 +22,7 @@ async function connect() {
         await mongoose.connect(process.env.MONGODB_URI, {
           serverSelectionTimeoutMS: 10000,
         });
-      await Promise.all([migrateUserIndexes(), migrateBookingIndexes(), Review.init(), BookingNotification.init()]);
+      await Promise.all([migrateUserIndexes(), migrateBookingIndexes(), Review.init(), BookingNotification.init(), RevokedSession.init()]);
     })().catch((error) => {
       connection = undefined;
       throw error;

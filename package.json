@@ -7,10 +7,13 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "concurrently -k \"npm run dev:server\" \"npm run dev:client\"",
+    "dev": "concurrently -k \"npm run dev:server\" \"npm run dev:client\" \"npm run dev:management\"",
     "dev:server": "node server/index.js",
-    "dev:client": "vite --host 127.0.0.1",
-    "build": "vite build",
+    "dev:client": "vite --host 127.0.0.1 --port 5173 --strictPort --mode customer",
+    "dev:management": "vite --host localhost --port 5175 --strictPort --mode management",
+    "build": "vite build --mode customer && vite build --mode management",
+    "build:customer": "vite build --mode customer",
+    "build:management": "vite build --mode management",
     "start": "node server/index.js",
     "test": "node --test --test-isolation=none server/tests/*.test.js",
     "test:e2e": "node tests/e2e.mjs",

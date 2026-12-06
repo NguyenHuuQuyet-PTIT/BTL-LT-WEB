@@ -1,0 +1,4 @@
+.assign-court-dialog .dialog-body { display: grid; gap: 12px; }
+.assign-court-dialog .dialog-body > p { margin: 0; color: #47666b; font-size: 14px; line-height: 1.6; }
+.assign-court-recipient select { width: 100%; }
+.assign-court-dialog .dialog-actions { flex-wrap: wrap; margin-top: 8px; }

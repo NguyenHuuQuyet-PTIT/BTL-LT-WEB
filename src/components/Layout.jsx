@@ -151,9 +151,6 @@ export function Layout() {
             <NavLink to="/bookings" onClick={() => setMenuOpen(false)}>
               <CalendarDays size={17} /> Lịch đặt
             </NavLink>
-            <NavLink to="/owner" onClick={() => setMenuOpen(false)}>
-              Khu quản lý
-            </NavLink>
             {!user && (
               <Link
                 className="mobile-login"
@@ -193,14 +190,6 @@ export function Layout() {
                     <Link to="/account" onClick={() => setAccountOpen(false)}>
                       <UserRound size={16} /> Tài khoản
                     </Link>
-                    {(user.role === "owner" || user.role === "admin") && (
-                      <Link
-                        to="/owner"
-                        onClick={() => setAccountOpen(false)}
-                      >
-                        Khu quản lý
-                      </Link>
-                    )}
                     <button onClick={handleLogout}>
                       <LogOut size={16} /> Đăng xuất
                     </button>
@@ -255,7 +244,6 @@ export function Layout() {
               <h3>Tài khoản</h3>
               <Link to="/account">Thông tin tài khoản</Link>
               <Link to="/login">Đăng nhập</Link>
-              <Link to="/owner">Khu quản lý sân</Link>
             </nav>
             <div className="footer-links footer-contact">
               <h3>Liên hệ</h3>

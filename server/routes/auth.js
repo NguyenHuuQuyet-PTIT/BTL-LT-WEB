@@ -4,9 +4,10 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
 import { User } from "../models/User.js";
+import { RevokedSession } from "../models/RevokedSession.js";
 import { portalFromRequest, requireAuth, resolveAuthUser, sessionCookie } from "../middleware/auth.js";
 import { httpError } from "../lib/http.js";
-import { checkSmsCode, normalizePhone, sendPasswordResetEmail, sendSmsCode, sendVerificationEmail, verificationHash } from "../lib/verification.js";
+import { checkSmsCode, isEmailConfigured, normalizePhone, sendPasswordResetEmail, sendSmsCode, sendVerificationEmail, verificationHash } from "../lib/verification.js";
 
 export const authRouter = Router();
 const authLimit = rateLimit({
@@ -38,10 +39,11 @@ export const signIn = (res, user, portal) => {
   res.clearCookie("session", { httpOnly: true, sameSite: "lax", secure: cookieOptions.secure, path: "/" });
   return res.cookie(
     sessionCookie(portal),
-    jwt.sign({}, process.env.JWT_SECRET, {
+    jwt.sign({ portal, sessionVersion: user.sessionVersion ?? 0 }, process.env.JWT_SECRET, {
       subject: user.id,
       expiresIn: "7d",
       algorithm: "HS256",
+      jwtid: crypto.randomUUID(),
     }),
     cookieOptions,
   );
@@ -83,8 +85,10 @@ export async function createPasswordUser(data = {}) {
 }
 
 authRouter.post("/register", authLimit, async (req, res) => {
-  const user = await createPasswordUser(req.body ?? {});
-  signIn(res, user, user.role === "owner" ? "management" : "customer");
+  if (portalFromRequest(req) === "management" || (req.body?.role !== undefined && req.body.role !== "customer"))
+    throw httpError(403, "Tài khoản quản lý chỉ do quản trị viên cấp.");
+  const user = await createPasswordUser({ ...(req.body ?? {}), role: "customer" });
+  signIn(res, user, "customer");
   res.status(201).json({ user: publicUser(user) });
 });
 
@@ -100,7 +104,7 @@ authRouter.post("/login", authLimit, async (req, res) => {
   )
     throw httpError(400, "Thông tin đăng nhập không hợp lệ.");
   const phoneLogin = normalizePhone(login);
-  const user = await User.findOne(phoneLogin ? { phoneLogin } : { email: login.trim().toLowerCase() }).select(
+  const user = await User.findOne({ ...(phoneLogin ? { phoneLogin } : { email: login.trim().toLowerCase() }), deletedAt: null }).select(
     "+passwordHash",
   );
   if (!user?.passwordHash || !(await bcrypt.compare(password, user.passwordHash)))
@@ -176,8 +180,9 @@ authRouter.patch("/me", requireAuth, async (req, res) => {
 });
 
 const verificationSendLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Bạn đã yêu cầu quá nhiều mã, vui lòng thử lại sau." } });
-const passwordResetSendLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Bạn đã yêu cầu quá nhiều mã khôi phục, vui lòng thử lại sau." } });
+const passwordResetSendLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Bạn đã thử quá nhiều lần, vui lòng chờ ít phút rồi thử lại." } });
 const verificationCheckLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Bạn đã thử quá nhiều lần, vui lòng thử lại sau." } });
+const RESET_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 authRouter.post("/verification/send", requireAuth, verificationSendLimit, async (req, res) => {
   const { channel } = req.body ?? {};
@@ -193,8 +198,10 @@ authRouter.post("/verification/send", requireAuth, verificationSendLimit, async 
   user.verification = { channel, hash, sentAt: new Date(), expiresAt: new Date(Date.now() + 10 * 60 * 1000), attempts: 0 };
   await user.save();
   try {
-    if (channel === "email") await (req.app.locals.sendVerificationEmail || sendVerificationEmail)(destination, code);
-    else await (req.app.locals.sendVerificationSms || sendSmsCode)(destination);
+    if (channel === "email") {
+      const emailOptions = { management: ["owner", "admin"].includes(user.role), role: user.role };
+      await (req.app.locals.sendVerificationEmail || sendVerificationEmail)(destination, code, emailOptions);
+    } else await (req.app.locals.sendVerificationSms || sendSmsCode)(destination);
   } catch (error) {
     await User.updateOne({ _id: user._id, "verification.sentAt": user.verification.sentAt }, { $unset: { verification: 1 } });
     throw error;
@@ -249,47 +256,129 @@ authRouter.post("/change-password", requireAuth, authLimit, async (req, res) => 
     }
   }
   user.passwordHash = await bcrypt.hash(newPassword, 12);
+  user.$inc("sessionVersion", 1);
   await user.save();
+  signIn(res, user, req.authPortal);
   res.json({ message: "Đổi mật khẩu thành công." });
 });
 
 authRouter.post("/forgot-password", passwordResetSendLimit, async (req, res) => {
   const { email } = req.body ?? {};
   const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
-  if (!normalizedEmail || normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-    throw httpError(400, "Vui lòng nhập địa chỉ email hợp lệ.");
+  if (!normalizedEmail || normalizedEmail.length > 254 || !RESET_EMAIL_PATTERN.test(normalizedEmail)) {
+    throw httpError(400, "Email không đúng định dạng (ví dụ: tenban@gmail.com).");
   }
-  const genericMessage = "Nếu email đã đăng ký trên hệ thống, mã khôi phục đã được gửi.";
-  const user = await User.findOne({ email: normalizedEmail }).select("+passwordReset");
+  const user = await User.findOne({ email: normalizedEmail, deletedAt: null })
+    .select("_id email role passwordReset")
+    .lean();
   if (!user) {
-    return res.json({ message: genericMessage });
+    throw httpError(404, "Email này chưa được đăng ký trong hệ thống.");
   }
-  if (user.passwordReset?.sentAt && Date.now() - user.passwordReset.sentAt.getTime() < 60000) {
+  if (user.passwordReset?.sentAt && Date.now() - new Date(user.passwordReset.sentAt).getTime() < 60000) {
     throw httpError(429, "Vui lòng chờ một phút trước khi gửi lại mã.");
   }
-  const code = crypto.randomInt(0, 1000000).toString().padStart(6, "0");
-  const hash = verificationHash(user.id, `reset:${user.email}`, code);
-  user.passwordReset = {
-    hash,
-    sentAt: new Date(),
-    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
-    attempts: 0,
-  };
-  await user.save();
-  try {
-    const sender =
-      req.app.locals.sendPasswordResetEmail ||
-      req.app.locals.sendVerificationEmail ||
-      sendPasswordResetEmail;
-    await sender(user.email, code);
-  } catch (error) {
-    await User.updateOne(
-      { _id: user._id, "passwordReset.sentAt": user.passwordReset.sentAt },
-      { $unset: { passwordReset: 1 } },
-    );
-    throw error;
+  const customSender = req.app.locals.sendPasswordResetEmail || req.app.locals.sendVerificationEmail;
+  if (!customSender && !isEmailConfigured()) {
+    throw httpError(503, "Chức năng gửi mã email chưa được cấu hình. Vui lòng liên hệ quản trị viên.");
   }
-  res.json({ message: genericMessage });
+  const code = crypto.randomInt(0, 1000000).toString().padStart(6, "0");
+  const hash = verificationHash(String(user._id), `reset:${user.email}`, code);
+  const sentAt = new Date();
+  const passwordReset = {
+    hash,
+    sentAt,
+    expiresAt: new Date(sentAt.getTime() + 10 * 60 * 1000),
+    attempts: 0,
+    verifiedAt: null,
+  };
+  await User.updateOne({ _id: user._id, deletedAt: null }, { $set: { passwordReset } });
+
+  const rollbackReset = () =>
+    User.updateOne(
+      { _id: user._id, "passwordReset.sentAt": sentAt },
+      { $unset: { passwordReset: 1 } },
+    ).catch(() => {});
+
+  const emailOptions = {
+    management: ["owner", "admin"].includes(user.role),
+    role: user.role,
+  };
+  const sender = customSender || sendPasswordResetEmail;
+  if (customSender || process.env.VERCEL) {
+    try {
+      await sender(user.email, code, emailOptions);
+    } catch (error) {
+      await rollbackReset();
+      throw error;
+    }
+  } else {
+    void sender(user.email, code, emailOptions).catch((error) => {
+      console.error("Gửi email khôi phục mật khẩu thất bại:", error?.message || error);
+      return rollbackReset();
+    });
+  }
+
+  res.json({
+    email: user.email,
+    message: "Đã gửi mã xác nhận 6 số đến email của bạn.",
+  });
+});
+
+authRouter.post("/forgot-password/verify", verificationCheckLimit, async (req, res) => {
+  const { email, code } = req.body ?? {};
+  const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (!normalizedEmail || normalizedEmail.length > 254 || !RESET_EMAIL_PATTERN.test(normalizedEmail)) {
+    throw httpError(400, "Email không đúng định dạng (ví dụ: tenban@gmail.com).");
+  }
+  if (typeof code !== "string" || !/^\d{6}$/.test(code)) {
+    throw httpError(400, "Vui lòng nhập đúng mã xác nhận gồm 6 chữ số.");
+  }
+  const user = await User.findOne({ email: normalizedEmail, deletedAt: null })
+    .select("_id email passwordReset")
+    .lean();
+  if (!user) {
+    throw httpError(404, "Email này chưa được đăng ký trong hệ thống.");
+  }
+  const current = user.passwordReset;
+  if (!current || new Date(current.expiresAt) <= new Date() || current.attempts >= 5) {
+    throw httpError(400, "Mã xác nhận không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu mã mới.");
+  }
+  const expectedHash = Buffer.from(verificationHash(String(user._id), `reset:${user.email}`, code), "utf8");
+  const actualHash = Buffer.from(String(current.hash || ""), "utf8");
+  const valid = expectedHash.length === actualHash.length && crypto.timingSafeEqual(expectedHash, actualHash);
+  if (!valid) {
+    await User.updateOne(
+      { _id: user._id, "passwordReset.sentAt": current.sentAt },
+      { $inc: { "passwordReset.attempts": 1 } },
+    );
+    if (current.attempts + 1 >= 5) {
+      throw httpError(400, "Bạn đã nhập sai mã quá nhiều lần. Vui lòng gửi lại mã mới.");
+    }
+    throw httpError(400, "Mã xác nhận không đúng. Vui lòng kiểm tra lại.");
+  }
+  const nextExpiry = new Date(Math.max(new Date(current.expiresAt).getTime(), Date.now() + 10 * 60 * 1000));
+  const verified = await User.updateOne(
+    {
+      _id: user._id,
+      deletedAt: null,
+      "passwordReset.sentAt": current.sentAt,
+      "passwordReset.expiresAt": { $gt: new Date() },
+      "passwordReset.attempts": { $lt: 5 },
+    },
+    {
+      $set: {
+        "passwordReset.verifiedAt": new Date(),
+        "passwordReset.expiresAt": nextExpiry,
+      },
+    },
+  );
+  if (!verified.matchedCount) {
+    throw httpError(400, "Mã xác nhận đã hết hạn hoặc không còn hiệu lực. Vui lòng yêu cầu mã mới.");
+  }
+  res.json({
+    verified: true,
+    message: "Mã xác nhận hợp lệ. Vui lòng nhập mật khẩu mới.",
+  });
 });
 
 authRouter.post("/reset-password", verificationCheckLimit, async (req, res) => {
@@ -298,7 +387,7 @@ authRouter.post("/reset-password", verificationCheckLimit, async (req, res) => {
   if (
     !normalizedEmail ||
     normalizedEmail.length > 254 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) ||
+    !RESET_EMAIL_PATTERN.test(normalizedEmail) ||
     typeof code !== "string" ||
     !/^\d{6}$/.test(code) ||
     typeof newPassword !== "string" ||
@@ -307,12 +396,17 @@ authRouter.post("/reset-password", verificationCheckLimit, async (req, res) => {
   ) {
     throw httpError(400, "Vui lòng kiểm tra email, mã 6 số và mật khẩu mới (tối thiểu 8 ký tự).");
   }
-  const user = await User.findOne({ email: normalizedEmail }).select("+passwordReset");
+  const user = await User.findOne({ email: normalizedEmail, deletedAt: null })
+    .select("_id email passwordReset")
+    .lean();
   const current = user?.passwordReset;
-  if (!user || !current || current.expiresAt <= new Date() || current.attempts >= 5) {
+  if (!user || !current || new Date(current.expiresAt) <= new Date() || current.attempts >= 5) {
     throw httpError(400, "Mã khôi phục không hợp lệ hoặc đã hết hạn.");
   }
-  const expectedHash = Buffer.from(verificationHash(user.id, `reset:${user.email}`, code), "utf8");
+  if (!current.verifiedAt) {
+    throw httpError(400, "Vui lòng xác nhận mã OTP trước khi đặt mật khẩu mới.");
+  }
+  const expectedHash = Buffer.from(verificationHash(String(user._id), `reset:${user.email}`, code), "utf8");
   const actualHash = Buffer.from(String(current.hash || ""), "utf8");
   const valid = expectedHash.length === actualHash.length && crypto.timingSafeEqual(expectedHash, actualHash);
   if (!valid) {
@@ -323,21 +417,28 @@ authRouter.post("/reset-password", verificationCheckLimit, async (req, res) => {
     throw httpError(400, "Mã khôi phục không đúng.");
   }
   const passwordHash = await bcrypt.hash(newPassword, 12);
-  const updated = await User.findOneAndUpdate(
+  const updated = await User.updateOne(
     {
       _id: user._id,
+      deletedAt: null,
       "passwordReset.sentAt": current.sentAt,
+      "passwordReset.verifiedAt": { $ne: null },
       "passwordReset.expiresAt": { $gt: new Date() },
       "passwordReset.attempts": { $lt: 5 },
     },
-    { $set: { passwordHash }, $unset: { passwordReset: 1 } },
-    { new: true },
+    { $set: { passwordHash }, $unset: { passwordReset: 1 }, $inc: { sessionVersion: 1 } },
   );
-  if (!updated) throw httpError(400, "Mã khôi phục đã hết hạn hoặc không còn hiệu lực.");
+  if (!updated.matchedCount) throw httpError(400, "Mã khôi phục đã hết hạn hoặc không còn hiệu lực.");
   res.json({ message: "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới." });
 });
 
-authRouter.post("/logout", (req, res) => {
+authRouter.post("/logout", async (req, res) => {
+  const session = await resolveAuthUser(req);
+  if (session.user && session.tokenId) {
+    await RevokedSession.updateOne(
+      { _id: session.tokenId }, { $setOnInsert: { expiresAt: session.tokenExpiresAt } }, { upsert: true },
+    );
+  }
   const options = {
     httpOnly: true,
     sameSite: "lax",

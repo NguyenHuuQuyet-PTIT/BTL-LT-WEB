@@ -22,11 +22,20 @@ const userSchema = new mongoose.Schema(
     emailVerified: { type: Boolean, default: false },
     phoneVerified: { type: Boolean, default: false },
     verification: { type: { channel: String, hash: String, expiresAt: Date, sentAt: Date, attempts: Number }, select: false },
-    passwordReset: { type: { hash: String, expiresAt: Date, sentAt: Date, attempts: Number }, select: false },
+    passwordReset: { type: { hash: String, expiresAt: Date, sentAt: Date, attempts: Number, verifiedAt: Date }, select: false },
     role: { type: String, enum: ["customer", "owner", "admin"], default: "customer" },
+    deletedAt: { type: Date, default: null },
+    deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    sessionVersion: { type: Number, default: 0 },
+    courtWriteVersion: { type: Number, default: 0, select: false },
   },
   { timestamps: true },
 );
+
+// A request that started before deletion cannot restore data on the anonymized record.
+userSchema.pre("save", function () {
+  if (!this.isNew) this.$where = { ...(this.$where || {}), deletedAt: null };
+});
 
 userSchema.index({ email: 1 }, { name: "email_present_unique", unique: true, partialFilterExpression: { email: { $type: "string" } } });
 userSchema.index({ phoneLogin: 1 }, { name: "phone_login_unique", unique: true, partialFilterExpression: { phoneLogin: { $type: "string" } } });
