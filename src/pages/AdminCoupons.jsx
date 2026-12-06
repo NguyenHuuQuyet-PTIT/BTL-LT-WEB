@@ -3,6 +3,7 @@ import { CalendarDays, CircleCheck, Filter, Pencil, Plus, Search, TicketPercent,
 import { ErrorNotice } from "../components/Common";
 import { api } from "../lib/api";
 import { formatDateTime, money } from "../lib/format";
+import { couponEndStatus } from "../../shared/coupon-status.js";
 import "./AdminCoupons.css";
 
 const statusLabels = {
@@ -48,10 +49,10 @@ function buildEditorValues(coupon) {
 
 function couponStatus(coupon) {
   const now = Date.now();
+  const ended = couponEndStatus(coupon, now);
+  if (ended) return ended;
   if (!coupon.active) return "paused";
-  if (Date.parse(coupon.expiresAt) <= now) return "expired";
   if (Date.parse(coupon.startsAt) > now) return "upcoming";
-  if (coupon.usageLimit > 0 && coupon.usageCount >= coupon.usageLimit) return "exhausted";
   return "active";
 }
 
@@ -149,25 +150,26 @@ function CouponEditor({ coupon, onClose, onSaved }) {
 
 function CouponCard({ coupon, onEdit, onToggle, busy }) {
   const status = couponStatus(coupon);
-  const count = coupon.usageCount ?? 0;
+  const redeemed = coupon.redeemedCount ?? 0;
+  const heldExhaustion = status === "exhausted" && redeemed < coupon.usageLimit;
+  const canToggle = status !== "expired" && status !== "exhausted";
   return <article className="coupon-card">
     <div className="coupon-card-ticket">
-      <div className="coupon-card-top"><code>{coupon.code}</code><span className={`coupon-state coupon-state-${status}`}>{statusLabels[status]}</span></div>
+      <div className="coupon-card-top"><code>{coupon.code}</code><span className={`coupon-state coupon-state-${status}`} title={heldExhaustion ? "Có lượt đang được giữ cho đơn chờ thanh toán." : undefined}>{statusLabels[status]}</span></div>
       <p className="coupon-cut">{coupon.type === "percent" ? `${coupon.value}%` : money(coupon.value)}</p>
       <h2>{coupon.label || "Ưu đãi đặt sân"}</h2>
     </div>
     <div className="coupon-card-details">
       <dl>
         <div><dt><CalendarDays size={15} aria-hidden="true" /> Áp dụng</dt><dd>{formatDateTime(coupon.startsAt)} – {formatDateTime(coupon.expiresAt)}</dd></div>
-        <div><dt>Lượt đã dùng / giữ</dt><dd>{count}{coupon.usageLimit > 0 && ` / ${coupon.usageLimit}`}</dd></div>
-        {coupon.redeemedCount !== undefined && coupon.redeemedCount !== count && <div><dt>Lượt đã thanh toán</dt><dd>{coupon.redeemedCount}</dd></div>}
+        <div><dt>Lượt đã dùng</dt><dd>{redeemed}{coupon.usageLimit > 0 && ` / ${coupon.usageLimit}`}</dd></div>
         {coupon.perUserLimit > 0 && <div><dt>Mỗi khách</dt><dd>{coupon.perUserLimit} lượt</dd></div>}
         {coupon.minSubtotal > 0 && <div><dt>Đơn tối thiểu</dt><dd>{money(coupon.minSubtotal)}</dd></div>}
         {coupon.type === "percent" && coupon.maxDiscount > 0 && <div><dt>Giảm tối đa</dt><dd>{money(coupon.maxDiscount)}</dd></div>}
       </dl>
       <div className="coupon-card-actions">
         <button type="button" className="button button-secondary" disabled={busy} onClick={() => onEdit(coupon)}><Pencil size={15} aria-hidden="true" /> Chỉnh sửa</button>
-        <button type="button" className="button button-secondary" disabled={busy || (!coupon.active && Date.parse(coupon.expiresAt) <= Date.now())} onClick={() => onToggle(coupon)}>{coupon.active ? "Tạm dừng" : "Kích hoạt"}</button>
+        {canToggle && <button type="button" className="button button-secondary" disabled={busy} onClick={() => onToggle(coupon)}>{coupon.active ? "Tạm dừng" : "Kích hoạt"}</button>}
       </div>
     </div>
   </article>;
@@ -216,6 +218,10 @@ export default function AdminCoupons() {
       updateCard(result.coupon, `${result.coupon.active ? "Đã kích hoạt" : "Đã tạm dừng"} mã ${coupon.code}.`);
     } catch (err) {
       setError(err.message);
+      if (err.status === 409) {
+        const result = await api("/admin/coupons").catch(() => null);
+        if (result) setCoupons(result.coupons);
+      }
     } finally {
       setBusy(false);
     }

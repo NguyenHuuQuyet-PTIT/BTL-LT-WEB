@@ -71,7 +71,7 @@ export async function quoteCoupon({ couponCode, subtotal, userId, now = new Date
     const counts = (await couponUsage([coupon._id], { userId, now, session })).get(String(coupon._id));
     if ((coupon.usageLimit && counts?.usageCount >= coupon.usageLimit) ||
       (coupon.perUserLimit && counts?.userCount >= coupon.perUserLimit))
-      throw httpError(409, "Mã đã hết lượt dùng cho đơn này.");
+      throw httpError(409, "Mã giảm giá đã hết lượt sử dụng.", "COUPON_EXHAUSTED");
   }
   const amount = coupon.type === "percent" ? Math.floor(subtotal * coupon.value / 100) : coupon.value;
   const discount = Math.min(subtotal, amount, coupon.maxDiscount || subtotal);
