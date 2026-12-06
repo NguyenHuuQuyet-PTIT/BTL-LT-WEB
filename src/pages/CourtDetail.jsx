@@ -38,7 +38,7 @@ import {
 } from "../lib/format";
 import { setCart } from "../store";
 import { ConfirmDialog, CourtVisual, ErrorNotice } from "../components/Common";
-import WeatherForecast from "../components/WeatherForecast";
+import { useWeatherContext } from "../components/WeatherContext";
 import "../court-detail-redesign.css";
 
 const TABS = [
@@ -50,6 +50,7 @@ const TABS = [
 ];
 
 export default function CourtDetail() {
+  const { setContext: setWeatherContext } = useWeatherContext();
   const { id } = useParams();
   const [params] = useSearchParams();
   const initialDate = params.get("date");
@@ -95,6 +96,9 @@ export default function CourtDetail() {
   const navigate = useNavigate();
 
   const currentToday = today(now);
+  useEffect(() => {
+    if (court?._id === id) setWeatherContext({ city: court.city, district: court.district, date, courtId: id, courtName: court.name });
+  }, [court, id, date, setWeatherContext]);
   const daysStrip = useMemo(() => nextDays(14, currentToday), [currentToday]);
   const visibleTimes = useMemo(
     () =>
@@ -830,7 +834,6 @@ export default function CourtDetail() {
         </aside>
       </div>
 
-      <WeatherForecast key={court._id} city={court.city} district={court.district} today={currentToday} date={date} />
 
       <dialog
         ref={lightboxRef}

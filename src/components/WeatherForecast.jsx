@@ -1,74 +1,24 @@
 import { useEffect, useId, useState } from "react";
-import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Clock3, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplet, Frown, GripHorizontal, Smile, Snowflake, Sun, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplet, MapPin, Snowflake, Sun, Wind, X } from "lucide-react";
 import CityPicker from "./CityPicker";
-import { api } from "../lib/api";
-import { formatDate } from "../lib/format";
-import useWeatherPosition from "./useWeatherPosition";
+import { useWeatherContext } from "./WeatherContext";
+import { fetchWeather } from "../lib/fetch-weather";
+import { currentTimeLabel, formatDate, formatDateTime, today } from "../lib/format";
 import "./WeatherForecast.css";
 
-const refreshInterval = 10 * 60 * 1000;
-const forecastRegions = ["Đà Nẵng", "Gia Lai", "Hà Nội", "Hồ Chí Minh", "Khánh Hòa"];
-const daysPerPage = 7;
 const weekday = new Intl.DateTimeFormat("vi-VN", { weekday: "short", timeZone: "UTC" });
-const rainCautionThreshold = 70;
-const heavyRainCodes = new Set([65, 82]);
-const freezingWeatherCodes = new Set([56, 57, 66, 67, 71, 73, 75, 77, 85, 86]);
+const shortDay = (date) => formatDate(date).slice(0, 5);
+const rounded = (value) => Math.round(value);
 
-function useWeatherForecast(city, district, today) {
-  const query = new URLSearchParams({ city: city || "", district: district || "" }).toString();
-  const key = `${query}:${today}`;
-  const [result, setResult] = useState(null);
-  const [retry, setRetry] = useState(0);
-
-  useEffect(() => {
-    if (!city) return;
-    let currentRequest;
-
-    function load() {
-      currentRequest?.abort();
-      const controller = new AbortController();
-      currentRequest = controller;
-      api(`/weather?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]) })
-        .then(({ days }) => {
-          if (!controller.signal.aborted) setResult({ key, days });
-        })
-        .catch((error) => {
-          if (controller.signal.aborted) return;
-          const invalidLocation = error.code === "WEATHER_LOCATION_NOT_FOUND" || error.code === "WEATHER_LOCATION_INVALID";
-          setResult({ key, error: invalidLocation ? error.message : "Chưa tải được dự báo thời tiết.", invalidLocation });
-        });
-    }
-
-    load();
-    const interval = window.setInterval(load, refreshInterval);
-    window.addEventListener("online", load);
-    return () => {
-      currentRequest?.abort();
-      window.clearInterval(interval);
-      window.removeEventListener("online", load);
-    };
-  }, [city, key, query, retry]);
-
-  if (!city) return { error: "Địa điểm dự báo không hợp lệ.", invalidLocation: true };
-  return {
-    ...(result?.key === key ? result : {}),
-    retry: () => {
-      setResult(null);
-      setRetry((value) => value + 1);
-    },
-  };
-}
-
-function weatherIcon(forecast) {
-  if (forecast?.extended) {
+function conditionFor(forecast) {
+  if (!forecast) return [CloudSun, "", "cloud"];
+  if (forecast.extended) {
     if (forecast.rain >= 50) return [CloudRain, "Có thể mưa", "rain"];
     if (forecast.cloud >= 75) return [Cloud, "Nhiều mây", "cloud"];
     if (forecast.cloud >= 25) return [CloudSun, "Có mây", "cloud"];
     return [Sun, "Có thể nắng", "sun"];
   }
-  const code = forecast?.code;
-  if (code === undefined) return [Cloud, "", "cloud"];
+  const code = forecast.code;
   if (code === 0 || code === 1) return [Sun, "Nắng", "sun"];
   if (code === 2) return [CloudSun, "Có mây", "cloud"];
   if (code === 3) return [Cloud, "Nhiều mây", "cloud"];
@@ -78,250 +28,92 @@ function weatherIcon(forecast) {
   return [CloudRain, "Mưa", "rain"];
 }
 
-function temperatureRange(forecast) {
-  const min = Math.round(forecast.min);
-  const max = Math.round(forecast.max);
-  return min === max ? `${max}°C` : `${min}–${max}°C`;
-}
-
-function bookingAdvice({ code, rain }) {
-  if (code >= 95) return "Dự báo có dông.";
-  if (heavyRainCodes.has(code)) return "Dự báo có mưa lớn.";
-  if (freezingWeatherCodes.has(code)) return "Dự báo có băng hoặc tuyết.";
-  if (rain >= rainCautionThreshold) return `Khả năng mưa trong ngày lên tới ${Math.round(rain)}%.`;
-  return "";
-}
-
-function bookingAdviceForDay(forecast) {
-  if (forecast.extended) return {
-    state: "extended",
-    label: "Dự báo xa",
-    fullLabel: "Kiểm tra lại gần ngày đặt",
-    reason: "Dự báo xa chỉ dùng để tham khảo.",
-    Icon: Clock3,
-  };
-  const reason = bookingAdvice(forecast);
-  const label = reason ? "Không nên đặt" : "Nên đặt";
-  return { state: reason ? "avoid" : "possible", label, fullLabel: `${label} sân ngoài trời`, reason, Icon: reason ? Frown : Smile };
-}
-
-function BookingAdviceBadge({ advice, compact = false }) {
-  return (
-    <span className="weather-advice" data-advice={advice.state}>
-      <advice.Icon size={16} aria-hidden="true" />
-      <span>{compact ? advice.label : advice.fullLabel}</span>
-    </span>
-  );
-}
-
-const rainDescription = (forecast) => forecast.extended ? "Ước tính khả năng mưa trong ngày" : "Khả năng mưa cao nhất";
-
-function RainChance({ forecast }) {
-  const rain = Math.round(forecast.rain);
-  return (
-    <span className="weather-rain" title={`${rainDescription(forecast)} ${rain}%`}>
-      <span className="sr-only">{rainDescription(forecast)} </span>
-      <Droplet aria-hidden="true" size={13} /> {rain}%
-    </span>
-  );
-}
-
-function ForecastWeek({ days, selectedDate, onSelect }) {
-  const coldest = Math.min(...days.map(([, day]) => day.min)) - 1;
-  const hottest = Math.max(...days.map(([, day]) => day.max)) + 1;
-  const height = (temperature) => 12 + (hottest - temperature) / (hottest - coldest) * 76;
-  const columns = days.map(([date, forecast], index) => ({
-    date,
-    forecast,
-    x: (index + 0.5) / days.length * 100,
-    high: height(forecast.max),
-    low: height(forecast.min),
-  }));
-  const profile = (key) => {
-    const points = [[0, columns[0][key]], ...columns.map((column) => [column.x, column[key]]), [100, columns.at(-1)[key]]];
-    return `polygon(${points.map(([x, y]) => `${x}% ${y}%`).join(", ")}, 100% 100%, 0 100%)`;
-  };
-  return (
-    <div className="weather-week-scroll">
-      <div className="weather-week" style={{ "--weather-columns": days.length }}>
-        <div className="weather-week-days" role="group" aria-label="Chọn ngày dự báo">
-          {columns.map(({ date, forecast }) => {
-            const [Icon, condition, tone] = weatherIcon(forecast);
-            const advice = bookingAdviceForDay(forecast);
-            return (
-              <button key={date} type="button" data-tone={tone} className="weather-day" aria-pressed={date === selectedDate}
-                onClick={() => onSelect(date)} aria-label={`${formatDate(date)}, ${condition}, ${temperatureRange(forecast)}. ${rainDescription(forecast)} ${Math.round(forecast.rain)}%. ${advice.fullLabel}`}>
-                <strong>{weekday.format(new Date(`${date}T12:00:00Z`))}</strong>
-                <time dateTime={date}>{formatDate(date).slice(0, 5)}</time>
-                <Icon aria-hidden="true" size={24} />
-                <span className="weather-day-condition">{condition}</span>
-                <RainChance forecast={forecast} />
-                <span className="weather-day-advice" data-advice={advice.state} aria-hidden="true" title={advice.fullLabel}>
-                  <advice.Icon size={14} />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="weather-graph" aria-hidden="true">
-          <div className="weather-graph-area weather-graph-high" style={{ clipPath: profile("high") }} />
-          <div className="weather-graph-area weather-graph-low" style={{ clipPath: profile("low") }} />
-          {columns.map(({ date, x, high, low, forecast }) => (
-            <div key={date} className="weather-graph-column" style={{ left: `${x}%` }}>
-              <span className="weather-graph-dot weather-graph-dot-high" style={{ top: `${high}%` }}>
-                <span>{Math.round(forecast.max)}°</span>
-              </span>
-              <span className="weather-graph-dot weather-graph-dot-low" style={{ top: `${low}%` }}>
-                <span>{Math.round(forecast.min)}°</span>
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default function WeatherForecast({ city, district, today, date }) {
-  const panelId = useId();
-  const position = useWeatherPosition();
-  const { triggerPosition, panelPosition } = position;
-  const [region, setRegion] = useState("");
+export default function WeatherForecast() {
+  const { context, setContext, locationStatus, requestLocation } = useWeatherContext();
+  const id = useId();
+  const [selection, setSelection] = useState(null);
   const [preview, setPreview] = useState(null);
-  const venueRegion = city?.replace(/^(?:TP\.?\s*|Thành phố\s+)/i, "");
-  const regionOptions = venueRegion && !forecastRegions.includes(venueRegion) ? [venueRegion, ...forecastRegions] : forecastRegions;
-  const selectedRegion = region || venueRegion || forecastRegions[0];
-  const venueWeather = useWeatherForecast(city, district, today);
-  const otherWeather = useWeatherForecast(region, "", today);
-  const { days, error, invalidLocation, retry } = region ? otherWeather : venueWeather;
-  const activePreview = preview?.bookingDate === date ? preview : null;
-  const selectedDate = activePreview?.date ?? date;
-  const forecast = days?.[selectedDate];
-  const forecastAdvice = forecast && bookingAdviceForDay(forecast);
-  const [Icon, condition, tone] = weatherIcon(forecast);
-  const venueForecast = venueWeather.days?.[date];
-  const venueAdvice = venueForecast && bookingAdviceForDay(venueForecast);
-  const [TriggerIcon, triggerCondition, triggerTone] = weatherIcon(venueForecast);
-  const temperature = venueForecast ? `${Math.round(venueForecast.max)}°C` : "—";
-  const forecastDays = Object.entries(days ?? {});
-  const dayOffset = forecastDays.findIndex(([day]) => day === selectedDate);
-  const lastStart = Math.max(0, forecastDays.length - daysPerPage);
-  const previewStart = activePreview?.start;
-  const start = previewStart <= lastStart && dayOffset >= previewStart && dayOffset < previewStart + daysPerPage
-    ? previewStart
-    : Math.min(Math.floor(Math.max(0, dayOffset) / daysPerPage) * daysPerPage, lastStart);
-  const week = forecastDays.slice(start, start + daysPerPage);
-  const selectDay = (day, nextStart = start) => setPreview({ bookingDate: date, date: day, start: nextStart });
-  const selectWeek = (nextStart) => selectDay(forecastDays[nextStart][0], nextStart);
+  const [result, setResult] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const [opened, setOpened] = useState(false);
+  const city = selection?.basis === context.city ? selection.city : context.city;
+  const district = city === context.city ? context.district : "";
+  const coordinates = city === context.city ? context.coordinates : null;
+  const usingIp = city === context.city && context.usingLocation;
+  const date = preview?.basis === context.date ? preview.date : (context.date || today());
+  const key = `${city}|${district}|${coordinates?.latitude ?? ""}|${coordinates?.longitude ?? ""}`;
+  const data = result?.key === key ? result.data : null;
+  const error = result?.key === key ? result.error : "";
+  const forecast = data?.days?.[date];
+  const [Icon, condition, tone] = conditionFor(forecast);
+  const days = Object.entries(data?.days || {});
+  const selectedIndex = Math.max(0, days.findIndex(([day]) => day === date));
+  const start = Math.min(Math.floor(selectedIndex / 7) * 7, Math.max(0, days.length - 7));
+  const week = days.slice(start, start + 7);
+  const todayDate = today();
+  const currentTime = date === todayDate ? currentTimeLabel() : "";
+  const hours = (data?.hours || []).filter((hour) => hour.time.startsWith(`${date}T`) && (!currentTime || hour.time.slice(11, 16) >= currentTime));
 
-  return createPortal(
-    <div
-      className="weather-widget"
-      data-dragging={position.dragging || undefined}
-      data-opens-below={triggerPosition?.opensBelow || undefined}
-      data-badge-on-left={triggerPosition?.badgeOnLeft || undefined}
-      style={triggerPosition ? {
-        "--weather-left": `${triggerPosition.left}px`,
-        "--weather-bottom": `${triggerPosition.bottom}px`,
-      } : undefined}
-    >
-      <button
-        ref={position.triggerRef}
-        type="button"
-        className="weather-trigger"
-        data-tone={triggerTone}
-        popoverTarget={panelId}
-        aria-label={venueForecast ? `Dự báo thời tiết: ${triggerCondition}, cao nhất ${temperature}. ${venueAdvice.fullLabel}` : "Dự báo thời tiết"}
-        aria-describedby={`${panelId}-move`}
-        title={venueForecast ? `${triggerCondition} · Cao nhất ${temperature} · ${formatDate(date)}` : "Dự báo thời tiết"}
-        {...position.dragHandlers("trigger")}
-        onClickCapture={position.allowTriggerClick}
-        onKeyDown={position.moveWithKeyboard}
-      >
-        <TriggerIcon size={24} aria-hidden="true" />
-        <strong>{temperature}</strong>
-        {triggerCondition && <span className="weather-trigger-condition">{triggerCondition}</span>}
-        {venueAdvice && <BookingAdviceBadge advice={venueAdvice} compact />}
+  useEffect(() => {
+    if (!opened || (!city && !coordinates)) return undefined;
+    const controller = new AbortController();
+    fetchWeather({ city, district, coordinates }, AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]))
+      .then((data) => { if (!controller.signal.aborted) setResult({ key, data }); })
+      .catch((err) => { if (!controller.signal.aborted) setResult({ key, error: err.message || "Chưa tải được dự báo." }); });
+    return () => controller.abort();
+  }, [city, district, coordinates, key, retry, opened]);
+
+  useEffect(() => {
+    if (!opened) return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") setRetry((value) => value + 1);
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [opened]);
+
+  function chooseCity(next) {
+    if (context.courtId) setSelection({ basis: context.city, city: next });
+    else {
+      setSelection(null);
+      setContext((current) => ({ ...current, city: next, district: "" }));
+    }
+  }
+  function chooseDate(next) { setPreview({ basis: context.date, date: next }); }
+  function moveWeek(next) { if (days[next]) chooseDate(days[next][0]); }
+
+  return (
+    <div className="weather-nav">
+      <button type="button" className="weather-nav-trigger" popoverTarget={id} aria-label="Mở dự báo thời tiết">
+        <CloudSun size={18} aria-hidden="true" /><span>Thời tiết</span>
       </button>
-      <span id={`${panelId}-move`} className="sr-only">Kéo để di chuyển. Có thể giữ Shift và dùng phím mũi tên.</span>
-
-      <section
-        ref={position.panelRef}
-        className="weather-panel"
-        id={panelId}
-        popover="auto"
-        aria-labelledby={`${panelId}-title`}
-        data-detached={Boolean(panelPosition) || undefined}
-        style={panelPosition ? {
-          "--weather-drag-left": `${panelPosition.left}px`,
-          "--weather-drag-top": `${panelPosition.top}px`,
-        } : undefined}
-      >
+      <section className="weather-panel" id={id} popover="auto" aria-labelledby={`${id}-title`} onToggle={(event) => setOpened(event.currentTarget.matches(":popover-open"))}>
         <header className="weather-panel-header">
-          <h2 id={`${panelId}-title`} {...position.dragHandlers("panel")}>
-            <GripHorizontal size={15} aria-hidden="true" /> Dự báo thời tiết
-          </h2>
-          <div className="weather-region">
-            <CityPicker
-              value={selectedRegion}
-              fixedOptions={regionOptions}
-              onChange={(name) => setRegion(name === venueRegion ? "" : name)}
-            />
-          </div>
-          <button type="button" className="weather-close" popoverTarget={panelId} popoverTargetAction="hide" aria-label="Đóng dự báo">
-            <X size={19} aria-hidden="true" />
-          </button>
+          <div><span className="weather-kicker">DỰ BÁO THỜI TIẾT</span><h2 id={`${id}-title`}>Thời tiết sân chơi</h2></div>
+          <button type="button" className="weather-close" popoverTarget={id} popoverTargetAction="hide" aria-label="Đóng dự báo"><X size={20} /></button>
         </header>
-        <div className="weather-content">
-          <section className="weather-hero" data-tone={tone} aria-live="polite">
-            <div className="weather-hero-reading">
-              <h3>{selectedRegion}</h3>
-              <time className="weather-hero-date" dateTime={selectedDate}>{formatDate(selectedDate)}</time>
-              {forecast && (
-                <>
-                  <div className="weather-hero-temperature" title="Open-Meteo">
-                    <Icon size={43} aria-hidden="true" />
-                    <strong>{temperatureRange(forecast)}</strong>
-                  </div>
-                  <div className="weather-hero-condition"><span>{condition}</span><RainChance forecast={forecast} /></div>
-                  <div className="weather-hero-advice">
-                    <BookingAdviceBadge advice={forecastAdvice} />
-                    {forecastAdvice.reason && <p>{forecastAdvice.reason}</p>}
-                  </div>
-                </>
-              )}
-            </div>
-            <img className="weather-scene" src="/images/weather-city-diorama.jpg" alt="" width="800" height="533" decoding="async" />
-          </section>
-          <section className="weather-outlook" aria-label="Dự báo từng ngày">
-            {error ? (
-              <div className="weather-status" role="status">
-                <span>{error}</span>
-                {!invalidLocation && <button type="button" className="text-link" onClick={retry}>Thử lại</button>}
+        <div className="weather-panel-body">
+          {opened && <>
+          <div className="weather-place"><MapPin size={17} aria-hidden="true" /><span>Khu vực</span><CityPicker value={city || ""} onChange={chooseCity} allLabel="Chọn tỉnh / thành" /></div>
+          {!city && !coordinates ? <div className="weather-empty"><CloudSun size={28} /><strong>{locationStatus === "locating" ? "Đang xác định khu vực qua IP…" : "Chọn khu vực để xem dự báo"}</strong><span>Nếu vị trí qua IP chưa chính xác, bạn có thể chọn thành phố.</span><button className="weather-retry" type="button" onClick={requestLocation}>Thử xác định lại</button></div> : error ? (
+            <div className="weather-empty" role="status"><strong>Chưa tải được dự báo</strong><span>{error}</span><button className="weather-retry" type="button" onClick={() => setRetry((value) => value + 1)}>Thử lại</button></div>
+          ) : !data ? <div className="weather-empty" role="status">Đang tải dự báo…</div> : (
+            <>
+              <div className="weather-current" data-tone={tone}>
+                <div className="weather-current-place"><span><MapPin size={15} /> {usingIp ? `${context.locationLabel || city || "Khu vực của bạn"} · ước tính theo IP` : data.location || city}</span><time dateTime={date}><CalendarDays size={15} /> {formatDate(date)}</time></div>
+                {data.current && <p className="weather-footnote">Hiện tại: {rounded(data.current.temperature)}°C · {data.current.code <= 1 ? "Trời quang" : conditionFor(data.current)[1]} · Ước tính theo mô hình</p>}
+                {forecast ? <div className="weather-current-reading"><Icon size={48} aria-hidden="true" /><div><strong>{rounded(forecast.min)}–{rounded(forecast.max)}°</strong><p>{condition} <span>·</span> <Droplet size={14} /> Mưa {rounded(forecast.rain)}%</p></div></div> : <p className="weather-no-day">Chưa có dự báo cho ngày này.</p>}
+                {forecast?.extended && <p className="weather-footnote">Dự báo xa mang tính tham khảo, hãy kiểm tra lại gần ngày chơi.</p>}
               </div>
-            ) : !days ? (
-              <p className="weather-status" role="status">Đang tải dự báo…</p>
-            ) : (
-              <>
-                {!forecast && <p className="weather-status" role="status">Chưa có dự báo cho ngày đã chọn.</p>}
-                {week.length > 0 && (
-                  <>
-                    <div className="weather-outlook-heading">
-                      <h3>{formatDate(week[0][0]).slice(0, 5)} – {formatDate(week.at(-1)[0]).slice(0, 5)}</h3>
-                      <div className="weather-week-navigation">
-                        <button type="button" aria-label="Các ngày trước" disabled={start === 0} onClick={() => selectWeek(Math.floor((start - 1) / daysPerPage) * daysPerPage)}><ChevronLeft size={18} /></button>
-                        <button type="button" aria-label="Các ngày tiếp theo" disabled={start >= lastStart} onClick={() => selectWeek(Math.min(start + daysPerPage, lastStart))}><ChevronRight size={18} /></button>
-                      </div>
-                    </div>
-                    <ForecastWeek days={week} selectedDate={selectedDate} onSelect={selectDay} />
-                  </>
-                )}
-              </>
-            )}
-          </section>
+              {week.length > 0 && <div className="weather-days-section"><div className="weather-section-heading"><div><span>NHỮNG NGÀY TỚI</span><h3>{shortDay(week[0][0])} – {shortDay(week.at(-1)[0])}</h3></div><div className="weather-navigation"><button type="button" aria-label="Các ngày trước" disabled={start === 0} onClick={() => moveWeek(Math.max(0, start - 7))}><ChevronLeft size={17} /></button><button type="button" aria-label="Các ngày tiếp theo" disabled={start + 7 >= days.length} onClick={() => moveWeek(Math.min(start + 7, days.length - 1))}><ChevronRight size={17} /></button></div></div>
+                <div className="weather-days" role="group" aria-label="Chọn ngày dự báo">{week.map(([day, item]) => { const [DayIcon, label] = conditionFor(item); return <button key={day} type="button" className="weather-day" aria-pressed={day === date} onClick={() => chooseDate(day)} aria-label={`${formatDate(day)}, ${label}, ${rounded(item.min)} đến ${rounded(item.max)} độ, khả năng mưa ${rounded(item.rain)} phần trăm`}><strong>{weekday.format(new Date(`${day}T12:00:00Z`))}</strong><time dateTime={day}>{shortDay(day)}</time><DayIcon size={23} aria-hidden="true" /><b>{rounded(item.max)}° <small>{rounded(item.min)}°</small></b><span><Droplet size={12} /> {rounded(item.rain)}%</span></button>; })}</div>
+              </div>}
+              {hours.length > 0 && <div className="weather-hours-section"><div className="weather-section-heading"><div><span>CHI TIẾT</span><h3>Dự báo theo giờ</h3></div><small>Giờ Việt Nam</small></div><div className="weather-hours">{hours.map((hour) => { const [HourIcon, label] = conditionFor(hour); return <div className="weather-hour" key={hour.time} title={`${label}, mưa ${rounded(hour.rain)}%`}><time>{hour.time.slice(11, 16)}</time><HourIcon size={19} /><strong>{rounded(hour.temperature)}°</strong><span><Droplet size={11} />{rounded(hour.rain)}%</span></div>; })}</div><p className="weather-hour-note"><Wind size={14} /> Xác suất mưa phản ánh khoảng một giờ trước mốc hiển thị.</p></div>}
+              <p className="weather-source">Dữ liệu Open-Meteo{data.updatedAt ? ` · Cập nhật ${formatDateTime(data.updatedAt)}` : ""}</p>
+            </>
+          )}
+          </>}
         </div>
       </section>
-    </div>,
-    document.body,
+    </div>
   );
 }

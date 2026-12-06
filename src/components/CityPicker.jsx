@@ -3,7 +3,7 @@ import { Check, ChevronDown, MapPin } from "lucide-react";
 import { api } from "../lib/api";
 import "./CityPicker.css";
 
-export default function CityPicker({ value, onChange, fixedOptions }) {
+export default function CityPicker({ value, onChange, fixedOptions, allLabel = "Tất cả khu vực" }) {
   const [cities, setCities] = useState([]);
   const [status, setStatus] = useState("loading");
   const [reload, setReload] = useState(0);
@@ -75,12 +75,12 @@ export default function CityPicker({ value, onChange, fixedOptions }) {
   return (
     <div className={fixedOptions ? "city-picker" : "search-field city-picker"} ref={wrapper}>
       <button ref={trigger} className="city-picker-trigger" type="button" role="combobox"
-        aria-label={`Khu vực: ${value || "Tất cả khu vực"}`} aria-expanded={open}
+        aria-label={`Khu vực: ${value || allLabel}`} aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined}
         aria-activedescendant={open ? `${id}-option-${highlight}` : undefined}
         onClick={() => open ? setOpen(false) : showOptions()} onKeyDown={onKeyDown}>
         <MapPin size={21} aria-hidden="true" />
-        <span className="city-picker-field"><small>Khu vực</small><strong>{value || "Tất cả khu vực"}</strong></span>
+        <span className="city-picker-field"><small>Khu vực</small><strong>{value || allLabel}</strong></span>
         <ChevronDown size={17} aria-hidden="true" className="city-picker-chevron" />
       </button>
       {open && <div className="city-picker-popover">
@@ -91,7 +91,7 @@ export default function CityPicker({ value, onChange, fixedOptions }) {
               type="button" role="option" tabIndex={fixedOptions ? -1 : undefined} aria-selected={value === city}
               className={index === highlight ? "is-highlighted" : ""}
               onMouseEnter={() => setHighlight(index)} onClick={() => choose(city)}>
-              <MapPin size={15} aria-hidden="true" /> {city || "Tất cả khu vực"}
+              <MapPin size={15} aria-hidden="true" /> {city || allLabel}
               {fixedOptions && value === city && <Check className="city-picker-check" size={16} aria-hidden="true" />}
             </button>
           ))}

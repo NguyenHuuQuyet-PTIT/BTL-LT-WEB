@@ -7,6 +7,7 @@ import { CourtCard, ErrorNotice, LoadingCards } from "../components/Common";
 import HeroScene from "../components/HeroScene";
 import CityPicker from "../components/CityPicker";
 import DatePicker from "../components/DatePicker";
+import { useWeatherContext } from "../components/WeatherContext";
 
 let savedHomeState = null;
 
@@ -36,6 +37,7 @@ const PRICE_RANGES = [
 ];
 
 export default function Home() {
+  const { setContext: setWeatherContext } = useWeatherContext();
   const location = useLocation();
   const navigationType = useNavigationType();
   const [restoreSnapshot] = useState(() =>
@@ -68,6 +70,10 @@ export default function Home() {
   );
   const latestRef = useRef({ draft, filters, page, result });
   latestRef.current = { draft, filters, page, result };
+
+  useEffect(() => {
+    setWeatherContext({ city: draft.city, district: "", date: draft.date || today(), courtId: "", courtName: "", sport: draft.sport });
+  }, [draft.city, draft.date, draft.sport, setWeatherContext]);
 
   useLayoutEffect(() => {
     if (location.state?.resetTop) {
@@ -172,6 +178,7 @@ export default function Home() {
     event.preventDefault();
     setPage(1);
     setFilters({ ...draft });
+    window.dispatchEvent(new Event("mandan:find-courts"));
   }
   function updateImmediate(patch) {
     setDraft((value) => ({ ...value, ...patch }));

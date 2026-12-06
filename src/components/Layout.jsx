@@ -30,8 +30,14 @@ import { cartFingerprint } from "../lib/pendingCheckout";
 import { clearCart, refreshCartScope, store } from "../store";
 import BrandIcon from "./BrandIcon";
 import AIChatWidget from "./AIChatWidget";
+import WeatherForecast from "./WeatherForecast";
+import { WeatherProvider } from "./WeatherContext";
 
 export function Layout() {
+  return <WeatherProvider><CustomerLayout /></WeatherProvider>;
+}
+
+function CustomerLayout() {
   const { user, logout } = useAuth();
   const cart = useSelector((state) => state.cart);
   const count = cart.items.length;
@@ -154,6 +160,7 @@ export function Layout() {
             <NavLink to="/tournaments" onClick={() => setMenuOpen(false)}>
               <Trophy size={17} /> Giải đấu
             </NavLink>
+            <div className="weather-desktop"><WeatherForecast /></div>
             {!user && (
               <Link
                 className="mobile-login"
@@ -165,6 +172,7 @@ export function Layout() {
             )}
           </nav>
           <div className="header-actions">
+            <div className="weather-mobile"><WeatherForecast /></div>
             <Link
               className="cart-link"
               to="/cart"

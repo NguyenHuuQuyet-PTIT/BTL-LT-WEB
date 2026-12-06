@@ -93,13 +93,13 @@ function addEnsembleDays(days, daily) {
   });
 }
 
-async function loadForecast(city, district, today) {
+async function loadForecast(city, district, today, providedPlace) {
   const signal = AbortSignal.timeout(8000);
   let place;
   let forecast;
   let ensemble;
   try {
-    place = await resolvePlace(city, district, signal);
+    place = providedPlace || await resolvePlace(city, district, signal);
   } catch {
     throw httpError(503, "Chưa tải được dự báo thời tiết.", "WEATHER_UNAVAILABLE");
   }
@@ -119,6 +119,8 @@ async function loadForecast(city, district, today) {
         ...coordinates,
         forecast_days: shortForecastDays,
         daily: "weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max",
+        hourly: "weather_code,temperature_2m,precipitation_probability,wind_speed_10m",
+        current: "temperature_2m,weather_code,wind_speed_10m",
       }, signal),
       fetchWeather(ensembleUrl, {
         ...coordinates,
@@ -147,13 +149,73 @@ async function loadForecast(city, district, today) {
     if (Object.values(day).every(Number.isFinite)) days[date] = day;
   });
   addEnsembleDays(days, ensemble?.daily);
-  return { location: place.name, days };
+  const hourly = forecast?.hourly;
+  const hours = Array.isArray(hourly?.time) ? hourly.time.slice(0, shortForecastDays * 24).flatMap((time, index) => {
+    if (typeof time !== "string" || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):00$/.test(time)) return [];
+    const code = hourly.weather_code?.[index];
+    const temperature = hourly.temperature_2m?.[index];
+    const rain = hourly.precipitation_probability?.[index];
+    const wind = hourly.wind_speed_10m?.[index];
+    if (![code, temperature, rain].every(Number.isFinite) || rain < 0 || rain > 100) return [];
+    return [{ time, code, temperature, rain, wind: Number.isFinite(wind) ? wind : null }];
+  }) : [];
+  const reading = forecast?.current;
+  const current = typeof reading?.time === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(reading.time)
+    && Number.isFinite(reading.temperature_2m) && Number.isFinite(reading.weather_code)
+    ? { time: reading.time, temperature: reading.temperature_2m, code: reading.weather_code,
+        wind: Number.isFinite(reading.wind_speed_10m) ? reading.wind_speed_10m : null }
+    : null;
+  return { location: place.name, days, hours, current, updatedAt: new Date().toISOString() };
+}
+
+// Fetch directly from the provider; the assistant must not trust weather supplied by a client.
+export async function forecastForAssistant(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const city = typeof input.city === "string" ? input.city.trim() : "";
+  const district = typeof input.district === "string" ? input.district.trim() : "";
+  if (city.length > 80 || district.length > 80 || (city && !validLocationChars.test(city)) ||
+      (district && !validLocationChars.test(district))) return null;
+  const coords = input.coordinates;
+  let place;
+  if (coords && typeof coords === "object" && typeof coords.latitude === "number" && Number.isFinite(coords.latitude) &&
+      coords.latitude >= -90 && coords.latitude <= 90 && typeof coords.longitude === "number" && Number.isFinite(coords.longitude) &&
+      coords.longitude >= -180 && coords.longitude <= 180) {
+    place = { name: "Vị trí gần bạn", latitude: Math.round(coords.latitude * 100) / 100, longitude: Math.round(coords.longitude * 100) / 100 };
+  }
+  if (!place && !city) return null;
+  const { today } = vietnamNowParts();
+  const date = typeof input.date === "string" && isoDatePattern.test(input.date) ? input.date : today;
+  const forecast = await loadForecast(city, district, today, place);
+  return { location: forecast.location, date, timeZone: "Asia/Ho_Chi_Minh",
+    units: { temperature: "°C", rain: "%", wind: "km/h" }, current: forecast.current,
+    day: forecast.days[date] || null, hours: forecast.hours.filter((hour) => hour.time.startsWith(`${date}T`)).slice(0, 24),
+    updatedAt: forecast.updatedAt };
 }
 
 export function createWeatherRouter() {
   const router = Router();
   const forecastCache = new Map();
   let inFlight = 0;
+
+  router.post("/nearby", rateLimit({
+    windowMs: 60_000, limit: 15, standardHeaders: "draft-8", legacyHeaders: false,
+    message: { message: "Chưa tải được dự báo thời tiết." },
+  }), async (req, res) => {
+    const { latitude, longitude } = req.body || {};
+    if (typeof latitude !== "number" || !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+        typeof longitude !== "number" || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      throw httpError(400, "Vị trí không hợp lệ.", "WEATHER_LOCATION_INVALID");
+    }
+    if (inFlight >= maxInFlightFetches) throw httpError(503, "Chưa tải được dự báo thời tiết.", "WEATHER_UNAVAILABLE");
+    inFlight += 1;
+    try {
+      const place = { name: "Vị trí gần bạn", latitude: Math.round(latitude * 100) / 100, longitude: Math.round(longitude * 100) / 100 };
+      const data = await loadForecast("", "", vietnamNowParts().today, place);
+      res.set("Cache-Control", "no-store").json(data);
+    } finally {
+      inFlight -= 1;
+    }
+  });
 
   router.get("/", rateLimit({
     windowMs: 60_000,

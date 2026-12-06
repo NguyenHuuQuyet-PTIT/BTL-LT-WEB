@@ -42,7 +42,7 @@ export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendV
         "font-src 'self' https://fonts.gstatic.com",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         `script-src 'self'${isProd ? "" : " 'unsafe-inline'"}`,
-        `connect-src 'self'${isProd ? "" : " ws: wss:"}`,
+        `connect-src 'self' https://api.bigdatacloud.net${isProd ? "" : " ws: wss:"}`,
       ].join("; "),
     };
     if (isProd) {
