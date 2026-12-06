@@ -1,14 +1,8 @@
 # Mân Đàn.FC
 
-Dự án dùng React, Vite, Express và MongoDB Atlas.
-
 ## Chạy trên máy
 
-Cần **Node.js 22.12 trở lên**, npm và một cơ sở dữ liệu MongoDB Atlas. Thực hiện các lệnh trong thư mục gốc của dự án.
-
-```bash
-npm ci
-```
+Cần **Node.js 22.12 trở lên**, npm và một cơ sở dữ liệu MongoDB Atlas.
 
 Nếu chưa có `.env`, sao chép tệp mẫu. Trên Windows dùng `Copy-Item .env.example .env`. Trên macOS hoặc Linux dùng `cp .env.example .env`. [Tệp `.env.example`](.env.example)
 
@@ -36,14 +30,10 @@ Với cơ sở dữ liệu mới, cấu hình email, đăng ký một tài kho�
 ```bash
 npm run admin:grant -- email@example.com
 ```
-
-Đăng nhập tại cổng quản lý. Để nạp danh mục sân vào cơ sở dữ liệu mới, chạy `node scripts/import-court-directory.js` để xem trước. Thêm `--apply` khi muốn ghi vào MongoDB.
-
 ## Cấu hình theo tính năng
 
 | Tính năng | Cấu hình trong `.env` |
 | --- | --- |
-| Xác thực email và đặt lại mật khẩu | Địa chỉ Gmail trong `SMTP_USER`, mật khẩu ứng dụng trong `SMTP_PASSWORD`. |
 | Đăng nhập Google | Điền nhóm `GOOGLE_*` và cấu hình SMTP. Callback cục bộ là `http://127.0.0.1:5173/api/auth/google/callback`. |
 | Xác thực SMS | Điền nhóm `TWILIO_*` nếu dùng Twilio Verify. |
 | Trợ lý AI | `OPENAI_API_KEY` cho cổng khách và `MANAGEMENT_OPENAI_API_KEY` cho cổng quản lý. Model được chọn qua biến tương ứng trong tệp mẫu. |
