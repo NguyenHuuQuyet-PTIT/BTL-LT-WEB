@@ -8,6 +8,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { httpError, validateObjectId } from "../lib/http.js";
 import { buildSlots, getSlotPrice, validateDate } from "../lib/slots.js";
 import { cartFingerprint } from "../lib/cart-draft.js";
+import { bookingAmounts } from "../lib/coupons.js";
 
 export const cartRouter = Router();
 cartRouter.use(requireAuth, (req, res, next) => {
@@ -71,7 +72,7 @@ cartRouter.get("/", async (req, res) => {
   const activeHold = heldItems.length && bookings.every((item) => !item.cancellationRequestedAt) &&
     heldItems.every((item) => item.holdExpiresAt && new Date(item.holdExpiresAt) > new Date());
   if (!court.active && !activeHold) return res.json({ cart: null, checkout: null });
-  const priceBySlot = new Map(bookings.map((item) => [`${item.subCourt}:${item.startMinute}`, item.price]));
+  const priceBySlot = new Map(bookings.map((item) => [`${item.subCourt}:${item.startMinute}`, item.originalPrice ?? item.price]));
   const items = draft.items.map((item) => ({
     subCourt: item.subCourt,
     startMinute: item.startMinute,
@@ -79,13 +80,16 @@ cartRouter.get("/", async (req, res) => {
   })).sort((a, b) => a.subCourt.localeCompare(b.subCourt, "vi") || a.startMinute - b.startMinute);
   const { priceRules, ...publicCourt } = court;
   if (court.directoryOnly && !isLocalCourtImage(court.imageUrl)) publicCourt.imageUrl = "";
-  const cart = { court: { ...publicCourt, bookingRequiresConfirmation: court.directoryOnly === true }, date: draft.date, items };
+  const cart = { court: publicCourt, date: draft.date, items };
+  const amounts = activeHold ? bookingAmounts(bookings) : null;
   const checkout = activeHold ? {
     fingerprint: draft.fingerprint,
     userId: String(req.user._id),
     bookingCode: bookings[0].bookingCode,
-    totalPrice: bookings.reduce((sum, item) => sum + Number(item.price || 0), 0),
+    ...amounts,
+    totalPrice: amounts.amount,
     holdExpiresAt: heldItems.reduce((earliest, item) => new Date(item.holdExpiresAt) < new Date(earliest) ? item.holdExpiresAt : earliest, heldItems[0].holdExpiresAt),
+    serverNow: new Date(),
   } : null;
   res.json({ cart, checkout });
 });

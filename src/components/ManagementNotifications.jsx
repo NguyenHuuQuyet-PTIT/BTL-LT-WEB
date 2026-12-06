@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, CalendarPlus, CheckCheck, CircleDollarSign, X, XCircle } from "lucide-react";
+import { Bell, CalendarClock, CalendarPlus, CheckCheck, CircleAlert, CircleDollarSign, CircleCheck, X, XCircle } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { BOOKING_CHANGE_EVENT } from "../lib/bookingChanges";
@@ -9,13 +9,23 @@ import "./ManagementNotifications.css";
 const details = {
   booking_created: { title: "Lịch đặt mới", action: "vừa đặt", Icon: CalendarPlus },
   payment_claimed: { title: "Khách báo đã chuyển khoản", action: "báo đã chuyển khoản cho", Icon: CircleDollarSign },
+  payment_confirmed: { title: "Thanh toán thành công", action: "đã thanh toán", Icon: CircleCheck },
   cancellation_requested: { title: "Yêu cầu hủy lịch", action: "yêu cầu hủy", Icon: XCircle },
+  hold_cancelled: { title: "Đã nhả giữ chỗ", action: "đã hủy và trả lại", Icon: XCircle },
+  cancellation_confirmed: { title: "Đã xác nhận hủy", Icon: CircleCheck },
+  booking_rescheduled: { title: "Đã đổi giờ đặt sân", Icon: CalendarClock },
+  payment_after_cancellation: { title: "Cần đối soát khoản chuyển", Icon: CircleAlert },
 };
 
 function notificationText(item) {
+  const customer = item.customer?.name || "Khách hàng";
+  const court = item.court?.name || "sân thể thao";
+  if (item.type === "cancellation_confirmed") return `Đã duyệt hủy ${item.slotCount} khung giờ của ${customer} tại ${court}.`;
+  if (item.type === "booking_rescheduled") return `Quản trị viên đã đổi giờ chơi của ${customer} tại ${court}.`;
+  if (item.type === "payment_after_cancellation") return `Vừa nhận chuyển khoản cho đơn đã hủy của ${customer} tại ${court}. Cần đối soát trước khi xử lý tiền.`;
   const actions = { pending_payment: "vừa giữ chỗ", requested: "vừa gửi yêu cầu đặt" };
   const action = (item.type === "booking_created" && actions[item.bookingStatus]) || details[item.type]?.action || "cập nhật";
-  return `${item.customer?.name || "Khách hàng"} ${action} ${item.slotCount} khung giờ tại ${item.court?.name || "sân thể thao"}.`;
+  return `${customer} ${action} ${item.slotCount} khung giờ tại ${court}.`;
 }
 
 export function ManagementNotifications({ user }) {
@@ -54,7 +64,10 @@ export function ManagementNotifications({ user }) {
         const newItem = previous && next.notifications.find((item) =>
           !item.isRead && !previous.has(item._id) && new Date(item.createdAt).getTime() >= latestTime.current,
         );
-        if (newItem) setToast(newItem);
+        if (newItem) {
+          setToast(newItem);
+          window.dispatchEvent(new Event(BOOKING_CHANGE_EVENT));
+        }
         knownIds.current = new Set(next.notifications.map((item) => item._id));
         latestTime.current = Math.max(latestTime.current, ...next.notifications.map((item) => new Date(item.createdAt).getTime() || 0));
         setData(next);

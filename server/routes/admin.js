@@ -2,6 +2,7 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { User } from "../models/User.js";
 import { Court } from "../models/Court.js";
+import { Coupon } from "../models/Coupon.js";
 import { Booking, customerBookingSource, releaseExpiredPendingBookings } from "../models/Booking.js";
 import { requireAdmin, requireAuth } from "../middleware/auth.js";
 import { httpError, validateObjectId } from "../lib/http.js";
@@ -17,9 +18,45 @@ import {
 } from "../lib/management-ops.js";
 import { isFutureSlot, validateBooking, vietnamNowParts } from "../lib/slots.js";
 import { listBookingGroups, restrictToBookingGroup } from "../lib/booking-groups.js";
+import { couponFields, couponUsage } from "../lib/coupons.js";
+import { createNotificationsForBookings, publishBookingNotifications } from "../lib/booking-notifications.js";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
+
+function couponView(coupon, counts) {
+  const { _id, code, label, type, value, startsAt, expiresAt, minSubtotal, maxDiscount, usageLimit, perUserLimit, active } = coupon;
+  return { _id, code, label, type, value, startsAt, expiresAt, minSubtotal, maxDiscount, usageLimit, perUserLimit, active,
+    usageCount: counts?.usageCount ?? 0, redeemedCount: counts?.redeemedCount ?? 0 };
+}
+
+adminRouter.get("/coupons", async (_req, res) => {
+  const coupons = await Coupon.find().sort({ createdAt: -1 }).lean();
+  const counts = coupons.length ? await couponUsage(coupons.map((coupon) => coupon._id)) : new Map();
+  res.json({ coupons: coupons.map((coupon) => couponView(coupon, counts.get(String(coupon._id)))) });
+});
+
+adminRouter.post("/coupons", async (req, res) => {
+  const values = couponFields(req.body);
+  try {
+    const coupon = await Coupon.create(values);
+    res.status(201).json({ coupon: couponView(coupon) });
+  } catch (error) {
+    if (error.code === 11000) throw httpError(409, "Mã giảm giá đã tồn tại.");
+    throw error;
+  }
+});
+
+adminRouter.patch("/coupons/:id", async (req, res) => {
+  if (!validateObjectId(req.params.id)) throw httpError(404, "Không tìm thấy mã giảm giá.");
+  const current = await Coupon.findById(req.params.id).lean();
+  if (!current) throw httpError(404, "Không tìm thấy mã giảm giá.");
+  const coupon = await Coupon.findOneAndUpdate({ _id: current._id, updatedAt: current.updatedAt },
+    { $set: couponFields(req.body, current) }, { new: true, runValidators: true }).lean();
+  if (!coupon) throw httpError(409, "Mã vừa được cập nhật. Hãy tải lại danh sách và thử lại.");
+  const counts = await couponUsage([coupon._id]);
+  res.json({ coupon: couponView(coupon, counts.get(String(coupon._id))) });
+});
 
 adminRouter.get("/overview", async (req, res) => {
   const [users, activeCourts, bookingsCount] = await Promise.all([
@@ -197,26 +234,36 @@ adminRouter.put("/bookings/:id", async (req, res) => {
   if (!booking) throw httpError(404, "Không tìm thấy lịch đặt.");
   if (booking.status !== "confirmed") throw httpError(409, "Chỉ có thể đổi giờ lịch đã xác nhận.");
   if (booking.cancellationRequestedAt) throw httpError(409, "Lịch đang chờ xác nhận hủy.");
-  if (!isFutureSlot(booking.date, booking.startMinute)) throw httpError(400, "Không thể sửa lịch đã bắt đầu.");
-  const court = await Court.findOne({ _id: booking.court, active: true }).lean();
-  if (!court) throw httpError(404, "Sân không còn hoạt động.");
   const { date, startMinute, subCourt } = req.body ?? {};
-  const subCourts = court.subCourts?.length ? court.subCourts : ["Sân 1"];
-  const nextSubCourt = subCourt === undefined ? (booking.subCourt || subCourts[0]) : typeof subCourt === "string" ? subCourt.trim() : "";
-  if (!subCourts.includes(nextSubCourt)) throw httpError(400, "Sân con không hợp lệ.");
-  try {
-    validateBooking({ date, starts: [startMinute], openMinute: court.openMinute, closeMinute: court.closeMinute });
-  } catch (error) {
-    throw httpError(400, error.message);
-  }
-  await releaseExpiredPendingBookings({ court: court._id, date });
-  const updated = await Booking.findOneAndUpdate(
-    { _id: booking._id, status: "confirmed", cancellationRequestedAt: null, updatedAt: booking.updatedAt,
-      date: booking.date, startMinute: booking.startMinute, subCourt: booking.subCourt || { $in: [null, ""] } },
-    { $set: { date, startMinute, subCourt: nextSubCourt } },
-    { new: true, runValidators: true },
-  );
-  if (!updated) throw httpError(409, "Lịch đặt đã thay đổi. Vui lòng tải lại.");
+  let notifications = [];
+  const updated = await Booking.db.transaction(async (session) => {
+    notifications = [];
+    const court = await Court.findOneAndUpdate({ _id: booking.court, active: true }, { $inc: { __v: 1 } },
+      { session, timestamps: false }).lean();
+    if (!court) throw httpError(404, "Sân không còn hoạt động.");
+    const subCourts = court.subCourts?.length ? court.subCourts : ["Sân 1"];
+    const nextSubCourt = subCourt === undefined ? (booking.subCourt || subCourts[0]) : typeof subCourt === "string" ? subCourt.trim() : "";
+    if (!subCourts.includes(nextSubCourt)) throw httpError(400, "Sân con không hợp lệ.");
+    const now = new Date();
+    if (!isFutureSlot(booking.date, booking.startMinute, now)) throw httpError(400, "Không thể sửa lịch đã bắt đầu.");
+    try {
+      validateBooking({ date, starts: [startMinute], openMinute: court.openMinute, closeMinute: court.closeMinute, now });
+    } catch (error) {
+      throw httpError(400, error.message);
+    }
+    await releaseExpiredPendingBookings({ court: court._id, date }, { session });
+    const result = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: "confirmed", cancellationRequestedAt: null, updatedAt: booking.updatedAt,
+        date: booking.date, startMinute: booking.startMinute, subCourt: booking.subCourt || { $in: [null, ""] } },
+      { $set: { date, startMinute, subCourt: nextSubCourt } },
+      { session, new: true, runValidators: true },
+    );
+    if (!result) throw httpError(409, "Lịch đặt đã thay đổi. Vui lòng tải lại.");
+    if (result.date !== booking.date || result.startMinute !== booking.startMinute || result.subCourt !== booking.subCourt)
+      notifications = await createNotificationsForBookings([result], "booking_rescheduled", session);
+    return result;
+  });
+  publishBookingNotifications(notifications);
   res.json({ booking: updated });
 });
 
@@ -248,7 +295,7 @@ adminRouter.patch("/bookings/:id/approve", async (req, res) => {
   res.json(
     await approveBookingDeposit({
       bookingId: req.params.id,
-      allowedCourtIds: null,
+      manager: req.user,
       applyToGroup: req.body?.applyToGroup !== false,
     }),
   );
@@ -258,8 +305,7 @@ adminRouter.patch("/bookings/:id/cancel", async (req, res) => {
   res.json(
     await cancelManagedBooking({
       bookingId: req.params.id,
-      allowedCourtIds: null,
-      approvedBy: req.user._id,
+      manager: req.user,
       applyToGroup: req.body?.applyToGroup !== false,
     }),
   );

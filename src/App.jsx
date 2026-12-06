@@ -50,6 +50,7 @@ const AdminRevenue = lazy(() => import("./pages/Admin").then((module) => ({ defa
 const AdminCourts = lazy(() => import("./pages/Admin").then((module) => ({ default: module.AdminCourts })));
 const AdminUsers = lazy(() => import("./pages/Admin").then((module) => ({ default: module.AdminUsers })));
 const AdminBookings = lazy(() => import("./pages/Admin").then((module) => ({ default: module.AdminBookings })));
+const AdminCoupons = lazy(() => import("./pages/AdminCoupons"));
 
 function Protected({ roles, management = false }) {
   const { user, loading } = useAuth();
@@ -138,6 +139,7 @@ export default function App() {
               <Route path="admin/courts/:id/edit" element={<CourtForm admin />} />
               <Route path="admin/schedule" element={<OwnerSchedule admin />} />
               <Route path="admin/bookings" element={<AdminBookings />} />
+              <Route path="admin/coupons" element={<AdminCoupons />} />
               <Route path="admin/tournaments" element={<ManageTournamentList admin />} />
               <Route path="admin/tournaments/new" element={<ManageTournamentCreate admin />} />
               <Route path="admin/tournaments/:id" element={<ManageTournamentDetail admin />} />

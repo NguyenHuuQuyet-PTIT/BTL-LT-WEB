@@ -11,7 +11,7 @@ const payLabels = {
 };
 const statusLabels = {
   confirmed: ["Đã đặt", "confirmed"],
-  pending_payment: ["Giữ chỗ (30p)", "pending"],
+  pending_payment: ["Đang giữ chỗ", "pending"],
   requested: ["Chờ xác nhận sân", "pending"],
   cancelled: ["Đã hủy", "cancelled"],
   cancellation_requested: ["Chờ xác nhận hủy", "pending"],
@@ -46,16 +46,17 @@ function BadgeList({ items, field, labels, className, fallback }) {
 
 export function ManagementBookingsTable({ bookings, busy, onApprove, onCancel, onEdit }) {
   const [venueAction, setVenueAction] = useState(null);
+  const [paymentAction, setPaymentAction] = useState(null);
   const groups = groupedBookings(bookings);
-  const pendingCount = bookings.filter((item) => item.cancellationRequestedAt && item.status !== "cancelled").length;
+  const pendingCount = bookings.filter((item) => item.paymentStatus === "paid" && item.cancellationRequestedAt && item.status !== "cancelled").length;
   if (!groups.length) return <p className="muted">Chưa có lịch đặt nào.</p>;
   return <div className="managed-orders">
     {pendingCount > 0 && <div className="managed-cancellation-notice" role="status">Có {pendingCount} khung giờ đang chờ xác nhận hủy trong trang này.</div>}
     {groups.map(({ key, items }) => {
       const first = items[0];
       const active = items.filter((item) => item.status === "confirmed" || item.status === "pending_payment");
-      const unpaid = active.find((item) => item.paymentStatus !== "paid");
-      const requested = active.filter((item) => item.cancellationRequestedAt);
+      const unpaid = active.filter((item) => item.paymentStatus !== "paid" && !item.cancellationRequestedAt);
+      const requested = active.filter((item) => item.paymentStatus === "paid" && item.cancellationRequestedAt);
       const venueRequest = items.find((item) => item.status === "requested");
       return <article className="managed-order" key={key}>
         <div className="managed-order-main">
@@ -85,12 +86,14 @@ export function ManagementBookingsTable({ bookings, busy, onApprove, onCancel, o
           <div><span className="managed-order-caption">Thanh toán</span><BadgeList items={active.length ? active : items} field="paymentStatus" labels={payLabels} className="pay-badge" fallback="unpaid" /></div>
           <div><span className="managed-order-caption">Trạng thái</span><BadgeList items={items.map((item) => ({ ...item, displayStatus: item.status !== "cancelled" && item.cancellationRequestedAt ? "cancellation_requested" : item.status }))} field="displayStatus" labels={statusLabels} className="status" fallback="cancelled" /></div>
         </div>
-        {(unpaid || requested.length > 0 || venueRequest) && <div className="managed-order-actions">
+        {(unpaid.length > 0 || requested.length > 0 || venueRequest) && <div className="managed-order-actions">
           {venueRequest && <>
             <button type="button" className="text-link" disabled={busy} onClick={() => setVenueAction({ id: venueRequest._id, decision: "accept" })}>Xác nhận lịch và giá</button>
             <button type="button" className="text-link danger-text" disabled={busy} onClick={() => setVenueAction({ id: venueRequest._id, decision: "decline" })}>Từ chối yêu cầu</button>
           </>}
-          {unpaid && <button type="button" className="text-link" disabled={busy} onClick={() => onApprove(unpaid._id)}>Xác nhận đã TT</button>}
+          {unpaid.length > 0 && <button type="button" className="text-link" disabled={busy} onClick={() => setPaymentAction({
+            id: unpaid[0]._id, amount: unpaid.reduce((sum, item) => sum + item.price, 0),
+          })}>Xác nhận đã thanh toán</button>}
           {requested.length > 0 && <button type="button" className="text-link danger-text" disabled={busy} onClick={() => onCancel(requested[0])}>Xác nhận hủy{requested.length > 1 ? ` (${requested.length} khung)` : ""}</button>}
         </div>}
       </article>;
@@ -103,8 +106,15 @@ export function ManagementBookingsTable({ bookings, busy, onApprove, onCancel, o
         setVenueAction(null);
       }}>
       {venueAction?.decision === "accept"
-        ? "Xác nhận khi sân đã đồng ý với các khung giờ và mức giá của đơn. Khách sẽ có 30 phút để thanh toán."
+        ? "Xác nhận khi sân đã đồng ý với các khung giờ và mức giá của đơn. Khách có tối đa 15 phút để thanh toán."
         : "Khách sẽ thấy yêu cầu đã đóng và có thể chọn lại khung giờ."}
+    </ConfirmDialog>
+    <ConfirmDialog open={Boolean(paymentAction)} busy={busy} title="Xác nhận đã nhận tiền?" confirmLabel="Đã đối soát"
+      onCancel={() => setPaymentAction(null)} onConfirm={async () => {
+        await onApprove(paymentAction.id);
+        setPaymentAction(null);
+      }}>
+      Xác nhận sau khi đối soát đủ {money(paymentAction?.amount || 0)} cho các khung giờ chưa thanh toán của đơn.
     </ConfirmDialog>
   </div>;
 }

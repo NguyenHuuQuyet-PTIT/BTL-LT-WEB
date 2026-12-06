@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { ArrowUpRight, CalendarClock, ChevronRight, ClipboardList, LayoutDashboard, LogOut, Menu, Store, TrendingUp, Trophy, UserRound, Users, X } from "lucide-react";
+import { ArrowUpRight, CalendarClock, ChevronRight, ClipboardList, LayoutDashboard, LogOut, Menu, Store, TicketPercent, TrendingUp, Trophy, UserRound, Users, X } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import BrandIcon from "./BrandIcon";
 import { ManagementNotifications } from "./ManagementNotifications";
@@ -30,6 +30,7 @@ function ManagementShell() {
       [`${base}/courts`, admin ? "Danh sách sân" : "Sân của tôi", Store],
       [`${base}/schedule`, "Lịch & khóa giờ", CalendarClock],
       [`${base}/bookings`, "Lịch đặt", ClipboardList],
+      ...(admin ? [[`${base}/coupons`, "Mã giảm giá", TicketPercent]] : []),
       [`${base}/tournaments`, "Giải đấu", Trophy],
     ]],
     ["Tài khoản", [

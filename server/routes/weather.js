@@ -2,6 +2,7 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { httpError } from "../lib/http.js";
 import { validateDate, vietnamNowParts } from "../lib/slots.js";
+import { weatherProvinceFor } from "../../shared/weather-provinces.js";
 
 const geocodingUrl = "https://geocoding-api.open-meteo.com/v1/search";
 const forecastUrl = "https://api.open-meteo.com/v1/forecast";
@@ -50,15 +51,19 @@ async function findPlaces(name, signal) {
 
 async function resolvePlace(city, district, signal) {
   const cityKey = placeKey(city);
+  const province = weatherProvinceFor(city);
   if (district && placeKey(district) && placeKey(district) !== cityKey) {
     const matches = await findPlaces(district, signal);
-    const match = matches.find((place) => placeKey(place.admin1) === cityKey);
+    const match = matches.find((place) => placeKey(place.admin1) === cityKey ||
+      (province && weatherProvinceFor(place.admin1)?.name === province.name));
     if (match) return match;
   }
 
-  const name = Object.hasOwn(placeNames, cityKey) ? placeNames[cityKey] : city;
+  const isProvince = province && placeKey(province.name) === cityKey;
+  const name = Object.hasOwn(placeNames, cityKey) ? placeNames[cityKey] : isProvince ? province.locality : city;
   const matches = await findPlaces(name, signal);
-  return matches.find((place) => placeKey(place.admin1) === cityKey) || matches[0];
+  return matches.find((place) => placeKey(place.admin1) === cityKey) || matches[0] ||
+    (isProvince ? { name: province.locality, latitude: province.latitude, longitude: province.longitude } : undefined);
 }
 
 function offsetDate(date, days) {

@@ -17,7 +17,7 @@ export async function api(path, { body, portal = portalForPath(window.location.p
   } catch {
     throw new Error("Không thể kết nối máy chủ. Vui lòng thử lại.");
   }
-  const bookingChanged = (/^(?:\/bookings|\/(?:admin|owner)\/bookings)(?:\/|\?|$)/.test(path)
+  const bookingChanged = path !== "/bookings/quote" && (/^(?:\/bookings|\/(?:admin|owner)\/bookings)(?:\/|\?|$)/.test(path)
     || /^\/tournaments\/manage\/[^/]+\/(?:publish|cancel|matches\/[^/]+\/schedule)$/.test(path)
     || /^\/management\/assistant\/proposals\/[^/]+\/confirm$/.test(path))
     && !["GET", "HEAD", "OPTIONS"].includes(String(options.method || "GET").toUpperCase());

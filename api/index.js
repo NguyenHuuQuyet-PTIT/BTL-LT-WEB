@@ -3,10 +3,12 @@ import { createApp } from "../server/app.js";
 import { migrateUserIndexes } from "../server/models/User.js";
 import { migrateBookingIndexes } from "../server/models/Booking.js";
 import { BookingNotification } from "../server/models/BookingNotification.js";
+import { BookingPaymentReceipt } from "../server/models/BookingPaymentReceipt.js";
 import { RevokedSession } from "../server/models/RevokedSession.js";
 import { Review } from "../server/models/Review.js";
 import { GoogleAuthChallenge } from "../server/models/GoogleAuthChallenge.js";
 import { AssistantProposal } from "../server/models/AssistantProposal.js";
+import { Coupon } from "../server/models/Coupon.js";
 
 const app = createApp();
 let connection;
@@ -24,7 +26,7 @@ async function connect() {
         await mongoose.connect(process.env.MONGODB_URI, {
           serverSelectionTimeoutMS: 10000,
         });
-      await Promise.all([migrateUserIndexes(), migrateBookingIndexes(), Review.init(), BookingNotification.init(), RevokedSession.init(), GoogleAuthChallenge.init(), AssistantProposal.init()]);
+      await Promise.all([migrateUserIndexes(), migrateBookingIndexes(), Review.init(), BookingNotification.init(), BookingPaymentReceipt.init(), RevokedSession.init(), GoogleAuthChallenge.init(), AssistantProposal.init(), Coupon.init()]);
     })().catch((error) => {
       connection = undefined;
       throw error;

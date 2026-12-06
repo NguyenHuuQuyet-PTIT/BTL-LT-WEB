@@ -96,23 +96,20 @@ ownerRouter.delete("/locks/:id", async (req, res) => {
 ownerRouter.patch("/bookings/:id/approve", async (req, res) => {
   if (req.body?.venueDecision) return res.json(await resolveVenueBooking({ bookingId: req.params.id,
     manager: req.user, decision: req.body.venueDecision, checked: req.body.venueChecked }));
-  const courts = await Court.find({ owner: req.user._id }).select("_id").lean();
   res.json(
     await approveBookingDeposit({
       bookingId: req.params.id,
-      allowedCourtIds: courts.map((c) => c._id),
+      manager: req.user,
       applyToGroup: req.body?.applyToGroup !== false,
     }),
   );
 });
 
 ownerRouter.patch("/bookings/:id/cancel", async (req, res) => {
-  const courts = await Court.find({ owner: req.user._id }).select("_id").lean();
   res.json(
     await cancelManagedBooking({
       bookingId: req.params.id,
-      allowedCourtIds: courts.map((c) => c._id),
-      approvedBy: req.user._id,
+      manager: req.user,
       applyToGroup: req.body?.applyToGroup !== false,
     }),
   );

@@ -99,7 +99,7 @@ export function getPaymentConfig() {
     String(process.env.PAYMENT_BANK_NAME || "").trim() || bankInfo?.name || "";
   const webhookSecret = String(process.env.PAYMENT_WEBHOOK_SECRET || "").trim();
   return {
-    configured: Boolean(bankInfo?.bin && accountNo),
+    configured: Boolean(bankInfo?.bin && /^[A-Za-z0-9]{1,32}$/.test(accountNo)),
     bankBin: bankInfo?.bin || "",
     bankName,
     accountNo,

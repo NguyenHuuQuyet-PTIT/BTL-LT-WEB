@@ -5,10 +5,12 @@ import { migrateUserIndexes } from "./models/User.js";
 import { migrateBookingIndexes } from "./models/Booking.js";
 import { Review } from "./models/Review.js";
 import { BookingNotification } from "./models/BookingNotification.js";
+import { BookingPaymentReceipt } from "./models/BookingPaymentReceipt.js";
 import { warmEmailTransport } from "./lib/verification.js";
 import { RevokedSession } from "./models/RevokedSession.js";
 import { GoogleAuthChallenge } from "./models/GoogleAuthChallenge.js";
 import { AssistantProposal } from "./models/AssistantProposal.js";
+import { Coupon } from "./models/Coupon.js";
 
 if (!process.env.MONGODB_URI) {
   console.error(
@@ -25,7 +27,7 @@ try {
   await mongoose.connect(process.env.MONGODB_URI, {
     serverSelectionTimeoutMS: 10000,
   });
-  await Promise.all([migrateUserIndexes(), migrateBookingIndexes(), Review.init(), BookingNotification.init(), RevokedSession.init(), GoogleAuthChallenge.init(), AssistantProposal.init()]);
+  await Promise.all([migrateUserIndexes(), migrateBookingIndexes(), Review.init(), BookingNotification.init(), BookingPaymentReceipt.init(), RevokedSession.init(), GoogleAuthChallenge.init(), AssistantProposal.init(), Coupon.init()]);
   const port = Number(process.env.PORT) || 4000;
   createApp().listen(port, () => {
     console.log(`Mân Đàn.FC đang chạy tại http://localhost:${port}`);

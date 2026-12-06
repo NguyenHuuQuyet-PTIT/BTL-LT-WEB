@@ -7,7 +7,7 @@ import {
   useNavigate,
   useNavigationType,
 } from "react-router-dom";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import {
   ArrowRight,
   CalendarDays,
@@ -27,15 +27,18 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../AuthContext";
-import { api } from "../lib/api";
+import { notifyBookingChange } from "../lib/bookingChanges";
+import { isOrderPaid, isPaymentUnavailable, watchOrderPayment } from "../lib/orderPayment";
 import { cartFingerprint } from "../lib/pendingCheckout";
-import { clearCart, refreshCartScope, store } from "../store";
+import { refreshCartScope, store } from "../store";
 import BrandIcon from "./BrandIcon";
 import AIChatWidget from "./AIChatWidget";
 import WeatherForecast from "./WeatherForecast";
 import { WeatherProvider } from "./WeatherContext";
 import ProjectSupportDialog from "./ProjectSupportDialog";
 import "./CustomerNavigation.css";
+
+const courtListPath = "/#danh-sach-san";
 
 export function Layout() {
   return <WeatherProvider><CustomerLayout /></WeatherProvider>;
@@ -45,7 +48,6 @@ function CustomerLayout() {
   const { user, logout } = useAuth();
   const cart = useSelector((state) => state.cart);
   const count = cart.items.length;
-  const dispatch = useDispatch();
   const fingerprint = cartFingerprint(cart);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -60,39 +62,20 @@ function CustomerLayout() {
   }, [state]);
   useEffect(() => {
     const pending = cart.checkout;
-    if (!user?.id || !fingerprint || cart.scope !== user.id || pending?.userId !== user.id || pending.fingerprint !== fingerprint) return;
-    let active = true;
-    let checking = false;
-    async function syncPayment() {
-      if (!active || checking) return;
-      checking = true;
-      try {
-        const payment = await api(`/bookings/group/${encodeURIComponent(pending.bookingCode)}/payment`, { portal: "customer", headers: { "X-Cart-User": user.id } });
-        if (!active || payment.paymentStatus !== "paid" || payment.status !== "confirmed") return;
-        const current = store.getState().cart;
-        if (current.scope !== user.id || current.checkout?.bookingCode !== pending.bookingCode || cartFingerprint(current) !== fingerprint) return;
-        dispatch(clearCart());
-        if (pathname === "/cart") navigate(`/bookings?success=1&code=${encodeURIComponent(pending.bookingCode)}`);
-      } catch (error) {
-        if (active && [404, 410].includes(error.status)) refreshCartScope(user.id);
-      } finally {
-        checking = false;
-      }
+    if (pathname === "/cart" || !user?.id || !fingerprint || cart.scope !== user.id || pending?.userId !== user.id || pending.fingerprint !== fingerprint) return;
+    function refreshCurrentCart() {
+      const current = store.getState().cart;
+      if (current.scope === user.id && current.checkout?.bookingCode === pending.bookingCode && cartFingerprint(current) === fingerprint) refreshCartScope(user.id);
     }
-    const onVisible = () => {
-      if (document.visibilityState === "visible") syncPayment();
-    };
-    syncPayment();
-    const timer = setInterval(syncPayment, 3000);
-    window.addEventListener("focus", onVisible);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      active = false;
-      clearInterval(timer);
-      window.removeEventListener("focus", onVisible);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [user?.id, fingerprint, cart.scope, cart.checkout?.bookingCode, pathname, dispatch, navigate]);
+    return watchOrderPayment(pending.bookingCode, user.id, {
+      onStatus(payment) {
+        if (!isOrderPaid(payment)) return;
+        refreshCurrentCart();
+        notifyBookingChange();
+      },
+      onError(reason) { if (isPaymentUnavailable(reason)) refreshCurrentCart(); },
+    }).stop;
+  }, [user?.id, fingerprint, cart.scope, cart.checkout?.bookingCode, pathname]);
   useEffect(() => {
     const preserveHome =
       pathname === "/" &&
@@ -160,7 +143,7 @@ function CustomerLayout() {
             <NavLink
               className="customer-nav-link"
               data-topic="courts"
-              to="/"
+              to={courtListPath}
               end
               state={{ restoreHome: true }}
               onClick={() => setMenuOpen(false)}
@@ -265,7 +248,7 @@ function CustomerLayout() {
               <p>HẸN BẠN Ở SÂN</p>
               <h2>Sẵn sàng cho cuộc chơi tiếp theo?</h2>
             </div>
-            <Link className="footer-find" to="/" state={{ restoreHome: true }}>
+            <Link className="footer-find" to={courtListPath} state={{ restoreHome: true }}>
               Tìm sân phù hợp <ArrowRight size={18} aria-hidden="true" />
             </Link>
           </div>
@@ -279,7 +262,7 @@ function CustomerLayout() {
             </div>
             <nav className="footer-links" aria-label="Khám phá">
               <h3>Khám phá</h3>
-              <Link to="/" state={{ restoreHome: true }}>Tìm sân</Link>
+              <Link to={courtListPath} state={{ restoreHome: true }}>Tìm sân</Link>
               <Link to="/cart">Giỏ đặt sân</Link>
               <Link to="/bookings">Lịch đặt của bạn</Link>
               <Link to="/community">Tìm đồng đội</Link>

@@ -33,9 +33,9 @@
 }
 
 .customer-nav-link[data-topic="support"], .project-support-mobile {
-  --nav-ink: #fff8ff;
-  --nav-line: #d898f7;
-  --nav-highlight: #f3d8ff23;
+  --nav-ink: #fff;
+  --nav-line: #ecc2fa;
+  --nav-highlight: #fff0ff35;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -63,11 +63,11 @@
   z-index: -1;
   inset: 1.5px;
   border-radius: inherit;
-  background: radial-gradient(ellipse at 20% 14%, #b05cba8c, transparent 61%),
-    radial-gradient(ellipse at 87% 84%, #528dbe78, transparent 64%), linear-gradient(126deg, #241332, #311845 60%, #211539);
+  background: radial-gradient(ellipse at 20% 14%, #b464bd85, transparent 61%),
+    radial-gradient(ellipse at 87% 84%, #6a86c064, transparent 64%), linear-gradient(126deg, #543074, #5c3481 60%, #402a69);
   background-size: 165% 205%, 145% 190%, 100% 100%;
   background-position: 0 0, 100% 100%, 0 0;
-  box-shadow: inset 0 1px #f8cdff4d, inset 0 -4px 13px #1a0e2d70;
+  box-shadow: inset 0 1px #fff0ff74, inset 0 -3px 10px #2a16444d;
   content: "";
   animation: support-nav-liquid 5.1s ease-in-out infinite alternate;
   pointer-events: none;
@@ -146,7 +146,7 @@
 .customer-header :is(.main-nav > .project-support-trigger, .project-support-mobile) {
   border: 1px solid transparent;
   border-radius: 999px;
-  background: #231238;
+  background: #553278;
   color: var(--nav-ink);
   box-shadow: 0 0 12px #bd64f08c, 0 4px 14px #43237d66;
   font-weight: 800;
@@ -154,11 +154,11 @@
 }
 .customer-header .project-support-trigger .customer-nav-icon {
   border-radius: 50%;
-  background: radial-gradient(ellipse at 24% 12%, #ef9ff251, #9874dc2f 76%);
+  background: radial-gradient(ellipse at 24% 12%, #ffd1fa66, #bd9bed4f 76%);
   box-shadow: inset 0 1px #ffe9fc73, 0 0 11px #eb7bec38;
 }
 .customer-header :is(.project-support-trigger .customer-nav-icon, .project-support-mobile) svg {
-  color: #ffddfd;
+  color: #fff0fe;
   filter: drop-shadow(0 0 4px #ffa0f0ba);
 }
 .customer-header .project-support-trigger .customer-nav-label { padding-inline-end: 2px; }
@@ -168,12 +168,12 @@
 }
 .customer-header :is(.main-nav > .project-support-trigger, .project-support-mobile):is(:hover, :focus-visible) {
   border-color: transparent;
-  background: #27143d;
+  background: #624085;
   box-shadow: 0 0 17px #dc82ffc4, 0 5px 22px #6439ae7f;
 }
 :is(.project-support-trigger, .project-support-mobile):is(:hover, :focus-visible)::after {
   box-shadow: inset 0 1px #ffdaff8c, inset 0 -4px 13px #1a0e2d70;
-  filter: brightness(1.24);
+  filter: brightness(1.1);
 }
 
 @media (min-width: 1191px) and (max-width: 1350px) {

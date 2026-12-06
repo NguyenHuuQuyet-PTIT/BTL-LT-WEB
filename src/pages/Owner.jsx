@@ -292,15 +292,8 @@ export function CourtForm({ admin = false }) {
       .then((data) => {
         if (!active) return;
         const { court } = data;
-        const preview = court.schedulePreview;
-        const fields = preview ? {
-          ...court,
-          ...preview,
-          priceRules: preview.priceTable,
-          pricePerHour: preview.priceTable[0]?.pricePerHour,
-        } : court;
         setDirectoryOnly(Boolean(court.directoryOnly));
-        setValues(Object.fromEntries(Object.keys(initial).map((key) => [key, fields[key] ?? initial[key]])));
+        setValues(Object.fromEntries(Object.keys(initial).map((key) => [key, court[key] ?? initial[key]])));
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -1265,7 +1258,7 @@ export function OwnerSchedule({ admin = false }) {
                     Khách: <strong>{activeCell.customerName || "—"}</strong>
                     {activeCell.customerPhone ? ` · ${activeCell.customerPhone}` : ""}
                     {activeCell.bookingCode ? ` · Mã ${activeCell.bookingCode}` : ""}
-                    {activeCell.bookingStatus === "pending_payment" ? " · Giữ chỗ 30p" : ""}
+                    {activeCell.bookingStatus === "pending_payment" ? " · Chờ thanh toán" : ""}
                     {" · "}
                     <span className={`pay-badge ${(PAYMENT_BADGES[activeCell.paymentStatus] || PAYMENT_BADGES.unpaid).cls}`}>
                       {(PAYMENT_BADGES[activeCell.paymentStatus] || PAYMENT_BADGES.unpaid).text}
@@ -1289,7 +1282,7 @@ export function OwnerSchedule({ admin = false }) {
                   </button>
                 ) : (
                   <>
-                    {activeCell.paymentStatus !== "paid" && (
+                    {activeCell.paymentStatus !== "paid" && !activeCell.cancellationRequestedAt && (
                       <button
                         type="button"
                         className="button button-primary"
@@ -1299,7 +1292,7 @@ export function OwnerSchedule({ admin = false }) {
                         Xác nhận đã TT
                       </button>
                     )}
-                    {activeCell.cancellationRequestedAt && (
+                    {activeCell.paymentStatus === "paid" && activeCell.cancellationRequestedAt && (
                       <button
                         type="button"
                         className="button button-secondary danger-text"

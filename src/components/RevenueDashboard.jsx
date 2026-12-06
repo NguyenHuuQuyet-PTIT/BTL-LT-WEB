@@ -507,7 +507,7 @@ export function RevenueDashboard({
       <div className="rev-header">
         <div className="page-heading">
           <h1>Trung tâm doanh thu</h1>
-          <p>{admin ? "Báo cáo từ các lịch đã xác nhận trên toàn hệ thống." : "Báo cáo từ các lịch đã xác nhận tại sân của bạn."}</p>
+          <p>{admin ? "Báo cáo từ các lịch còn hiệu lực trên toàn hệ thống." : "Báo cáo từ các lịch còn hiệu lực tại sân của bạn."} Lịch đã thanh toán vẫn được tính trong lúc chờ xác nhận hủy.</p>
         </div>
 
         <div className="rev-controls">

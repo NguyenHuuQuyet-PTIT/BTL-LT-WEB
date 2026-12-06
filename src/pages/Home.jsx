@@ -57,6 +57,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const introRef = useRef(null);
+  const catalogRef = useRef(null);
   const scrollYRef = useRef(restoreSnapshot?.scrollY ?? 0);
   const queryKey = JSON.stringify({ filters, page, reload });
   const restoredKeyRef = useRef(
@@ -80,12 +81,20 @@ export default function Home() {
       window.scrollTo({ top: 0, behavior: "instant" });
       return;
     }
+    if (location.hash === "#danh-sach-san" && navigationType !== "POP") return;
     if (restoreSnapshot) {
       window.scrollTo({ top: restoreSnapshot.scrollY, behavior: "instant" });
     } else if (location.state?.restoreHome) {
       document.getElementById("tim-san")?.scrollIntoView({ behavior: "instant" });
     }
   }, []);
+
+  useLayoutEffect(() => {
+    if (location.hash !== "#danh-sach-san" || (navigationType === "POP" && restoreSnapshot)) return;
+    const catalog = catalogRef.current;
+    catalog?.scrollIntoView({ behavior: "instant" });
+    if (navigationType !== "POP") catalog?.focus({ preventScroll: true });
+  }, [location.hash, location.key, navigationType, restoreSnapshot]);
 
   useEffect(() => {
     const intro = introRef.current;
@@ -243,7 +252,7 @@ export default function Home() {
             </button>
           </form>
         </div>
-      <div className="container catalog-section" id="danh-sach-san">
+      <div className="container catalog-section" id="danh-sach-san" ref={catalogRef} tabIndex={-1}>
         <div className="section-heading">
           <div>
             <h2>Sân dành cho bạn</h2>

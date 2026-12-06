@@ -160,11 +160,11 @@ function publicCourt(court) {
   if (court.directoryOnly) {
     const { _id, name, sport, city, district, address } = court;
     const imageUrl = isLocalCourtImage(court.imageUrl) ? court.imageUrl : "";
-    const bookingRequiresConfirmation = court.acceptsBookingRequests === true && hasCatalogSchedule(court);
+    const bookingEnabled = court.acceptsBookingRequests === true && hasCatalogSchedule(court);
     return {
       _id, name, sport, city, district, address, imageUrl,
       photoIllustrative: !imageUrl || imageUrl === directoryIllustrationUrl, directoryOnly: true,
-      bookingEnabled: bookingRequiresConfirmation, bookingRequiresConfirmation,
+      bookingEnabled,
     };
   }
   const { seedKey, ...details } = court;
@@ -434,7 +434,7 @@ courtsRouter.get("/:id", async (req, res) => {
   if (!court) throw httpError(404, "Không tìm thấy sân.");
   const detail = publicCourt(court);
   if (court.directoryOnly) {
-    if (detail.bookingEnabled) Object.assign(detail, catalogSchedule(court), { pricePerHour: court.pricePerHour });
+    if (detail.bookingEnabled) Object.assign(detail, catalogSchedule(court), { pricePerHour: court.pricePerHour, priceRules: court.priceRules || [] });
     return res.json({ court: detail });
   }
   const priceTable = buildCourtPriceTable(detail);
@@ -450,6 +450,7 @@ courtsRouter.get("/:id", async (req, res) => {
 });
 
 courtsRouter.get("/:id/availability", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   if (!validateObjectId(req.params.id))
     throw httpError(404, "Không tìm thấy sân.");
   const court = await Court.findOne({
@@ -613,32 +614,8 @@ courtsRouter.put("/:id", requireAuth, requireManager, async (req, res) => {
   if (!court)
     throw httpError(404, "Không tìm thấy sân hoặc bạn không có quyền quản lý.");
   const updates = courtInput(req.body, court);
-  if (
-    updates.openMinute !== court.openMinute ||
-    updates.closeMinute !== court.closeMinute ||
-    JSON.stringify(updates.subCourts) !== JSON.stringify(court.subCourts)
-  ) {
-    const activeBookings = await Booking.find({
-      court: court._id,
-      status: "confirmed",
-    })
-      .select("date startMinute subCourt")
-      .lean();
-    const nextSubSet = new Set(updates.subCourts);
-    if (
-      activeBookings.some(
-        (booking) =>
-          isFutureSlot(booking.date, booking.startMinute) &&
-          (booking.startMinute < updates.openMinute ||
-            booking.startMinute >= updates.closeMinute ||
-            !nextSubSet.has(booking.subCourt || "Sân 1")),
-      )
-    )
-      throw httpError(
-        409,
-        "Giờ mở cửa hoặc danh sách sân con mới xung đột với lịch đã đặt.",
-      );
-  }
+  const slotsChanged = updates.openMinute !== court.openMinute || updates.closeMinute !== court.closeMinute ||
+    JSON.stringify(updates.subCourts) !== JSON.stringify(court.subCourts);
   const previousUrls = new Set(
     [
       court.imageUrl,
@@ -646,19 +623,26 @@ courtsRouter.put("/:id", requireAuth, requireManager, async (req, res) => {
       ...(court.subCourtPhotos || []).map((photo) => photo.imageUrl),
     ].filter(Boolean),
   );
-  Object.assign(court, updates);
-  if (req.user.role !== "admin") court.$where = { owner: req.user._id, active: true };
-  try {
-    await court.save();
-  } catch (error) {
-    if (error.name === "DocumentNotFoundError") throw httpError(404, "Sân không còn thuộc quyền quản lý của bạn.");
-    throw error;
-  }
+  const saved = await Court.db.transaction(async (session) => {
+    const result = await Court.findOneAndUpdate({ _id: court._id, active: true, updatedAt: court.updatedAt ?? null,
+      ...(req.user.role === "admin" ? {} : { owner: req.user._id }),
+    }, { $set: updates }, { session, new: true, runValidators: true }).lean();
+    if (!result) throw httpError(409, "Sân vừa thay đổi. Vui lòng tải lại trước khi lưu.");
+    if (slotsChanged) {
+      const activeBookings = await Booking.find({ court: court._id, date: { $gte: vietnamNowParts().today }, ...occupiedBookingFilter() })
+        .select("date startMinute subCourt").session(session).lean();
+      const nextSubSet = new Set(updates.subCourts);
+      if (activeBookings.some((booking) => isFutureSlot(booking.date, booking.startMinute) &&
+        (booking.startMinute < updates.openMinute || booking.startMinute >= updates.closeMinute || !nextSubSet.has(booking.subCourt || "Sân 1"))))
+        throw httpError(409, "Lịch mới xung đột với khung giờ đã đặt hoặc đang giữ chỗ.");
+    }
+    return result;
+  });
   const activeUrls = new Set(
     [
-      court.imageUrl,
-      ...(court.gallery || []),
-      ...(court.subCourtPhotos || []).map((photo) => photo.imageUrl),
+      saved.imageUrl,
+      ...(saved.gallery || []),
+      ...(saved.subCourtPhotos || []).map((photo) => photo.imageUrl),
     ].filter(Boolean),
   );
   for (const prevUrl of previousUrls) {
@@ -673,7 +657,7 @@ courtsRouter.put("/:id", requireAuth, requireManager, async (req, res) => {
       await Upload.deleteOne({ _id: match[1] });
     }
   }
-  res.json({ court: publicCourt(court.toObject()) });
+  res.json({ court: publicCourt(saved) });
 });
 
 courtsRouter.delete("/:id", requireAuth, requireOwner, async (req, res) => {

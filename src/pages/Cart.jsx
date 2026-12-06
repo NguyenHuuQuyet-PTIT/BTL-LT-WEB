@@ -1,33 +1,65 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { ArrowLeft, CalendarDays, QrCode, ShoppingBag, Trash2 } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Loader2, QrCode, ShieldCheck, ShoppingBag, Tag, Trash2, Wallet, X } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { api } from "../lib/api";
 import { formatDate, formatDuration, money, time } from "../lib/format";
 import { cartFingerprint } from "../lib/pendingCheckout";
+import { notifyBookingChange } from "../lib/bookingChanges";
+import { isOrderPaid, isPaymentUnavailable, watchOrderPayment } from "../lib/orderPayment";
 import { clearCart, flushCart, publishCartChange, refreshCartScope, removeSlot, setCheckout, store } from "../store";
 import { CourtVisual, ErrorNotice } from "../components/Common";
 import { QrDepositDialog } from "../components/QrDepositDialog";
 import { VerificationPrompt } from "../components/VerificationPrompt";
 
+const OPEN_PAYMENT_KEY = "mandan-cart-payment-dialog";
+const bookingCodePattern = /^MD-(?:[A-F0-9]{6}|[A-F0-9]{16})$/;
+
+function savedPaymentDialog() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(OPEN_PAYMENT_KEY));
+    return saved?.userId && typeof saved.bookingCode === "string" && bookingCodePattern.test(saved.bookingCode) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberPaymentDialog(userId, bookingCode) {
+  try {
+    if (userId && bookingCode) sessionStorage.setItem(OPEN_PAYMENT_KEY, JSON.stringify({ userId, bookingCode }));
+    else sessionStorage.removeItem(OPEN_PAYMENT_KEY);
+  } catch { /* The open dialog still works when session storage is unavailable. */ }
+}
+
+function matchesCheckout(userId, code) {
+  const current = store.getState().cart;
+  return current.scope === userId && current.checkout?.bookingCode === code &&
+    current.checkout?.fingerprint === cartFingerprint(current);
+}
+
 export default function Cart() {
   const cart = useSelector((state) => state.cart);
   const dispatch = useDispatch();
-  const { user, verify } = useAuth();
+  const { user, verify, loading } = useAuth();
+  const userId = user?.id;
   const navigate = useNavigate();
   const fingerprint = cartFingerprint(cart);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [cancellingHold, setCancellingHold] = useState(false);
-  const [paymentMeta, setPaymentMeta] = useState({
-    configured: false,
-    webhookEnabled: false,
+  const [paymentMeta, setPaymentMeta] = useState(null);
+  const [openCode, setOpenCode] = useState(() => {
+    const saved = savedPaymentDialog();
+    return saved && saved.userId === userId ? saved.bookingCode : null;
   });
-  const [qrOpen, setQrOpen] = useState(false);
-  const redirectTimerRef = useRef(null);
-  const redirectStartedRef = useRef(false);
+  const [cancelError, setCancelError] = useState("");
+  const [couponDraft, setCouponDraft] = useState("");
+  const [couponRequest, setCouponRequest] = useState(null);
+  const mountedRef = useRef(false);
+  const paidCodeRef = useRef(null);
+  const cancellingCodeRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -40,29 +72,127 @@ export default function Cart() {
           });
         }
       })
-      .catch(() => {
-        /* Fallback gracefully */
-      });
+      .catch(() => { /* The booking response still decides whether to show a QR. */ });
     return () => {
       active = false;
     };
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+      mountedRef.current = false;
     };
   }, []);
 
-  useEffect(() => { setQrOpen(false); }, [fingerprint, user?.id]);
+  useEffect(() => {
+    setError("");
+    setCouponDraft("");
+    setCouponRequest(null);
+  }, [fingerprint, userId]);
+  useEffect(() => { setNote(""); }, [userId]);
+  useEffect(() => {
+    if (loading) return;
+    const saved = savedPaymentDialog();
+    if (saved && saved.userId !== userId) rememberPaymentDialog();
+  }, [loading, userId]);
 
   const activePending =
-    cart.checkout && cart.checkout.userId === user?.id && cart.scope === user.id && cart.checkout.fingerprint === fingerprint
+    cart.checkout && cart.checkout.userId === userId && cart.scope === userId && cart.checkout.fingerprint === fingerprint
       ? cart.checkout
       : null;
+  const activeCode = activePending?.bookingCode;
+  const openCheckout = activeCode === openCode ? activePending : null;
+  const verificationRequired = Boolean(user && !user.emailVerified && !user.phoneVerified);
+  const draftAmount = cart.items.reduce((sum, item) => sum + Number(item.price), 0);
+  const couponContext = `${userId || ""}|${fingerprint}|${draftAmount}`;
+  const currentCoupon = couponRequest?.context === couponContext ? couponRequest : null;
+  const checkingCoupon = currentCoupon?.loading === true;
+  const quote = currentCoupon?.quote;
+  const subtotal = activePending?.subtotal ?? quote?.subtotal ?? draftAmount;
+  const discount = activePending?.discount ?? quote?.discount ?? 0;
+  const couponCode = activePending?.couponCode ?? quote?.couponCode;
+  const totalAmount = activePending?.totalPrice ?? quote?.total ?? draftAmount;
+
+  function selectedSlots() {
+    return cart.items.map(({ subCourt, startMinute }) => ({ subCourt, startMinute }));
+  }
+
+  async function applyCoupon(event) {
+    event.preventDefault();
+    const code = couponDraft.trim().toUpperCase();
+    if (!code || checkingCoupon || busy || activePending) return;
+    if (!user) {
+      navigate("/login?next=%2Fcart");
+      return;
+    }
+    const request = { context: couponContext, loading: true };
+    setCouponRequest(request);
+    try {
+      const data = await api("/bookings/quote", {
+        method: "POST",
+        headers: { "X-Cart-User": userId },
+        body: { courtId: cart.court._id, date: cart.date, items: selectedSlots(), couponCode: code },
+      });
+      if (!data?.couponCode || !Number.isSafeInteger(data.total)) {
+        throw new Error("Chưa thể áp dụng mã. Vui lòng thử lại.");
+      }
+      setCouponRequest((current) => current === request ? { context: couponContext, quote: data } : current);
+    } catch (err) {
+      setCouponRequest((current) => current === request ? { context: couponContext, error: err.message } : current);
+    }
+  }
+
+  function removeCoupon() {
+    setCouponDraft("");
+    setCouponRequest(null);
+  }
+
+  const closePayment = useCallback(() => {
+    setOpenCode(null);
+    setCancelError("");
+    if (savedPaymentDialog()?.userId === userId) rememberPaymentDialog();
+  }, [userId]);
+
+  function openPayment(code) {
+    setCancelError("");
+    setOpenCode(code);
+    rememberPaymentDialog(userId, code);
+  }
+
+  const goToPaidOrder = useCallback((code) => {
+    if (!code || store.getState().cart.scope !== userId) return;
+    closePayment();
+    refreshCartScope(userId);
+    navigate(`/bookings?success=1&paid=1&code=${encodeURIComponent(code)}`);
+  }, [closePayment, navigate, userId]);
+
+  const handlePaid = useCallback((code) => {
+    if (paidCodeRef.current === code || cancellingCodeRef.current === code || store.getState().cart.scope !== userId ||
+      (code !== openCode && !matchesCheckout(userId, code))) return;
+    paidCodeRef.current = code;
+    notifyBookingChange();
+    if (code === openCode) refreshCartScope(userId);
+    else goToPaidOrder(code);
+  }, [goToPaidOrder, openCode, userId]);
+
+  const handleUnavailable = useCallback((code, reason) => {
+    if (!matchesCheckout(userId, code)) return;
+    if (code !== openCode) setError(reason.message);
+    dispatch(setCheckout(null));
+    refreshCartScope(userId);
+  }, [dispatch, openCode, userId]);
+
+  useEffect(() => {
+    if (!activeCode || activeCode === openCode || !userId || cancellingHold) return;
+    return watchOrderPayment(activeCode, userId, {
+      onStatus(payment) { if (isOrderPaid(payment)) handlePaid(activeCode); },
+      onError(reason) { if (isPaymentUnavailable(reason)) handleUnavailable(activeCode, reason); },
+    }).stop;
+  }, [activeCode, cancellingHold, handlePaid, handleUnavailable, openCode, userId]);
 
   function handleRemoveSlot(item) {
-    if (activePending?.bookingCode) return;
+    if (activePending || busy) return;
     dispatch(
       removeSlot({
         subCourt: item.subCourt,
@@ -71,63 +201,50 @@ export default function Cart() {
     );
   }
 
-  async function handleCancelHold() {
-    if (!activePending?.bookingCode) return;
+  async function handleCancelHold(code) {
+    if (!code || !userId || cancellingCodeRef.current || store.getState().cart.scope !== userId) return;
+    cancellingCodeRef.current = code;
     setCancellingHold(true);
     setError("");
+    setCancelError("");
     try {
-      const code = activePending.bookingCode;
-      await api(
+      const result = await api(
         `/bookings/group/${encodeURIComponent(code)}/cancel`,
-        { method: "PATCH", headers: { "X-Cart-User": user.id } },
+        { method: "PATCH", headers: { "X-Cart-User": userId } },
       );
-      const current = store.getState().cart;
-      if (current.scope !== user.id || current.checkout?.bookingCode !== code) return;
-      setQrOpen(false);
-      dispatch(clearCart());
-      navigate(`/bookings?cancelRequested=1&code=${encodeURIComponent(code)}`);
+      if (!mountedRef.current || store.getState().cart.scope !== userId) return;
+      closePayment();
+      if (matchesCheckout(userId, code)) dispatch(setCheckout(null));
+      refreshCartScope(userId);
+      publishCartChange();
+      navigate(`/bookings?${result.requested ? "cancelRequested" : "cancelled"}=1&code=${encodeURIComponent(code)}`);
     } catch (err) {
+      if (!mountedRef.current || store.getState().cart.scope !== userId) return;
       setError(err.message);
+      setCancelError(err.message);
     } finally {
+      cancellingCodeRef.current = null;
       setCancellingHold(false);
     }
   }
 
-  function handlePaid(paidCode) {
-    if (redirectStartedRef.current || store.getState().cart.scope !== user?.id) return;
-    redirectStartedRef.current = true;
-    dispatch(clearCart());
-    redirectTimerRef.current = setTimeout(() => {
-      setQrOpen(false);
-      navigate(`/bookings?success=1&code=${encodeURIComponent(paidCode)}`);
-    }, 900);
-  }
-
-  function handleExpired(message) {
-    if (store.getState().cart.scope !== user?.id) return;
-    dispatch(setCheckout(null));
-    setQrOpen(false);
-    setError(
-      message ||
-        "Phiên giữ chỗ thanh toán đã hết hạn. Vui lòng bấm thanh toán lại để tạo mã QR mới.",
-    );
-  }
-
   async function submit() {
+    if (busy || cancellingHold || verificationRequired || checkingCoupon) return;
     if (!user) {
       navigate("/login?next=%2Fcart");
       return;
     }
     if (activePending) {
       setError("");
-      setQrOpen(true);
+      openPayment(activeCode);
       return;
     }
     setBusy(true);
     setError("");
-    redirectStartedRef.current = false;
     try {
       await flushCart(user.id);
+      const current = store.getState().cart;
+      if (!mountedRef.current || current.scope !== userId || cartFingerprint(current) !== fingerprint) return;
       const created = await api("/bookings", {
         method: "POST",
         headers: { "X-Cart-User": user.id },
@@ -135,44 +252,58 @@ export default function Cart() {
           courtId: cart.court._id,
           date: cart.date,
           note: note.trim(),
-          items: cart.items.map(({ subCourt, startMinute }) => ({
-            subCourt,
-            startMinute,
-          })),
+          expectedAmount: totalAmount,
+          items: selectedSlots(),
+          ...(quote?.couponCode && { couponCode: quote.couponCode }),
         },
       });
-      if (store.getState().cart.scope !== user.id || cartFingerprint(store.getState().cart) !== fingerprint) return;
+      const latest = store.getState().cart;
+      if (!mountedRef.current || latest.scope !== userId || cartFingerprint(latest) !== fingerprint) {
+        if (latest.scope === userId) refreshCartScope(userId);
+        return;
+      }
       if (created.requiresPayment) {
         const nextPending = {
           fingerprint,
           userId: user.id,
           bookingCode: created.bookingCode,
-          totalPrice:
-            created.payment?.amount ??
-            cart.items.reduce((sum, item) => sum + item.price, 0),
+          totalPrice: created.payment?.amount ?? totalAmount,
+          subtotal: created.payment?.subtotal ?? subtotal,
+          discount: created.payment?.discount ?? discount,
+          couponCode: created.payment?.couponCode ?? couponCode,
           holdExpiresAt: created.holdExpiresAt,
           initialPayment: created.payment || null,
         };
         dispatch(setCheckout(nextPending));
         publishCartChange();
-        setQrOpen(true);
+        openPayment(nextPending.bookingCode);
         return;
       }
       dispatch(clearCart());
       const codeParam = created.bookingCode
         ? `&code=${encodeURIComponent(created.bookingCode)}`
         : "";
-      navigate(`/bookings?${created.requested ? "requested" : "success"}=1${codeParam}`);
+      const paid = created.bookings?.length && created.bookings.every(
+        (booking) => booking.status === "confirmed" && booking.paymentStatus === "paid",
+      );
+      navigate(`/bookings?success=1${paid ? "&paid=1" : ""}${codeParam}`);
     } catch (err) {
+      const current = store.getState().cart;
+      if (!mountedRef.current || current.scope !== userId || cartFingerprint(current) !== fingerprint) return;
       setError(err.message);
+      if (err.status === 409) {
+        if (quote) setCouponRequest({ context: couponContext, error: "Vui lòng kiểm tra và áp dụng lại mã giảm giá." });
+        refreshCartScope(userId);
+      }
     } finally {
       setBusy(false);
     }
   }
-  if (!cart.ready)
-    return <div className="container page-space"><div className="skeleton skeleton-detail" /></div>;
-  if (!cart.court || !cart.items.length)
-    return (
+  let page;
+  if (!cart.ready) {
+    page = <div className="container page-space"><div className="skeleton skeleton-detail" /></div>;
+  } else if (!cart.court || !cart.items.length) {
+    page = (
       <div className="container page-space page-enter">
         <Link className="back-link" to="/" state={{ restoreHome: true }}>
           <ArrowLeft size={16} /> Tiếp tục tìm sân
@@ -193,22 +324,20 @@ export default function Cart() {
         </div>
       </div>
     );
-  const totalAmount = cart.items.reduce((sum, item) => sum + item.price, 0);
-  return (
-    <div className="container page-space page-enter">
-      {!activePending && <Link
+  } else page = (
+    <div className="container page-space page-enter checkout-page">
+      {!activePending && !busy && <Link
         className="back-link"
         to={`/courts/${cart.court._id}?date=${cart.date}`}
       >
         <ArrowLeft size={16} /> Chọn thêm giờ
       </Link>}
       <div className="page-heading">
-        <p className="section-kicker">SẮP XẾP CUỘC CHƠI</p>
         <h1>Kiểm tra lịch đặt</h1>
-        <p>Xem lại thông tin trước khi xác nhận đặt sân.</p>
+        <p>Xem lại sân và khung giờ, áp dụng mã giảm giá rồi thanh toán.</p>
       </div>
       <div className="detail-layout">
-        <div className="panel">
+        <section className="panel checkout-selection" aria-labelledby="checkout-slot-heading">
           <div className="cart-court">
             <CourtVisual court={cart.court} className="cart-court-visual" />
             <div>
@@ -221,7 +350,10 @@ export default function Cart() {
             </div>
           </div>
           <div className="list-divider" />
-          <h3>Khung giờ đã chọn</h3>
+          <div className="checkout-slot-heading">
+            <h3 id="checkout-slot-heading">Khung giờ đã chọn</h3>
+            <span>{cart.items.length} khung · {formatDuration(cart.items.length)}</span>
+          </div>
           <div className="cart-slots">
             {cart.items.map((item) => (
               <div
@@ -241,119 +373,143 @@ export default function Cart() {
                   className="icon-button"
                   aria-label={`Xóa khung ${item.subCourt} ${time(item.startMinute)}`}
                   onClick={() => handleRemoveSlot(item)}
-                  disabled={Boolean(activePending)}
-                  title={activePending ? "Gửi yêu cầu hủy giữ chỗ trước khi thay đổi" : undefined}
+                  disabled={Boolean(activePending) || busy}
+                  title={activePending ? "Hủy giữ chỗ trước khi thay đổi khung giờ" : undefined}
                 >
                   <Trash2 size={17} />
                 </button>
               </div>
             ))}
           </div>
-        </div>
+        </section>
         <aside className="booking-summary">
-          <div className="summary-card">
-            <span className="summary-label">TÓM TẮT</span>
-            <h2>Thông tin thanh toán</h2>
-            <div className="summary-line">
-              <span>
-                {cart.items.length} khung ({formatDuration(cart.items.length)})
-              </span>
-              <strong>{money(totalAmount)}</strong>
-            </div>
-            <div className="summary-total">
-              <span>Tổng tạm tính</span>
-              <strong>{money(totalAmount)}</strong>
-            </div>
-            <label className="field cart-note-field">
+          <div className="summary-card checkout-summary-card">
+            <header className="checkout-summary-head">
+              <span className="checkout-summary-icon" aria-hidden="true"><Wallet size={22} /></span>
+              <h2>Thông tin thanh toán</h2>
+            </header>
+            {!activePending && <label className="field cart-note-field">
               <span>
                 Ghi chú cho chủ sân <small>(không bắt buộc)</small>
               </span>
               <input
+                disabled={busy}
                 maxLength={200}
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 placeholder="Ví dụ: Cần thuê thêm 2 vợt, đến đúng giờ"
               />
-            </label>
+            </label>}
+            {!activePending && (
+              <form className="checkout-coupon" onSubmit={applyCoupon}>
+                <div className="checkout-coupon-title">
+                  <Tag size={16} aria-hidden="true" />
+                  {quote ? <span>Mã giảm giá</span> : <label htmlFor="checkout-coupon-code">Mã giảm giá</label>}
+                </div>
+                {quote ? (
+                  <div className="checkout-coupon-applied" role="status">
+                    <CheckCircle2 size={17} aria-hidden="true" />
+                    <span>Đã áp dụng <strong>{quote.couponCode}</strong></span>
+                    <button type="button" className="icon-button" onClick={removeCoupon} disabled={busy} aria-label="Bỏ mã giảm giá">
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="checkout-coupon-entry">
+                    <input
+                      id="checkout-coupon-code"
+                      value={couponDraft}
+                      maxLength={24}
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      placeholder="Nhập mã"
+                      disabled={checkingCoupon || busy}
+                      aria-invalid={Boolean(currentCoupon?.error)}
+                      aria-describedby={currentCoupon?.error ? "checkout-coupon-error" : undefined}
+                      onChange={(event) => {
+                        setCouponDraft(event.target.value);
+                        if (currentCoupon?.error) setCouponRequest(null);
+                      }}
+                    />
+                    <button type="submit" className="button" disabled={!couponDraft.trim() || checkingCoupon || busy}>
+                      {checkingCoupon ? <><Loader2 size={14} className="spin" aria-hidden="true" /> Đang kiểm tra</> : "Áp dụng"}
+                    </button>
+                  </div>
+                )}
+                {currentCoupon?.error && <p id="checkout-coupon-error" role="alert">{currentCoupon.error}</p>}
+              </form>
+            )}
+            <dl className="checkout-invoice" aria-live="polite">
+              <div><dt>Tạm tính</dt><dd>{money(subtotal)}</dd></div>
+              {discount > 0 && <div className="checkout-discount"><dt>Giảm giá{couponCode ? ` · ${couponCode}` : ""}</dt><dd>−{money(discount)}</dd></div>}
+              <div className="summary-total"><dt>Tổng thanh toán</dt><dd><strong>{money(totalAmount)}</strong></dd></div>
+            </dl>
             {(error || cart.syncError) && <ErrorNotice message={error || cart.syncError} />}
             {activePending && (
-              <div className="cart-pending-banner" role="status">
-                <div>
-                  <strong>Đang giữ chỗ · Mã {activePending.bookingCode}</strong>
-                  <span>Hoàn tất thanh toán hoặc gửi yêu cầu hủy giữ chỗ để quản lý xác nhận.</span>
+              <section className="cart-pending-banner" aria-label="Đơn đang giữ chỗ">
+                <div className="checkout-hold-heading">
+                  <Clock3 size={17} aria-hidden="true" />
+                  <strong>Đang giữ chỗ</strong>
                 </div>
+                <span className="checkout-hold-code">Mã {activePending.bookingCode}</span>
+                <p>Nếu đã chuyển khoản, hãy chờ hệ thống cập nhật kết quả.</p>
                 <div className="cart-pending-actions">
                   <button
                     type="button"
-                    className="button button-secondary"
-                    onClick={() => setQrOpen(true)}
-                  >
-                    <QrCode size={15} /> Mở mã QR
-                  </button>
-                  <button
-                    type="button"
-                    className="text-link danger-text"
+                    className="checkout-cancel-hold"
                     disabled={cancellingHold}
-                    onClick={handleCancelHold}
+                    onClick={() => handleCancelHold(activeCode)}
                   >
-                    {cancellingHold ? "Đang gửi..." : "Yêu cầu hủy giữ chỗ"}
+                    {cancellingHold ? "Đang hủy…" : "Hủy giữ chỗ"}
                   </button>
                 </div>
-              </div>
+              </section>
             )}
-            {user && !user.emailVerified && !user.phoneVerified && <VerificationPrompt user={user} onVerified={verify} />}
+            {verificationRequired && <VerificationPrompt user={user} onVerified={verify} />}
             <button
               type="button"
-              className="button button-primary button-wide"
+              className="button button-primary button-wide checkout-pay-button"
               onClick={submit}
-              disabled={busy || Boolean(user && !user.emailVerified && !user.phoneVerified)}
+              disabled={busy || cancellingHold || verificationRequired || checkingCoupon}
             >
+              {busy && <Loader2 size={17} className="spin" aria-hidden="true" />}
+              {user && !busy && !verificationRequired && totalAmount > 0 && <QrCode size={18} aria-hidden="true" />}
               {busy
                 ? "Đang xử lý..."
                 : user
-                  ? !user.emailVerified && !user.phoneVerified
+                  ? verificationRequired
                     ? "Xác thực để đặt sân"
                     : activePending
-                      ? "Mở mã QR thanh toán"
-                      : cart.court.bookingRequiresConfirmation
-                        ? "Gửi yêu cầu đặt sân"
-                        : paymentMeta.configured
-                        ? "Thanh toán đặt sân"
-                        : "Xác nhận đặt sân"
+                      ? "Mở mã QR"
+                      : totalAmount === 0 ? "Xác nhận đặt sân" : "Thanh toán đặt sân"
                   : "Đăng nhập để đặt sân"}
             </button>
-            <p className="summary-note">
-              {cart.court.bookingRequiresConfirmation && !activePending
-                ? "Bạn có thể thanh toán sau khi sân xác nhận lịch và giá."
-                : paymentMeta.configured
-                ? "Quét mã VietQR để thanh toán ngay tại đây; hệ thống sẽ xác nhận và chuyển sang lịch đặt."
-                : "Thanh toán qua mã VietQR ở bước tiếp theo; hệ thống sẽ xác nhận sân khi nhận giao dịch."}
-            </p>
+            <div className="checkout-next-step">
+              <ShieldCheck size={15} aria-hidden="true" />
+              <span>{totalAmount === 0 ? "Đơn này không cần chuyển khoản."
+                : paymentMeta && !activePending && (!paymentMeta.configured || !paymentMeta.webhookEnabled) ? "Thanh toán VietQR hiện chưa khả dụng."
+                  : "VietQR giữ khung giờ tối đa 15 phút và tự cập nhật kết quả sau đối soát."}</span>
+            </div>
           </div>
         </aside>
       </div>
-      <QrDepositDialog
-        key={user?.id || "guest"}
-        open={Boolean(qrOpen && activePending)}
-        mode="cart"
-        order={
-          activePending
-            ? {
-                bookingCode: activePending.bookingCode,
-                userId: activePending.userId,
-                totalPrice: activePending.totalPrice,
-                holdExpiresAt: activePending.holdExpiresAt,
-                paymentStatus: "unpaid",
-              }
-            : null
-        }
-        initialPayment={activePending?.initialPayment || null}
-        cancellingHold={cancellingHold}
-        onClose={() => setQrOpen(false)}
-        onPaid={handlePaid}
-        onCancelHold={handleCancelHold}
-        onExpired={handleExpired}
-      />
     </div>
   );
+  return <>
+    {page}
+    <QrDepositDialog
+      open={Boolean(openCode && userId && cart.ready && cart.scope === userId)}
+      mode="cart"
+      order={openCode && { ...openCheckout, bookingCode: openCode, userId }}
+      initialPayment={openCheckout?.initialPayment}
+      cancellingHold={cancellingHold}
+      cancelError={cancelError}
+      onClose={closePayment}
+      onPaid={handlePaid}
+      onViewBooking={() => goToPaidOrder(openCode)}
+      onCancelHold={() => handleCancelHold(openCode)}
+      onUnavailable={handleUnavailable}
+    />
+  </>;
 }

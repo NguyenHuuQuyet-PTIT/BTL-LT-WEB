@@ -17,7 +17,12 @@
 .management-notification-item.is-unread { background: #eff9f7; }
 .management-notification-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 11px; background: #e5f5f1; color: #078879; }
 .management-notification-icon.cancellation_requested { background: #fff0e6; color: #c9682f; }
+.management-notification-icon.hold_cancelled { background: #f0effa; color: #665ba0; }
+.management-notification-icon.cancellation_confirmed { background: #eef7ef; color: #47805d; }
+.management-notification-icon.booking_rescheduled { background: #eaf1ff; color: #3568be; }
+.management-notification-icon.payment_after_cancellation { background: #fff0e6; color: #a95424; }
 .management-notification-icon.payment_claimed { background: #eaf1ff; color: #3568be; }
+.management-notification-icon.payment_confirmed { background: #e3f6ed; color: #23724f; }
 .management-notification-copy { display: grid; flex: 1; gap: 4px; min-width: 0; }
 .management-notification-copy strong { font-size: 13px; line-height: 1.35; }
 .management-notification-copy > span { color: #57747b; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }

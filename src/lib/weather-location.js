@@ -1,24 +1,26 @@
+import { weatherAreaKey, weatherProvinceFor } from "../../shared/weather-provinces.js";
+
 function cityKey(value) {
-  if (typeof value !== "string") return "";
-  let key = value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/đ/g, "d")
-    .replace(/[^a-z0-9 ]/g, " ").trim()
-    .replace(/^(?:thanh pho|tp|tinh)\s+/, "").replace(/\s+city$/, "").replace(/\s+/g, "");
-  if (key === "saigon" || key === "hcm") key = "hochiminh";
-  return key;
+  const key = weatherAreaKey(value);
+  return ["saigon", "hcm", "tphcm"].includes(key) ? "hochiminh" : key;
+}
+
+function locationNames(location) {
+  const administrative = Array.isArray(location.localityInfo?.administrative) ? location.localityInfo.administrative : [];
+  return [location.principalSubdivision, location.city, ...administrative.map((item) => item?.name)];
 }
 
 export function nearestKnownCity(location, cities) {
   if (location?.countryCode !== "VN" || !Array.isArray(cities)) return "";
-  const administrative = Array.isArray(location.localityInfo?.administrative) ? location.localityInfo.administrative : [];
-  const candidates = [location.principalSubdivision, location.city, ...administrative.map((item) => item?.name)]
-    .map(cityKey).filter(Boolean);
+  const candidates = locationNames(location).map(cityKey).filter(Boolean);
   return cities.find((city) => candidates.includes(cityKey(city))) || "";
 }
 
 export function parseIpLocation(place, cities) {
   const unavailable = { status: "unavailable", city: "", label: "", coordinates: null };
   if (place?.countryCode !== "VN") return unavailable;
-  const city = nearestKnownCity(place, cities);
+  const province = locationNames(place).map(weatherProvinceFor).find(Boolean);
+  const city = nearestKnownCity(place, cities) || province?.name || "";
   const validCoordinates = Number.isFinite(place.latitude) && place.latitude >= -90 && place.latitude <= 90 &&
     Number.isFinite(place.longitude) && place.longitude >= -180 && place.longitude <= 180 &&
     (place.latitude !== 0 || place.longitude !== 0);

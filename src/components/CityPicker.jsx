@@ -3,7 +3,7 @@ import { Check, ChevronDown, MapPin } from "lucide-react";
 import { api } from "../lib/api";
 import "./CityPicker.css";
 
-export default function CityPicker({ value, onChange, fixedOptions, allLabel = "Tất cả khu vực" }) {
+export default function CityPicker({ value, onChange, fixedOptions, allLabel = "Tất cả khu vực", optionsLabel = "Tỉnh thành có sân" }) {
   const [cities, setCities] = useState([]);
   const [status, setStatus] = useState("loading");
   const [reload, setReload] = useState(0);
@@ -85,7 +85,7 @@ export default function CityPicker({ value, onChange, fixedOptions, allLabel = "
       </button>
       {open && <div className="city-picker-popover">
         <p>CHỌN TỈNH / THÀNH PHỐ</p>
-        <div ref={list} id={`${id}-list`} role="listbox" aria-label="Tỉnh thành có sân">
+        <div ref={list} id={`${id}-list`} role="listbox" aria-label={optionsLabel}>
           {options.map((city, index) => (
             <button key={city || "all"} id={`${id}-option-${index}`} data-index={index}
               type="button" role="option" tabIndex={fixedOptions ? -1 : undefined} aria-selected={value === city}
