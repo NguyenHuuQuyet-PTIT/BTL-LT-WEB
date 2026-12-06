@@ -87,6 +87,83 @@ function linkedSlots(matrix, range, date) {
   return selected;
 }
 
+function CourtMapLink({ name, address }) {
+  const query = encodeURIComponent(`${name}, ${address}`);
+  return (
+    <a className="detail-map-link" href={`https://www.google.com/maps/search/?api=1&query=${query}`} target="_blank" rel="noopener noreferrer">
+      Google Maps <ExternalLink size={14} />
+    </a>
+  );
+}
+
+function CourtPriceTable({ rows, compact = false }) {
+  return (
+    <div className="table-scroll">
+      <table className="price-table">
+        <thead>
+          <tr>
+            <th scope="col">Khung giá</th>
+            {!compact && <th scope="col">Ngày áp dụng</th>}
+            <th scope="col">Khung giờ</th>
+            <th scope="col">Giá / giờ</th>
+            {!compact && <th scope="col">Giá / 30 phút</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.dayType}-${row.startMinute}`}>
+              <td><strong>{row.label || "Khung giờ"}</strong></td>
+              {!compact && <td>{dayTypeLabel(row.dayType)}</td>}
+              <td>{time(row.startMinute)} – {time(row.endMinute)}</td>
+              <td><strong>{money(row.pricePerHour)}</strong></td>
+              {!compact && <td>{money(row.pricePerSlot ?? Math.round(row.pricePerHour / 2))}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CourtSchedulePreview({ schedule }) {
+  const [dayType, setDayType] = useState("weekday");
+  const rows = schedule.priceTable.filter((row) => row.dayType === dayType || row.dayType === "all");
+  return (
+    <section className="panel catalog-schedule" aria-labelledby="catalog-schedule-heading">
+      <div className="catalog-schedule-heading">
+        <div>
+          <h2 id="catalog-schedule-heading">Lịch và bảng giá mô phỏng</h2>
+          <p>Giờ, số sân con và giá do Mân Đàn.FC tạo để minh họa.</p>
+        </div>
+        <label className="catalog-schedule-days">
+          <span>Ngày áp dụng</span>
+          <select value={dayType} onChange={(event) => setDayType(event.target.value)}>
+            <option value="weekday">Thứ 2 – Thứ 6</option>
+            <option value="weekend">Thứ 7 – Chủ nhật</option>
+          </select>
+        </label>
+      </div>
+      <div className="catalog-schedule-facts">
+        <span><Clock3 size={18} /> {time(schedule.openMinute)} – {time(schedule.closeMinute)}</span>
+        <span><CalendarDays size={18} /> {schedule.subCourts.length} sân con</span>
+      </div>
+      <ul className="catalog-subcourts" aria-label="Sân con mô phỏng">
+        {schedule.subCourts.map((court) => <li key={court}>{court}</li>)}
+      </ul>
+      <CourtPriceTable rows={rows} compact />
+      <details className="catalog-schedule-slots">
+        <summary>Xem từng khung 30 phút</summary>
+        <ul className="catalog-slot-list">
+          {rows.flatMap((row) => Array.from({ length: (row.endMinute - row.startMinute) / 30 }, (_, index) => {
+            const minute = row.startMinute + 30 * index;
+            return <li key={minute}><span>{time(minute)} – {time(minute + 30)}</span><strong>{money(row.pricePerSlot)}</strong></li>;
+          }))}
+        </ul>
+      </details>
+    </section>
+  );
+}
+
 export default function CourtDetail() {
   const { id } = useParams();
   const { key, search } = useLocation();
@@ -391,7 +468,9 @@ function CourtDetailPage({ id, search }) {
         <div>
           <span className="category-text">{court.sport}</span>
           <h1>{court.name}</h1>
-          <p><MapPin size={17} /> {court.address}</p>
+          <p className="catalog-venue-address">
+            <MapPin size={17} /> <span>{court.address}</span> <CourtMapLink name={court.name} address={court.address} />
+          </p>
         </div>
         <button type="button" className="button button-secondary" onClick={async () => {
           try { await navigator.clipboard.writeText(court.address); setCopiedAddress(true); }
@@ -400,16 +479,17 @@ function CourtDetailPage({ id, search }) {
       </div>
       <figure className="court-directory-image">
         <CourtVisual court={court} className="detail-cover" />
-        <figcaption>Ảnh minh họa</figcaption>
+        {court.photoIllustrative !== false && <figcaption>Ảnh minh họa</figcaption>}
       </figure>
-      <p>Sân này hiện có thông tin địa điểm. Lịch và giá đặt online chưa mở trên Mân Đàn.FC.</p>
+      {court.schedulePreview
+        ? <CourtSchedulePreview schedule={court.schedulePreview} />
+        : <p>Sân này hiện có thông tin địa điểm. Lịch và giá đặt online chưa mở trên Mân Đàn.FC.</p>}
     </div>
   );
 
   const locationText = court.catalogImported
     ? court.address
     : `${court.address}, ${court.district}, ${court.city}`;
-  const mapQuery = encodeURIComponent(`${court.name}, ${locationText}`);
   const gallery =
     Array.isArray(court.gallery) && court.gallery.length
       ? court.gallery
@@ -447,14 +527,7 @@ function CourtDetailPage({ id, search }) {
           <h1>{court.name}</h1>
           <p>
             <MapPin size={17} /> {locationText}
-            <a
-              className="detail-map-link"
-              href={`https://www.google.com/maps/search/?api=1&query=${mapQuery}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Chỉ đường <ExternalLink size={14} />
-            </a>
+            <CourtMapLink name={court.name} address={locationText} />
           </p>
         </div>
         <div className="detail-price">
@@ -681,36 +754,7 @@ function CourtDetailPage({ id, search }) {
                   )}
                 </div>
               </div>
-              <div className="table-scroll">
-                <table className="price-table">
-                  <thead>
-                    <tr>
-                      <th>Khung giá</th>
-                      <th>Ngày áp dụng</th>
-                      <th>Khung giờ</th>
-                      <th>Giá / giờ</th>
-                      <th>Giá / 30 phút</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {priceTable.map((rule, index) => (
-                      <tr key={`${rule.dayType}-${rule.startMinute}-${index}`}>
-                        <td>
-                          <strong>{rule.label || "Khung giờ"}</strong>
-                        </td>
-                        <td>{dayTypeLabel(rule.dayType)}</td>
-                        <td>
-                          {time(rule.startMinute)} – {time(rule.endMinute)}
-                        </td>
-                        <td>
-                          <strong>{money(rule.pricePerHour)}</strong>
-                        </td>
-                        <td>{money(rule.pricePerSlot ?? Math.round(rule.pricePerHour / 2))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <CourtPriceTable rows={priceTable} />
             </section>
           )}
 

@@ -50,7 +50,7 @@ Chạy `node --test test-chatbot` hoặc `node --test server/tests/assistant.tes
 
 ## Chạy dự án
 
-Để nạp danh mục 50 sân tham khảo, chạy `npm run seed:catalog` sau khi đã có tài khoản admin hoặc chủ sân. Có thể chỉ định tài khoản quản lý qua `SEED_OWNER_EMAIL` trong `.env`. Lệnh dùng lại hồ sơ mẫu đã nhận diện và giữ ID, lịch đặt cùng giá đang cấu hình. Ảnh được lưu trong dự án. Lịch, giá đặt và đánh giá của khách được quản lý trên Mân Đàn.FC.
+Để nạp danh mục sân, tạo tài khoản admin hoặc chủ sân trước. Chạy `node scripts/import-court-directory.js` để xem trước, sau đó thêm `--apply` để ghi vào MongoDB và ẩn các sân mẫu cũ. Ảnh được lưu trên website, lịch và giá nhập từ danh mục được hiển thị ở chế độ mô phỏng.
 
 ```bash
 npm run dev
@@ -69,6 +69,7 @@ Sau khi thay đổi `.env` hoặc mã backend, dừng ứng dụng bằng **Ctrl
 - **Gợi ý đặt sân ngoài trời:** hiển thị “Không nên đặt” khi dự báo có dông, mưa lớn, băng hoặc tuyết, hoặc khi xác suất mưa cao nhất trong ngày đạt 70% trở lên. Đây là ngưỡng dùng trong ứng dụng và gợi ý tính theo ngày đã chọn.
 - **Xác thực email và quên mật khẩu:** điền `SMTP_USER` bằng Gmail gửi thư và `SMTP_PASSWORD` bằng [mật khẩu ứng dụng Google](https://myaccount.google.com/apppasswords). Khách cần xác thực email hoặc số điện thoại trước khi đặt sân.
 - **Thanh toán VietQR:** điền `PAYMENT_BANK_CODE`, `PAYMENT_ACCOUNT_NO` và `PAYMENT_ACCOUNT_NAME`.
+- **Ủng hộ dự án:** dùng cùng tài khoản VietQR và `PAYMENT_WEBHOOK_SECRET`. Trong SePay, chọn giao dịch tiền vào của tài khoản này và để trống bộ lọc tiền tố cho webhook trang khách.
 - **Đăng nhập Google:** điền `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` và cấu hình SMTP ở trên để gửi thư xác nhận một lần. URI chuyển hướng trên máy là `http://127.0.0.1:5173/api/auth/google/callback`.
 - **SMS và webhook thanh toán:** cấu hình dịch vụ tương ứng và điền các biến trong `.env.example` nếu sử dụng.
 
