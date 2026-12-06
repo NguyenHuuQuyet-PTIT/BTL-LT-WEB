@@ -46,7 +46,6 @@ Trợ lý quản lý dùng `MANAGEMENT_OPENAI_API_KEY` riêng và `MANAGEMENT_OP
 
 Chat gửi câu hỏi và một phần lịch sử gần đây tới OpenAI. Tránh gửi mật khẩu, OTP, API key và thông tin thanh toán.
 
-Chạy `node --test test-chatbot` hoặc `node --test server/tests/assistant.test.js` để kiểm tra API chat với OpenAI giả lập. Bài kiểm thử này chạy được khi chưa cấu hình Atlas hoặc OpenAI.
 
 ## Chạy dự án
 

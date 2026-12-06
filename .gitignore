@@ -11,3 +11,14 @@ coverage/
 !.env.example
 *.log
 .DS_Store
+
+# Kiểm thử và tài liệu làm việc cục bộ
+/server/tests/
+/tests/
+/postman/
+/docs/superpowers/plans/
+/docs/superpowers/specs/
+/ROADMAP.md
+/test-chatbot
+/scripts/check-catalog.js
+/scripts/demo.mjs
