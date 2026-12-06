@@ -13,7 +13,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
-  ExternalLink,
   Image as ImageIcon,
   Info,
   MapPin,
@@ -85,15 +84,6 @@ function linkedSlots(matrix, range, date) {
     selected.push({ subCourt: range.subCourt, startMinute, price: slot.price });
   }
   return selected;
-}
-
-function CourtMapLink({ name, address }) {
-  const query = encodeURIComponent(`${name}, ${address}`);
-  return (
-    <a className="detail-map-link" href={`https://www.google.com/maps/search/?api=1&query=${query}`} target="_blank" rel="noopener noreferrer">
-      Google Maps <ExternalLink size={14} />
-    </a>
-  );
 }
 
 function CourtPriceTable({ rows, compact = false }) {
@@ -445,6 +435,15 @@ function CourtDetailPage({ id, search }) {
     }
   }
 
+  async function copyAddress(address) {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopiedAddress(true);
+    } catch {
+      setCopiedAddress(false);
+    }
+  }
+
   if (loading)
     return (
       <div className="container page-space">
@@ -468,14 +467,13 @@ function CourtDetailPage({ id, search }) {
         <div>
           <span className="category-text">{court.sport}</span>
           <h1>{court.name}</h1>
-          <p className="catalog-venue-address">
-            <MapPin size={17} /> <span>{court.address}</span> <CourtMapLink name={court.name} address={court.address} />
+          <p className="court-venue-address">
+            <MapPin size={17} /> <span>{court.address}</span>
           </p>
         </div>
-        <button type="button" className="button button-secondary" onClick={async () => {
-          try { await navigator.clipboard.writeText(court.address); setCopiedAddress(true); }
-          catch { setCopiedAddress(false); }
-        }}>{copiedAddress ? "Đã sao chép" : "Sao chép địa chỉ"}</button>
+        <button type="button" className="button button-secondary" onClick={() => copyAddress(court.address)}>
+          {copiedAddress ? "Đã sao chép" : "Sao chép địa chỉ"}
+        </button>
       </div>
       <figure className="court-directory-image">
         <CourtVisual court={court} className="detail-cover" />
@@ -525,10 +523,12 @@ function CourtDetailPage({ id, search }) {
         <div>
           <span className="category-text">{court.sport}</span>
           <h1>{court.name}</h1>
-          <p>
-            <MapPin size={17} /> {locationText}
-            <CourtMapLink name={court.name} address={locationText} />
+          <p className="court-venue-address">
+            <MapPin size={17} /> <span>{locationText}</span>
           </p>
+          <button type="button" className="text-link" onClick={() => copyAddress(locationText)}>
+            {copiedAddress ? "Đã sao chép" : "Sao chép địa chỉ"}
+          </button>
         </div>
         <div className="detail-price">
           {hasPriceRange && <small className="price-from">Từ </small>}

@@ -278,6 +278,7 @@ export function CourtForm({ admin = false }) {
   const navigate = useNavigate();
   const backPath = admin ? "/admin/courts" : "/owner/courts";
   const [values, setValues] = useState(initial);
+  const [directoryOnly, setDirectoryOnly] = useState(false);
   const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -289,15 +290,17 @@ export function CourtForm({ admin = false }) {
     let active = true;
     api(`/courts/${id}`)
       .then((data) => {
-        if (active)
-          setValues(
-            Object.fromEntries(
-              Object.keys(initial).map((key) => [
-                key,
-                data.court[key] ?? initial[key],
-              ]),
-            ),
-          );
+        if (!active) return;
+        const { court } = data;
+        const preview = court.schedulePreview;
+        const fields = preview ? {
+          ...court,
+          ...preview,
+          priceRules: preview.priceTable,
+          pricePerHour: preview.priceTable[0]?.pricePerHour,
+        } : court;
+        setDirectoryOnly(Boolean(court.directoryOnly));
+        setValues(Object.fromEntries(Object.keys(initial).map((key) => [key, fields[key] ?? initial[key]])));
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -542,13 +545,13 @@ export function CourtForm({ admin = false }) {
             {values.imageUrl && (
               <img className="upload-preview" src={values.imageUrl} alt="Xem trước ảnh sân" />
             )}
-            <input
+            {!directoryOnly && <input
               inputMode="url"
               maxLength={500}
               value={values.imageUrl}
               onChange={set("imageUrl")}
               placeholder="Hoặc dán đường dẫn ảnh https://..."
-            />
+            />}
           </div>
         </div>
         <div className="form-grid three">

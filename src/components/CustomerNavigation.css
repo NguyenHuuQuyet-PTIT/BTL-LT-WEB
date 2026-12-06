@@ -32,11 +32,10 @@
   --nav-highlight: #fcecbf;
 }
 
-.customer-nav-link[data-topic="support"] {
-  --nav-ink: #87416c;
-  --nav-line: #eac6d8;
-  --nav-wash: #fff4f1;
-  --nav-highlight: #f7dbea;
+.customer-nav-link[data-topic="support"], .project-support-mobile {
+  --nav-ink: #fff8ff;
+  --nav-line: #d898f7;
+  --nav-highlight: #f3d8ff23;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -44,20 +43,42 @@
   font-family: inherit;
 }
 
-.project-support-trigger::before {
+.project-support-trigger::before, .project-support-mobile::before {
   position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: linear-gradient(114deg, transparent 12%, #ffcd9c77 35%, #e0bafa6b 56%, transparent 78%);
+  z-index: -2;
+  top: 50%;
+  left: 50%;
+  width: max(160%, 78px);
+  aspect-ratio: 1;
+  background: conic-gradient(from 23deg, #9060c2, #e38ff8 19%, #ffefff 26%, #a687ff 34%,
+    #582e91 46%, #41838d 62%, #b4fbff 71%, #8eeaff 78%, #885ac7 88%, #9060c2);
   content: "";
-  transform: translateX(-115%);
-  animation: support-nav-breeze 5.8s ease-in-out infinite;
+  transform: translate(-50%, -50%) rotate(0);
+  animation: support-nav-glow 5.9s linear infinite;
   pointer-events: none;
 }
 
-@keyframes support-nav-breeze {
-  0%, 35% { transform: translateX(-115%); }
-  68%, 100% { transform: translateX(115%); }
+.project-support-trigger::after, .project-support-mobile::after {
+  position: absolute;
+  z-index: -1;
+  inset: 1.5px;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at 20% 14%, #b05cba8c, transparent 61%),
+    radial-gradient(ellipse at 87% 84%, #528dbe78, transparent 64%), linear-gradient(126deg, #241332, #311845 60%, #211539);
+  background-size: 165% 205%, 145% 190%, 100% 100%;
+  background-position: 0 0, 100% 100%, 0 0;
+  box-shadow: inset 0 1px #f8cdff4d, inset 0 -4px 13px #1a0e2d70;
+  content: "";
+  animation: support-nav-liquid 5.1s ease-in-out infinite alternate;
+  pointer-events: none;
+  transition: filter .2s ease;
+}
+
+@keyframes support-nav-glow {
+  to { transform: translate(-50%, -50%) rotate(1turn); }
+}
+@keyframes support-nav-liquid {
+  to { background-position: 100% 100%, 0 0, 0 0; }
 }
 
 .customer-header .project-support-mobile { display: none; }
@@ -122,6 +143,39 @@
   100% { transform: translate(1px, -1px); }
 }
 
+.customer-header :is(.main-nav > .project-support-trigger, .project-support-mobile) {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: #231238;
+  color: var(--nav-ink);
+  box-shadow: 0 0 12px #bd64f08c, 0 4px 14px #43237d66;
+  font-weight: 800;
+  text-shadow: 0 1px 5px #210935;
+}
+.customer-header .project-support-trigger .customer-nav-icon {
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 24% 12%, #ef9ff251, #9874dc2f 76%);
+  box-shadow: inset 0 1px #ffe9fc73, 0 0 11px #eb7bec38;
+}
+.customer-header :is(.project-support-trigger .customer-nav-icon, .project-support-mobile) svg {
+  color: #ffddfd;
+  filter: drop-shadow(0 0 4px #ffa0f0ba);
+}
+.customer-header .project-support-trigger .customer-nav-label { padding-inline-end: 2px; }
+.customer-header :is(.main-nav > .project-support-trigger, .project-support-mobile):focus-visible {
+  outline: 2px solid #823acc;
+  outline-offset: 3px;
+}
+.customer-header :is(.main-nav > .project-support-trigger, .project-support-mobile):is(:hover, :focus-visible) {
+  border-color: transparent;
+  background: #27143d;
+  box-shadow: 0 0 17px #dc82ffc4, 0 5px 22px #6439ae7f;
+}
+:is(.project-support-trigger, .project-support-mobile):is(:hover, :focus-visible)::after {
+  box-shadow: inset 0 1px #ffdaff8c, inset 0 -4px 13px #1a0e2d70;
+  filter: brightness(1.24);
+}
+
 @media (min-width: 1191px) and (max-width: 1350px) {
   .customer-header .header-inner { gap: 15px; }
   .customer-header .header-actions { gap: 10px; }
@@ -142,13 +196,8 @@
     width: 40px;
     height: 40px;
     padding: 0;
-    border: 1px solid #efd0de;
-    border-radius: 12px;
-    background: linear-gradient(130deg, #fff3ea, #f8e5f7);
-    color: #87416c;
     cursor: pointer;
   }
-  .customer-header .project-support-mobile:focus-visible { outline: 2px solid #87416c; outline-offset: 2px; }
   .customer-header .main-nav {
     display: none;
     position: absolute;
@@ -188,7 +237,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .project-support-trigger::before { animation: none; }
+  :is(.project-support-trigger, .project-support-mobile)::before,
+  :is(.project-support-trigger, .project-support-mobile)::after { animation: none; transition: none; }
   .customer-header :is(.main-nav > .customer-nav-link, .weather-nav-trigger, .weather-nav-trigger > *, .customer-nav-icon > svg, .customer-nav-label) {
     transition: none;
   }

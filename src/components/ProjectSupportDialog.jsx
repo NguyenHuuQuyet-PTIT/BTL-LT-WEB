@@ -112,25 +112,36 @@ export default function ProjectSupportDialog({ open, onClose, scope, defaultName
   }
 
   const received = amount !== null;
+  const donorName = name.trim();
   return (
     <dialog ref={dialogRef} className={`project-support-dialog${receipt && !received && !expired ? " has-qr" : ""}`}
       aria-labelledby="project-support-title" onCancel={onClose}
       onClick={(event) => { if (event.target === dialogRef.current) onClose(); }}>
       <div className="support-sheet">
-        <header className="support-hero">
-          <div className="support-air" aria-hidden="true"><i /><i /><i /></div>
+        <header className="support-hero" data-received={received}>
+          <div className="support-air" aria-hidden="true">
+            <i /><i /><i />
+            <span className="support-stardust" />
+            <div className="support-stars"><span /><span /><span /></div>
+          </div>
           <div className="support-hero-copy">
             <span className="support-hero-icon" aria-hidden="true">{received ? <Check size={23} /> : <Heart size={22} />}</span>
-            <h2 id="project-support-title">{received ? `Cảm ơn ${name.trim() || "bạn"}!` : "Ủng hộ dự án"}</h2>
-            {received ? <p>Bạn đã ủng hộ Mân Đàn.FC.</p> : <p>Quét VietQR và nhập số tiền bạn muốn ủng hộ trong ứng dụng ngân hàng.</p>}
+            <h2 id="project-support-title">
+              {received ? <>Cảm ơn {donorName ? <span>{donorName}</span> : "vì"} đã ủng hộ Mân Đàn.FC!</> : "Ủng hộ dự án"}
+            </h2>
+            {!received && <p>Quét VietQR và nhập số tiền muốn ủng hộ.</p>}
           </div>
           <button className="support-close" type="button" aria-label="Đóng khung ủng hộ" onClick={onClose}><X size={21} /></button>
         </header>
         {received ? (
-          <div className="support-received" role="status">
-            <span>Số tiền đã nhận</span>
-            <strong>{money(amount)}</strong>
-            <p>Mỗi khoản ủng hộ giúp Mân Đàn.FC duy trì website và có thêm thời gian cải thiện việc tìm sân, đặt lịch cho mọi người.</p>
+          <div className="support-received">
+            <div className="support-receipt-copy" role="status">
+              <div className="support-amount">
+                <span>Số tiền đã nhận</span>
+                <strong>{money(amount)}</strong>
+              </div>
+              <p>Nhờ sự đóng góp này, Mân Đàn.FC có thêm kinh phí để duy trì website và giúp mọi người tìm sân, đặt lịch thuận tiện hơn.</p>
+            </div>
             <button type="button" className="support-primary" onClick={onClose}>Hoàn tất <Check size={17} /></button>
             <button type="button" className="support-text-button" onClick={startAgain}>Ủng hộ thêm</button>
           </div>
@@ -167,9 +178,9 @@ export default function ProjectSupportDialog({ open, onClose, scope, defaultName
           </div>
         ) : (
           <form className="support-start" onSubmit={showQr}>
-            <label htmlFor="support-name">Tên hiển thị <span>(tùy chọn)</span></label>
+            <label htmlFor="support-name">Tên hiển thị</label>
             <input id="support-name" name="displayName" maxLength={nameLimit} value={name} onChange={(event) => setName(event.target.value)}
-              autoComplete="nickname" placeholder="Tên bạn muốn dùng để nhận lời cảm ơn" />
+              autoComplete="nickname" placeholder="Tên dùng trong lời cảm ơn" />
             {error && <p className="support-error" role="alert">{error}</p>}
             <button type="submit" className="support-primary" disabled={creating}>
               {creating ? <LoaderCircle className="support-spinner" size={18} /> : <QrCode size={18} />}
