@@ -1,0 +1,252 @@
+import crypto from "node:crypto";
+import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
+import { Booking } from "../models/Booking.js";
+import { httpError } from "../lib/http.js";
+import { getPaymentConfig } from "../lib/vietqr.js";
+
+export const paymentsRouter = Router();
+
+const webhookLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Quá nhiều yêu cầu webhook." },
+});
+
+function extractWebhookToken(req) {
+  const authHeader = String(req.get("authorization") || "").trim();
+  if (/^(?:Apikey|Bearer)\s+/i.test(authHeader)) {
+    return authHeader.replace(/^(?:Apikey|Bearer)\s+/i, "").trim();
+  }
+  return (
+    String(req.get("x-webhook-secret") || "").trim() ||
+    String(req.get("secure-token") || "").trim()
+  );
+}
+
+function timingSafeMatch(expected, actual) {
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(actual, "utf8");
+  return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function sortObjDataByKey(obj) {
+  if (obj === null || typeof obj !== "object") return obj;
+  if (Array.isArray(obj)) return obj.map(sortObjDataByKey);
+  return Object.keys(obj)
+    .sort()
+    .reduce((sorted, key) => {
+      sorted[key] = sortObjDataByKey(obj[key]);
+      return sorted;
+    }, {});
+}
+
+function verifyCassoV2Signature(req, secret) {
+  const header = String(req.get("x-casso-signature") || "").trim();
+  if (!header || !req.body || req.body.data === undefined) return false;
+  let timestamp = "";
+  let receivedSignature = "";
+  for (const part of header.split(",")) {
+    const eqIndex = part.indexOf("=");
+    if (eqIndex <= 0) continue;
+    const key = part.slice(0, eqIndex).trim();
+    const val = part.slice(eqIndex + 1).trim();
+    if (key === "t") timestamp = val;
+    else if (key === "v1") receivedSignature = val.toLowerCase();
+  }
+  const numericTs = Number(timestamp);
+  if (!timestamp || !receivedSignature || !Number.isFinite(numericTs)) {
+    return false;
+  }
+  // Casso timestamp may be ms (13 digits) or seconds (10 digits); reject stale signatures (>10 minutes).
+  const tsMs = timestamp.length <= 10 ? numericTs * 1000 : numericTs;
+  if (Math.abs(Date.now() - tsMs) > 10 * 60 * 1000) return false;
+
+  const sortedData = sortObjDataByKey(req.body.data);
+  const messageToSign = `${timestamp}.${JSON.stringify(sortedData)}`;
+  const computedSignature = crypto
+    .createHmac("sha512", secret)
+    .update(messageToSign)
+    .digest("hex")
+    .toLowerCase();
+  return timingSafeMatch(computedSignature, receivedSignature);
+}
+
+function parseAmountFromNotification(rawText) {
+  const text = String(rawText || "");
+  if (!text) return 0;
+  const match =
+    /\+\s*([0-9][0-9.,]{2,})(?:\s*(?:vnd|vnđ|đ|d\b))?/i.exec(text) ||
+    /(?:nhận(?:\s+được)?|cộng|tăng|chuyển đến)[:\s]+\+?([0-9][0-9.,]{2,})(?:\s*(?:vnd|vnđ|đ))/i.exec(text);
+  if (!match) return 0;
+  const cleaned = match[1].replace(/[.,]00$/, "").replace(/[.,\s]/g, "");
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function normalizeTransactions(body) {
+  if (!body || typeof body !== "object") return [];
+  // Casso V1 array format: { error: 0, data: [{ amount, description, id, ... }] }
+  if (Array.isArray(body.data)) {
+    return body.data.map((item) => ({
+      isCredit: Number(item?.amount) > 0,
+      amount: Number(item?.amount || 0),
+      content: String(item?.description || item?.content || ""),
+      ref: String(item?.reference || item?.tid || item?.id || item?.referenceCode || ""),
+    }));
+  }
+  // Casso V2 single object format: { error: 0, data: { id, reference, description, amount, ... } }
+  if (body.data && typeof body.data === "object") {
+    const item = body.data;
+    return [
+      {
+        isCredit: Number(item.amount) > 0,
+        amount: Number(item.amount || 0),
+        content: String(item.description || item.content || ""),
+        ref: String(item.reference || item.tid || item.id || item.referenceCode || ""),
+      },
+    ];
+  }
+  // Android Notification Forwarder (MacroDroid / Tasker / SMS Forwarder) raw notification text
+  const rawText = String(body.text || body.rawText || body.message || "").trim();
+  const explicitAmount = Number(body.transferAmount ?? body.amount ?? 0);
+  if (rawText && (!Number.isFinite(explicitAmount) || explicitAmount <= 0)) {
+    const parsedAmount = parseAmountFromNotification(rawText);
+    return [
+      {
+        isCredit: parsedAmount > 0,
+        amount: parsedAmount,
+        content: rawText,
+        ref: String(body.referenceCode || body.referenceNumber || body.id || "ANDROID-NOTIF"),
+      },
+    ];
+  }
+  // SePay & Pay2S root object formats
+  const txType = body.transferType ?? body.type;
+  const isCredit = txType
+    ? ["in"].includes(String(txType).trim().toLowerCase())
+    : explicitAmount > 0;
+  const content = [body.content, body.description, body.code, rawText]
+    .filter((v) => typeof v === "string" && v.trim())
+    .join(" ");
+  return [
+    {
+      isCredit,
+      amount: explicitAmount,
+      content,
+      ref: String(
+        body.referenceCode ||
+          body.referenceNumber ||
+          body.id ||
+          body.transactionDate ||
+          "",
+      ),
+    },
+  ];
+}
+
+paymentsRouter.get("/status", (_req, res) => {
+  const config = getPaymentConfig();
+  res.json({
+    configured: config.configured,
+    webhookEnabled: config.webhookEnabled,
+  });
+});
+
+paymentsRouter.post("/webhook", webhookLimit, async (req, res) => {
+  const secret = String(process.env.PAYMENT_WEBHOOK_SECRET || "").trim();
+  if (!secret) {
+    throw httpError(503, "Webhook thanh toán chưa được cấu hình.");
+  }
+  const hasCassoV2Sig = Boolean(req.get("x-casso-signature"));
+  if (hasCassoV2Sig) {
+    if (!verifyCassoV2Signature(req, secret)) {
+      throw httpError(401, "Chữ ký webhook Casso không hợp lệ.");
+    }
+  } else {
+    const token = extractWebhookToken(req);
+    if (!timingSafeMatch(secret, token)) {
+      throw httpError(401, "Xác thực webhook không hợp lệ.");
+    }
+  }
+
+  const transactions = normalizeTransactions(req.body);
+  const processed = [];
+
+  for (const tx of transactions) {
+    if (!tx.isCredit || !Number.isFinite(tx.amount) || tx.amount <= 0) {
+      processed.push({ matched: false, reason: "ignored" });
+      continue;
+    }
+    const match = /\bMD[- ]?([A-F0-9]{6})\b/i.exec(tx.content);
+    if (!match) {
+      processed.push({ matched: false, reason: "no_code" });
+      continue;
+    }
+    const bookingCode = `MD-${match[1].toUpperCase()}`;
+    const items = await Booking.find({
+      bookingCode,
+      status: { $in: ["confirmed", "pending_payment"] },
+      source: { $ne: "owner_lock" },
+    }).lean();
+
+    if (!items.length) {
+      processed.push({ matched: false, bookingCode, reason: "not_found" });
+      continue;
+    }
+    const distinctOrders = new Set(items.map((item) => `${item.user}:${item.court}`));
+    if (distinctOrders.size !== 1) {
+      processed.push({ matched: false, bookingCode, reason: "ambiguous_code" });
+      continue;
+    }
+    const expectedAmount = items.reduce(
+      (sum, item) => sum + Number(item.price || 0),
+      0,
+    );
+    if (tx.amount < expectedAmount) {
+      processed.push({
+        matched: false,
+        bookingCode,
+        reason: "underpaid",
+        expectedAmount,
+        receivedAmount: tx.amount,
+      });
+      continue;
+    }
+    if (
+      items.every(
+        (item) => item.status === "confirmed" && item.paymentStatus === "paid",
+      )
+    ) {
+      processed.push({ matched: true, bookingCode, alreadyPaid: true });
+      continue;
+    }
+
+    const confirmedAt = new Date();
+    await Booking.updateMany(
+      {
+        _id: { $in: items.map((item) => item._id) },
+        status: { $in: ["confirmed", "pending_payment"] },
+        source: { $ne: "owner_lock" },
+      },
+      [{
+        $set: {
+          status: "confirmed",
+          paymentStatus: "paid",
+          paidAt: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$paidAt", confirmedAt] },
+          holdExpiresAt: null,
+          ...(tx.ref ? { paymentRef: { $literal: tx.ref.slice(0, 100) } } : {}),
+        },
+      }],
+    );
+    processed.push({
+      matched: true,
+      bookingCode,
+      amount: expectedAmount,
+    });
+  }
+
+  res.json({ error: 0, ok: true, success: true, processed });
+});

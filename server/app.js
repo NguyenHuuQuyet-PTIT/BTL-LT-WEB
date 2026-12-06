@@ -9,29 +9,51 @@ import { bookingsRouter } from "./routes/bookings.js";
 import { ownerRouter } from "./routes/owner.js";
 import { adminRouter } from "./routes/admin.js";
 import { googleRouter } from "./routes/google.js";
+import { paymentsRouter } from "./routes/payments.js";
+import { notificationsRouter } from "./routes/notifications.js";
+import { cartRouter } from "./routes/cart.js";
 
-export function createApp({ sendVerificationEmail, sendVerificationSms, checkVerificationSms, googleAuthClient } = {}) {
+export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendVerificationSms, checkVerificationSms, googleAuthClient } = {}) {
   const app = express();
   if (sendVerificationEmail) app.locals.sendVerificationEmail = sendVerificationEmail;
+  if (sendPasswordResetEmail) app.locals.sendPasswordResetEmail = sendPasswordResetEmail;
   if (sendVerificationSms) app.locals.sendVerificationSms = sendVerificationSms;
   if (checkVerificationSms) app.locals.checkVerificationSms = checkVerificationSms;
   if (googleAuthClient) app.locals.googleAuthClient = googleAuthClient;
   app.disable("x-powered-by");
   if (process.env.VERCEL) app.set("trust proxy", 1);
   app.use((_req, res, next) => {
-    res.set({
+    const isProd = process.env.NODE_ENV === "production";
+    const headers = {
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "strict-origin-when-cross-origin",
-    });
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+      "Content-Security-Policy": [
+        "default-src 'self'",
+        "base-uri 'self'",
+        "frame-ancestors 'none'",
+        "object-src 'none'",
+        "img-src 'self' data: https:",
+        "font-src 'self' https://fonts.gstatic.com",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        `script-src 'self'${isProd ? "" : " 'unsafe-inline'"}`,
+        `connect-src 'self'${isProd ? "" : " ws: wss:"}`,
+      ].join("; "),
+    };
+    if (isProd) {
+      headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+    }
+    res.set(headers);
     next();
   });
   app.use((req, res, next) => {
-    if (
-      !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
-      req.get("Sec-Fetch-Site") === "cross-site"
-    )
-      return res.status(403).json({ message: "Yêu cầu không hợp lệ." });
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.path !== "/api/payments/webhook") {
+      const origin = req.get("Origin");
+      if (req.get("Sec-Fetch-Site") === "cross-site" ||
+        (origin && origin !== `${req.protocol}://${req.get("Host")}`))
+        return res.status(403).json({ message: "Yêu cầu không hợp lệ." });
+    }
     next();
   });
   const smallJson = express.json({ limit: "20kb" });
@@ -49,6 +71,9 @@ export function createApp({ sendVerificationEmail, sendVerificationSms, checkVer
   app.use("/api/auth", googleRouter);
   app.use("/api/courts", courtsRouter);
   app.use("/api/bookings", bookingsRouter);
+  app.use("/api/cart", cartRouter);
+  app.use("/api/payments", paymentsRouter);
+  app.use("/api/management/notifications", notificationsRouter);
   app.use("/api/owner", ownerRouter);
   app.use("/api/admin", adminRouter);
   app.use("/api", (_req, res) =>
@@ -66,11 +91,14 @@ export function createApp({ sendVerificationEmail, sendVerificationSms, checkVer
       const message = error.keyPattern?.email
         ? "Email này đã được đăng ký."
         : error.keyPattern?.phoneLogin ? "Số điện thoại này đã được đăng ký."
+        : error.keyPattern?.court && error.keyPattern?.user ? "Bạn đã đánh giá sân này rồi."
         : "Một hoặc nhiều khung giờ vừa được đặt. Vui lòng chọn lại.";
       return res.status(409).json({ message });
     }
     if (error.name === "ValidationError" || error.name === "CastError")
       return res.status(400).json({ message: "Dữ liệu nhập không hợp lệ." });
+    if (error.name === "DocumentNotFoundError")
+      return res.status(401).json({ message: "Tài khoản không còn hoạt động. Vui lòng đăng nhập lại." });
     if (error.type === "entity.parse.failed")
       return res.status(400).json({ message: "Dữ liệu gửi lên không hợp lệ." });
     const status =

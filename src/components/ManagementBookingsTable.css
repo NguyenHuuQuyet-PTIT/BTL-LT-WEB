@@ -1,0 +1,27 @@
+.managed-orders { display: grid; gap: 14px; }
+.managed-cancellation-notice { padding: 11px 14px; border-radius: 10px; color: #875300; background: #fff6df; font-size: 13px; font-weight: 600; }
+.managed-order { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.35fr) auto; align-items: center; gap: 22px; padding: 21px 22px; background: #fff; border: 1px solid #dceae8; border-radius: 14px; }
+.managed-order-main { min-width: 0; }
+.managed-order-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #173b49; font-size: 14px; line-height: 1.5; }
+.managed-order-title strong { overflow-wrap: anywhere; }
+.managed-order-customer { margin: 8px 0 11px; color: #70858a; font-size: 12px; }
+.managed-order-slots { display: flex; flex-wrap: wrap; gap: 6px; }
+.managed-order-slot { padding: 5px 8px; border-radius: 7px; color: #44666a; background: #f1f8f6; font-size: 11px; line-height: 1.5; }
+.managed-order-slot small { color: #b45851; }
+.managed-order-slot { max-width: 100%; }
+.managed-edit-slot { display: inline-flex; margin-top: 6px; font-size: 12px; }
+.managed-order-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.managed-order-summary > div { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; min-width: 0; font-size: 13px; }
+.managed-order-caption { color: #829793; font-size: 11px; }
+.managed-order-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+.managed-order-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .managed-order { grid-template-columns: 1fr auto; }
+  .managed-order-summary { grid-column: 1; grid-row: 2; }
+  .managed-order-actions { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (max-width: 700px) {
+  .managed-order { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 17px; }
+  .managed-order-summary { grid-column: 1; grid-row: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .managed-order-actions { grid-column: 1; grid-row: auto; flex-direction: row; flex-wrap: wrap; }
+}

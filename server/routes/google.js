@@ -19,6 +19,8 @@ googleRouter.get("/config", (req, res) => res.json({
 }));
 
 googleRouter.get("/google/start", (req, res) => {
+  if (req.query.portal === "management")
+    throw httpError(403, "Khu quản lý chỉ hỗ trợ đăng nhập bằng mật khẩu.");
   if (!configured()) throw httpError(503, "Đăng nhập Google chưa được cấu hình.");
   const portal = req.query.portal === "management" ? "management" : "customer";
   const next = typeof req.query.next === "string" && req.query.next.length <= 1000 ? req.query.next : "";
@@ -37,6 +39,7 @@ googleRouter.get("/google/callback", async (req, res) => {
     const stateData = jwt.verify(req.cookies[cookieName] || "", process.env.JWT_SECRET, { algorithms: ["HS256"] });
     portal = stateData.portal === "management" ? "management" : "customer";
     res.clearCookie(cookieName, { ...cookieOptions, maxAge: undefined });
+    if (portal === "management") return fail("management");
     if (typeof req.query.state !== "string" || typeof stateData.state !== "string") return fail("state");
     const expected = Buffer.from(stateData.state);
     const actual = Buffer.from(req.query.state);
@@ -49,9 +52,9 @@ googleRouter.get("/google/callback", async (req, res) => {
     if (!identity?.sub || !identity.email || !identity.email_verified) return fail("identity");
     const email = identity.email.toLowerCase();
     const authoritative = email.endsWith("@gmail.com") || Boolean(identity.hd);
-    let user = await User.findOne({ googleId: identity.sub });
+    let user = await User.findOne({ googleId: identity.sub, deletedAt: null });
     if (!user) {
-      user = await User.findOne({ email });
+      user = await User.findOne({ email, deletedAt: null });
       if (user) {
         if (!authoritative || !user.emailVerified || user.googleId) return fail("existing");
         user.googleId = identity.sub;

@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { BarChart3, ClipboardList, LayoutDashboard, LogOut, Menu, Store, Users, X } from "lucide-react";
+import { BarChart3, CalendarClock, ClipboardList, LayoutDashboard, LogOut, Menu, Store, TrendingUp, UserRound, Users, X } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import BrandIcon from "./BrandIcon";
+import { ManagementNotifications } from "./ManagementNotifications";
+import { portalUrl } from "../lib/portal";
 
 export function ManagementLayout() {
   const { user, logout } = useAuth();
@@ -12,14 +14,20 @@ export function ManagementLayout() {
   const links = user.role === "admin"
     ? [
         ["/admin", "Tổng quan", LayoutDashboard],
+        ["/admin/revenue", "Doanh thu", TrendingUp],
         ["/admin/courts", "Danh sách sân", Store],
+        ["/admin/schedule", "Lịch & khóa giờ", CalendarClock],
         ["/admin/bookings", "Lịch đặt", ClipboardList],
         ["/admin/users", "Tài khoản", Users],
+        ["/admin/account", "Tài khoản của tôi", UserRound],
       ]
     : [
         ["/owner/stats", "Tổng quan", BarChart3],
+        ["/owner/revenue", "Doanh thu", TrendingUp],
         ["/owner/courts", "Sân của tôi", Store],
+        ["/owner/schedule", "Lịch & khóa giờ", CalendarClock],
         ["/owner/bookings", "Lịch đặt", ClipboardList],
+        ["/owner/account", "Tài khoản của tôi", UserRound],
       ];
 
   async function handleLogout() {
@@ -53,7 +61,7 @@ export function ManagementLayout() {
             ))}
           </nav>
           <div className="management-sidebar-bottom">
-            <Link to="/">Về trang đặt sân</Link>
+            {portalUrl("customer") && <a href={portalUrl("customer")}>Về trang đặt sân</a>}
             <button onClick={handleLogout}><LogOut size={18} /> Đăng xuất</button>
             {error && <p role="alert">{error}</p>}
           </div>
@@ -62,7 +70,7 @@ export function ManagementLayout() {
       <div className="management-body">
         <header className="management-topbar">
           <div><span>Không gian quản lý</span><strong>{user.role === "admin" ? "Quản trị hệ thống" : "Chủ sân"}</strong></div>
-          <div className="management-account"><span className="avatar">{user.name.charAt(0).toUpperCase()}</span><div><strong>{user.name}</strong><small>{user.role === "admin" ? "Quản trị viên" : "Chủ sân"}</small></div></div>
+          <div className="management-top-actions"><ManagementNotifications user={user} /><div className="management-account"><span className="avatar">{user.name.charAt(0).toUpperCase()}</span><div><strong>{user.name}</strong><small>{user.role === "admin" ? "Quản trị viên" : "Chủ sân"}</small></div></div></div>
         </header>
         <main className="management-content"><Outlet /></main>
       </div>

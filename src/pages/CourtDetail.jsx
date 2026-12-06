@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -9,16 +9,44 @@ import { useDispatch, useSelector } from "react-redux";
 import {
   ArrowLeft,
   CalendarDays,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   ExternalLink,
+  Image as ImageIcon,
+  Info,
   MapPin,
+  MessageSquare,
   Phone,
   ShieldCheck,
+  Star,
+  Tag,
+  X,
 } from "lucide-react";
 import { api } from "../lib/api";
-import { formatDate, money, time, today } from "../lib/format";
+import {
+  currentTimeLabel,
+  dayTypeLabel,
+  formatDate,
+  formatDuration,
+  isFutureSlot,
+  money,
+  nextDays,
+  time,
+  today,
+} from "../lib/format";
 import { setCart } from "../store";
 import { ConfirmDialog, CourtVisual, ErrorNotice } from "../components/Common";
+import "../court-detail-redesign.css";
+
+const TABS = [
+  { id: "schedule", label: "Đặt lịch", Icon: CalendarDays },
+  { id: "pricing", label: "Bảng giá", Icon: Tag },
+  { id: "info", label: "Thông tin & tiện ích", Icon: Info },
+  { id: "gallery", label: "Hình ảnh", Icon: ImageIcon },
+  { id: "reviews", label: "Đánh giá", Icon: MessageSquare },
+];
 
 export default function CourtDetail() {
   const { id } = useParams();
@@ -31,22 +59,80 @@ export default function CourtDetail() {
       ? initialDate
       : today(),
   );
+  const [tab, setTab] = useState("schedule");
   const [court, setCourt] = useState(null);
-  const [slots, setSlots] = useState([]);
+  const [availability, setAvailability] = useState({
+    subCourts: [],
+    times: [],
+    matrix: [],
+  });
   const [selected, setSelected] = useState([]);
   const [loading, setLoading] = useState(true);
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [error, setError] = useState("");
   const [slotError, setSlotError] = useState("");
   const [replace, setReplace] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState(null);
+  const [now, setNow] = useState(() => new Date());
+  const [reviewsState, setReviewsState] = useState({
+    loading: true,
+    reviews: [],
+    canReview: false,
+    myReview: null,
+    ratingAverage: 0,
+    ratingCount: 0,
+  });
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const lightboxRef = useRef(null);
+  const dateStripRef = useRef(null);
+  const matrixRef = useRef(null);
   const cart = useSelector((state) => state.cart);
   const dispatch = useDispatch();
   const navigate = useNavigate();
+
+  const currentToday = today(now);
+  const daysStrip = useMemo(() => nextDays(14, currentToday), [currentToday]);
+  const visibleTimes = useMemo(
+    () =>
+      availability.times.filter((startMinute) =>
+        isFutureSlot(date, startMinute, now),
+      ),
+    [availability.times, date, now],
+  );
+  const visibleTimeSet = useMemo(() => new Set(visibleTimes), [visibleTimes]);
+  const visibleMatrix = useMemo(
+    () =>
+      availability.matrix.map((row) => ({
+        ...row,
+        slots: row.slots.filter((slot) => visibleTimeSet.has(slot.startMinute)),
+      })),
+    [availability.matrix, visibleTimeSet],
+  );
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (date < currentToday) setDate(currentToday);
+  }, [date, currentToday]);
+
+  useEffect(() => {
+    setSelected((current) =>
+      current.filter((item) => isFutureSlot(date, item.startMinute, now)),
+    );
+  }, [date, now]);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError("");
+    setTab("schedule");
+    setLightboxIndex(null);
     api(`/courts/${id}`)
       .then((data) => {
         if (active) setCourt(data.court);
@@ -57,10 +143,30 @@ export default function CourtDetail() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    api(`/courts/${id}/reviews`)
+      .then((data) => {
+        if (!active) return;
+        setReviewsState({
+          loading: false,
+          reviews: data.reviews || [],
+          canReview: Boolean(data.canReview),
+          myReview: data.myReview || null,
+          ratingAverage: Number(data.ratingAverage || 0),
+          ratingCount: Number(data.ratingCount || 0),
+        });
+        if (data.myReview) {
+          setReviewRating(data.myReview.rating);
+          setReviewComment(data.myReview.comment || "");
+        }
+      })
+      .catch(() => {
+        if (active) setReviewsState((prev) => ({ ...prev, loading: false }));
+      });
     return () => {
       active = false;
     };
   }, [id]);
+
   useEffect(() => {
     if (!court || court._id !== id) return;
     let active = true;
@@ -69,7 +175,13 @@ export default function CourtDetail() {
     setSlotError("");
     api(`/courts/${id}/availability?date=${encodeURIComponent(date)}`)
       .then((data) => {
-        if (active) setSlots(data.slots);
+        if (active) {
+          setAvailability({
+            subCourts: data.subCourts || ["Sân 1"],
+            times: data.times || [],
+            matrix: data.matrix || [],
+          });
+        }
       })
       .catch((err) => {
         if (active) setSlotError(err.message);
@@ -81,13 +193,32 @@ export default function CourtDetail() {
       active = false;
     };
   }, [id, date, court]);
-  function toggle(start) {
-    setSelected((current) =>
-      current.includes(start)
-        ? current.filter((item) => item !== start)
-        : [...current, start].sort((a, b) => a - b),
-    );
+
+  useEffect(() => {
+    if (lightboxIndex !== null) lightboxRef.current?.showModal();
+    else lightboxRef.current?.close();
+  }, [lightboxIndex]);
+
+  function toggle(subCourt, startMinute, price) {
+    setSelected((current) => {
+      const exists = current.some(
+        (item) =>
+          item.subCourt === subCourt && item.startMinute === startMinute,
+      );
+      if (exists) {
+        return current.filter(
+          (item) =>
+            !(item.subCourt === subCourt && item.startMinute === startMinute),
+        );
+      }
+      return [...current, { subCourt, startMinute, price }].sort(
+        (a, b) =>
+          a.subCourt.localeCompare(b.subCourt, "vi") ||
+          a.startMinute - b.startMinute,
+      );
+    });
   }
+
   function saveCart() {
     dispatch(
       setCart({
@@ -97,18 +228,73 @@ export default function CourtDetail() {
           imageUrl: court.imageUrl,
           sport: court.sport,
           pricePerHour: court.pricePerHour,
+          subCourts: court.subCourts,
           address: court.address,
         },
         date,
-        starts: selected,
+        items: selected,
       }),
     );
     navigate("/cart");
   }
+
   function add() {
-    if (cart.starts.length && (cart.court?._id !== id || cart.date !== date))
+    if (cart.items.length && (cart.court?._id !== id || cart.date !== date))
       setReplace(true);
     else saveCart();
+  }
+
+  async function reloadReviews() {
+    const data = await api(`/courts/${id}/reviews`);
+    setReviewsState({
+      loading: false,
+      reviews: data.reviews || [],
+      canReview: Boolean(data.canReview),
+      myReview: data.myReview || null,
+      ratingAverage: Number(data.ratingAverage || 0),
+      ratingCount: Number(data.ratingCount || 0),
+    });
+    setCourt((current) =>
+      current
+        ? {
+            ...current,
+            ratingAverage: data.ratingAverage,
+            ratingCount: data.ratingCount,
+          }
+        : current,
+    );
+  }
+
+  async function submitReview(event) {
+    event.preventDefault();
+    setReviewBusy(true);
+    setReviewError("");
+    try {
+      await api(`/courts/${id}/reviews`, {
+        method: "POST",
+        body: { rating: reviewRating, comment: reviewComment },
+      });
+      await reloadReviews();
+    } catch (err) {
+      setReviewError(err.message);
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  async function deleteMyReview() {
+    setReviewBusy(true);
+    setReviewError("");
+    try {
+      await api(`/courts/${id}/reviews/mine`, { method: "DELETE" });
+      setReviewRating(5);
+      setReviewComment("");
+      await reloadReviews();
+    } catch (err) {
+      setReviewError(err.message);
+    } finally {
+      setReviewBusy(false);
+    }
   }
 
   if (loading)
@@ -121,17 +307,44 @@ export default function CourtDetail() {
     return (
       <div className="container page-space">
         <ErrorNotice message={error || "Không tìm thấy sân."} />
-        <Link className="text-link back-link" to="/">
+        <Link className="text-link back-link" to="/" state={{ restoreHome: true }}>
           ← Quay lại tìm sân
         </Link>
       </div>
     );
+
   const mapQuery = encodeURIComponent(
     `${court.name}, ${court.address}, ${court.district}, ${court.city}`,
   );
+  const gallery =
+    Array.isArray(court.gallery) && court.gallery.length
+      ? court.gallery
+      : court.imageUrl
+        ? [court.imageUrl]
+        : [];
+  const hasPriceRange =
+    Number.isFinite(court.minPricePerHour) &&
+    Number.isFinite(court.maxPricePerHour) &&
+    court.minPricePerHour < court.maxPricePerHour;
+  const totalSelected = selected.reduce((sum, item) => sum + item.price, 0);
+  const priceRules =
+    Array.isArray(court.priceRules) && court.priceRules.length
+      ? court.priceRules
+      : [
+          {
+            label: "Giá tiêu chuẩn",
+            dayType: "all",
+            startMinute: court.openMinute,
+            endMinute: court.closeMinute,
+            pricePerHour: court.pricePerHour,
+          },
+        ];
+  const amenities = Array.isArray(court.amenities) ? court.amenities : [];
+  const tomorrowDate = daysStrip[1]?.date;
+
   return (
-    <div className="container page-space page-enter">
-      <Link to="/" className="back-link">
+    <div className="container page-space page-enter court-detail-page">
+      <Link to="/" state={{ restoreHome: true }} className="back-link">
         <ArrowLeft size={16} /> Tất cả sân
       </Link>
       <div className="detail-heading">
@@ -151,87 +364,422 @@ export default function CourtDetail() {
           </p>
         </div>
         <div className="detail-price">
-          <strong>{money(court.pricePerHour)}</strong>
+          {hasPriceRange && <small className="price-from">Từ </small>}
+          <strong>
+            {money(hasPriceRange ? court.minPricePerHour : court.pricePerHour)}
+          </strong>
           <span> / giờ</span>
         </div>
       </div>
+
       <div className="detail-layout">
         <div className="detail-main">
           <CourtVisual court={court} className="detail-cover" />
-          <div className="detail-about">
-            <h2>Về sân này</h2>
-            <p>
-              {court.description ||
-                "Chọn thời gian phù hợp và đặt sân trực tiếp trên Mân Đàn.FC."}
-            </p>
-            <div className="detail-facts">
+
+          <div className="detail-facts detail-facts-bar">
+            <span>
+              <Clock3 size={18} /> Mở cửa {time(court.openMinute)} –{" "}
+              {time(court.closeMinute)}
+            </span>
+            <span>
+              <CalendarDays size={18} /> {court.subCourts?.length || 1} sân con
+            </span>
+            {court.contactPhone && (
+              <a href={`tel:${court.contactPhone.replace(/[^0-9+]/g, "")}`}>
+                <Phone size={18} /> {court.contactPhone}
+              </a>
+            )}
+            <span>
+              <ShieldCheck size={18} /> Xác nhận lịch trực tuyến
+            </span>
+            {reviewsState.ratingCount > 0 && (
               <span>
-                <Clock3 size={18} /> Mở cửa {time(court.openMinute)} –{" "}
-                {time(court.closeMinute)}
+                <Star size={18} /> {reviewsState.ratingAverage.toFixed(1)} ({reviewsState.ratingCount} đánh giá)
               </span>
-              {court.contactPhone && (
-                <a href={`tel:${court.contactPhone.replace(/\s+/g, "")}`}>
-                  <Phone size={18} /> {court.contactPhone}
-                </a>
-              )}
-              <span>
-                <ShieldCheck size={18} /> Xác nhận lịch trực tuyến
-              </span>
-            </div>
+            )}
           </div>
-          <section className="schedule-section">
-            <div className="schedule-header">
-              <div>
-                <p className="section-kicker">LỊCH TRỐNG</p>
-                <h2>Chọn giờ bạn muốn chơi</h2>
-                <p>Mỗi khung giờ có thời lượng 30 phút.</p>
-              </div>
-              <label className="date-control">
-                <CalendarDays size={18} />
-                <span className="sr-only">Ngày đặt sân</span>
-                <input
-                  type="date"
-                  min={today()}
-                  value={date}
-                  onChange={(event) => setDate(event.target.value || today())}
-                />
-              </label>
-            </div>
-            {slotError ? (
-              <ErrorNotice message={slotError} />
-            ) : slotsLoading ? (
-              <div className="skeleton skeleton-slots" />
-            ) : (
-              <>
-                <div className="slot-legend">
-                  <span>
-                    <i /> Còn trống
-                  </span>
-                  <span>
-                    <i className="selected" /> Đã chọn
-                  </span>
-                  <span>
-                    <i className="unavailable" /> Không khả dụng
-                  </span>
+
+          <div className="detail-tabs" role="tablist" aria-label="Chi tiết sân">
+            {TABS.map((item) => {
+              const Icon = item.Icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`detail-tab ${active ? "active" : ""}`}
+                  onClick={() => setTab(item.id)}
+                >
+                  <Icon size={16} />
+                  <span>{item.label}</span>
+                  {item.id === "gallery" && gallery.length > 0 && (
+                    <small>{gallery.length}</small>
+                  )}
+                  {item.id === "reviews" && reviewsState.ratingCount > 0 && (
+                    <small>{reviewsState.ratingCount}</small>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {tab === "schedule" && (
+            <section className="schedule-section">
+              <div className="schedule-header">
+                <div>
+                  <p className="section-kicker">MA TRẬN ĐẶT SÂN 30 PHÚT</p>
+                  <h2>Chọn sân con và khung giờ</h2>
+                  <p>
+                    Bấm vào các ô còn trống để chọn một hoặc nhiều khung giờ liên
+                    tiếp.
+                  </p>
                 </div>
-                <div className="slot-grid">
-                  {slots.map((slot) => (
+                <label className="date-control">
+                  <CalendarDays size={18} />
+                  <span className="sr-only">Ngày đặt sân</span>
+                  <input
+                    type="date"
+                    min={currentToday}
+                    value={date}
+                    onChange={(event) =>
+                      setDate(event.target.value || currentToday)
+                    }
+                  />
+                </label>
+              </div>
+
+              <div className="date-strip-wrap">
+                <button type="button" className="schedule-scroll-button" aria-label="Xem các ngày trước" onClick={() => dateStripRef.current?.scrollBy({ left: -280, behavior: "smooth" })}>
+                  <ChevronLeft size={17} />
+                </button>
+              <div className="date-strip" ref={dateStripRef} role="group" aria-label="Chọn nhanh ngày">
+                {daysStrip.map((day) => (
+                  <button
+                    key={day.date}
+                    type="button"
+                    className={`date-chip ${date === day.date ? "active" : ""} ${day.isWeekend ? "weekend" : ""}`}
+                    onClick={() => setDate(day.date)}
+                  >
+                    <span>{day.weekdayLabel}</span>
+                    <strong>{day.dayNum}</strong>
+                  </button>
+                ))}
+              </div>
+                <button type="button" className="schedule-scroll-button" aria-label="Xem các ngày tiếp theo" onClick={() => dateStripRef.current?.scrollBy({ left: 280, behavior: "smooth" })}>
+                  <ChevronRight size={17} />
+                </button>
+              </div>
+
+              {slotError ? (
+                <ErrorNotice message={slotError} />
+              ) : slotsLoading ? (
+                <div className="skeleton skeleton-slots" />
+              ) : visibleTimes.length === 0 ? (
+                <div className="matrix-empty">
+                  <p>Hôm nay đã hết khung giờ đặt sân còn lại.</p>
+                  {tomorrowDate && (
                     <button
-                      key={slot.startMinute}
-                      className={`slot ${selected.includes(slot.startMinute) ? "selected" : ""}`}
-                      disabled={!slot.available}
-                      aria-pressed={selected.includes(slot.startMinute)}
-                      onClick={() => toggle(slot.startMinute)}
+                      type="button"
+                      className="button button-secondary"
+                      onClick={() => setDate(tomorrowDate)}
                     >
-                      {time(slot.startMinute)}{" "}
-                      <small>– {time(slot.startMinute + 30)}</small>
+                      Xem lịch ngày mai
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="slot-legend">
+                    <span>
+                      <i /> Còn trống (hiển thị giá / 30p)
+                    </span>
+                    <span>
+                      <i className="selected" /> Đã chọn
+                    </span>
+                    <span>
+                      <i className="booked" /> Đã đặt
+                    </span>
+                    <span>
+                      <i className="locked" /> Khóa
+                    </span>
+                    <span className="slot-live-clock">
+                      <Clock3 size={13} /> Hiện tại: {currentTimeLabel(now)}
+                    </span>
+                  </div>
+                  <div className="matrix-scroll-hint">
+                    <span>Kéo ngang để xem thêm khung giờ</span>
+                    <div>
+                      <button type="button" className="schedule-scroll-button" aria-label="Xem giờ trước" onClick={() => matrixRef.current?.scrollBy({ left: -280, behavior: "smooth" })}><ChevronLeft size={16} /></button>
+                      <button type="button" className="schedule-scroll-button" aria-label="Xem giờ tiếp theo" onClick={() => matrixRef.current?.scrollBy({ left: 280, behavior: "smooth" })}><ChevronRight size={16} /></button>
+                    </div>
+                  </div>
+                  <div className="matrix-scroll" ref={matrixRef} role="region" aria-label="Bảng giờ đặt sân, cuộn ngang để xem thêm" tabIndex={0}>
+                    <table className="matrix-table">
+                      <thead>
+                        <tr>
+                          <th className="matrix-sticky">Sân / giờ</th>
+                          {visibleTimes.map((startMinute) => (
+                            <th key={startMinute}>{time(startMinute)}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleMatrix.map((row) => (
+                          <tr key={row.subCourt}>
+                            <th className="matrix-sticky" scope="row">
+                              {row.subCourt}
+                            </th>
+                            {row.slots.map((slot) => {
+                              const isSelected = selected.some(
+                                (item) =>
+                                  item.subCourt === row.subCourt &&
+                                  item.startMinute === slot.startMinute,
+                              );
+                              const statusClass = isSelected
+                                ? "selected"
+                                : slot.locked
+                                  ? "locked"
+                                  : slot.booked
+                                    ? "booked"
+                                    : "";
+                              return (
+                                <td key={`${row.subCourt}-${slot.startMinute}`}>
+                                  <button
+                                    type="button"
+                                    className={`slot matrix-cell ${statusClass}`}
+                                    disabled={!slot.available}
+                                    aria-pressed={isSelected}
+                                    aria-label={`${row.subCourt}, ${time(slot.startMinute)} đến ${time(slot.startMinute + 30)}, ${slot.locked ? "Khóa" : slot.booked ? "Đã đặt" : money(slot.price)}`}
+                                    title={`${row.subCourt} · ${time(slot.startMinute)}–${time(slot.startMinute + 30)} · ${slot.locked ? "Đã khóa tại quầy" : money(slot.price)}`}
+                                    onClick={() =>
+                                      toggle(
+                                        row.subCourt,
+                                        slot.startMinute,
+                                        slot.price,
+                                      )
+                                    }
+                                  >
+                                    {slot.locked
+                                      ? "Khóa"
+                                      : slot.booked
+                                        ? "Đã đặt"
+                                        : `${Math.round(slot.price / 1000)}k`}
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
+          {tab === "pricing" && (
+            <section className="panel tab-panel">
+              <div className="section-heading compact">
+                <div>
+                  <p className="section-kicker">BẢNG GIÁ THEO KHUNG GIỜ</p>
+                  <h2>Đơn giá thuê sân</h2>
+                  <p>
+                    Đặt theo đơn vị 30 phút (giá mỗi ô bằng một nửa đơn giá theo
+                    giờ).
+                  </p>
+                </div>
+              </div>
+              <div className="table-scroll">
+                <table className="price-table">
+                  <thead>
+                    <tr>
+                      <th>Khung giá</th>
+                      <th>Ngày áp dụng</th>
+                      <th>Khung giờ</th>
+                      <th>Giá / giờ</th>
+                      <th>Giá / 30 phút</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {priceRules.map((rule, index) => (
+                      <tr key={`${rule.dayType}-${rule.startMinute}-${index}`}>
+                        <td>
+                          <strong>{rule.label || "Khung giờ"}</strong>
+                        </td>
+                        <td>{dayTypeLabel(rule.dayType)}</td>
+                        <td>
+                          {time(rule.startMinute)} – {time(rule.endMinute)}
+                        </td>
+                        <td>
+                          <strong>{money(rule.pricePerHour)}</strong>
+                        </td>
+                        <td>{money(Math.round(rule.pricePerHour / 2))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {tab === "info" && (
+            <section className="panel tab-panel">
+              <div className="detail-about detail-about-inline">
+                <h2>Giới thiệu &amp; cơ sở vật chất</h2>
+                <p>
+                  {court.description ||
+                    "Chọn thời gian phù hợp và đặt sân trực tiếp trên Mân Đàn.FC."}
+                </p>
+              </div>
+              <div className="info-subcourts">
+                <h3>Danh sách sân con ({court.subCourts?.length || 1})</h3>
+                <div className="subcourt-pills">
+                  {(court.subCourts || ["Sân 1"]).map((name) => (
+                    <span className="subcourt-pill static" key={name}>
+                      {name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              {amenities.length > 0 && (
+                <div className="info-amenities">
+                  <h3>Tiện ích tại sân</h3>
+                  <div className="amenities-grid">
+                    {amenities.map((amenity) => (
+                      <div className="amenity-item" key={amenity}>
+                        <CheckCircle2 size={17} />
+                        <span>{amenity}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {tab === "gallery" && (
+            <section className="panel tab-panel">
+              <div className="section-heading compact">
+                <div>
+                  <p className="section-kicker">THƯ VIỆN HÌNH ẢNH</p>
+                  <h2>Không gian &amp; mặt sân</h2>
+                  <p>Nhấn vào ảnh để phóng to toàn màn hình.</p>
+                </div>
+              </div>
+              {gallery.length ? (
+                <div className="gallery-grid">
+                  {gallery.map((src, index) => (
+                    <button
+                      key={`${src}-${index}`}
+                      type="button"
+                      className="gallery-thumb"
+                      onClick={() => setLightboxIndex(index)}
+                    >
+                      <img
+                        src={src}
+                        alt={`${court.name} - ảnh ${index + 1}`}
+                        loading="lazy"
+                      />
                     </button>
                   ))}
                 </div>
-              </>
-            )}
-          </section>
+              ) : (
+                <p className="muted">Chưa có hình ảnh bổ sung cho sân này.</p>
+              )}
+            </section>
+          )}
+
+          {tab === "reviews" && (
+            <section className="panel tab-panel">
+              <div className="section-heading compact reviews-head">
+                <div>
+                  <p className="section-kicker">ĐÁNH GIÁ TỪ NGƯỜI CHƠI</p>
+                  <h2>
+                    {reviewsState.ratingCount > 0
+                      ? `${reviewsState.ratingAverage.toFixed(1)} / 5 sao (${reviewsState.ratingCount} đánh giá)`
+                      : "Chưa có đánh giá"}
+                  </h2>
+                  <p>
+                    Chỉ khách hàng đã đặt sân tại đây mới có thể gửi đánh giá.
+                  </p>
+                </div>
+              </div>
+
+              {reviewsState.canReview && (
+                <form className="review-form form-stack" onSubmit={submitReview}>
+                  {reviewError && <ErrorNotice message={reviewError} />}
+                  <div className="review-stars-picker" role="group" aria-label="Chọn số sao">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        className={`star-btn ${reviewRating >= star ? "active" : ""}`}
+                        aria-label={`${star} sao`}
+                        onClick={() => setReviewRating(star)}
+                      >
+                        <Star size={20} fill={reviewRating >= star ? "currentColor" : "none"} />
+                      </button>
+                    ))}
+                    <span className="review-star-text">{reviewRating} / 5 sao</span>
+                  </div>
+                  <label className="field">
+                    <span>Nhận xét của bạn</span>
+                    <textarea
+                      rows={3}
+                      maxLength={800}
+                      value={reviewComment}
+                      onChange={(event) => setReviewComment(event.target.value)}
+                      placeholder="Chia sẻ trải nghiệm về mặt sân, ánh sáng, phục vụ..."
+                    />
+                  </label>
+                  <div className="form-actions">
+                    <button className="button button-primary" disabled={reviewBusy}>
+                      {reviewBusy
+                        ? "Đang gửi..."
+                        : reviewsState.myReview
+                          ? "Cập nhật đánh giá"
+                          : "Gửi đánh giá"}
+                    </button>
+                    {reviewsState.myReview && (
+                      <button
+                        type="button"
+                        className="text-link danger-text"
+                        disabled={reviewBusy}
+                        onClick={deleteMyReview}
+                      >
+                        Xóa đánh giá của tôi
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+
+              {reviewsState.reviews.length ? (
+                <div className="reviews-list">
+                  {reviewsState.reviews.map((review) => (
+                    <article className="review-card" key={review._id}>
+                      <div className="review-card-head">
+                        <strong>{review.user?.name || "Người chơi"}</strong>
+                        <span className="review-rating-pill">
+                          ★ {review.rating}
+                        </span>
+                      </div>
+                      {review.comment && <p>{review.comment}</p>}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">
+                  Chưa có nhận xét nào cho sân này. Hãy là người đầu tiên đánh giá sau khi đặt sân!
+                </p>
+              )}
+            </section>
+          )}
         </div>
+
         <aside className="booking-summary">
           <div className="summary-card">
             <span className="summary-label">LỊCH BẠN ĐÃ CHỌN</span>
@@ -241,25 +789,36 @@ export default function CourtDetail() {
               <strong>{formatDate(date)}</strong>
             </div>
             <div className="summary-line">
-              <span>Khung giờ</span>
+              <span>Thời lượng</span>
               <strong>
-                {selected.length ? `${selected.length} khung` : "Chưa chọn"}
+                {selected.length
+                  ? `${selected.length} khung (${formatDuration(selected.length)})`
+                  : "Chưa chọn"}
               </strong>
             </div>
             {selected.length > 0 && (
-              <p className="summary-times">
-                {selected.map((start) => time(start)).join(" · ")}
-              </p>
+              <div className="summary-selected-list">
+                {selected.map((item) => (
+                  <div
+                    className="summary-selected-item"
+                    key={`${item.subCourt}-${item.startMinute}`}
+                  >
+                    <span>
+                      {item.subCourt} · {time(item.startMinute)}–
+                      {time(item.startMinute + 30)}
+                    </span>
+                    <strong>{money(item.price)}</strong>
+                  </div>
+                ))}
+              </div>
             )}
             <div className="summary-total">
               <span>Tạm tính</span>
-              <strong>
-                {money(Math.round(court.pricePerHour / 2) * selected.length)}
-              </strong>
+              <strong>{money(totalSelected)}</strong>
             </div>
             <button
               className="button button-primary button-wide"
-              disabled={!selected.length}
+              disabled={!selected.length || !cart.ready}
               onClick={add}
             >
               Tiếp tục đặt sân
@@ -270,6 +829,65 @@ export default function CourtDetail() {
           </div>
         </aside>
       </div>
+
+      <dialog
+        ref={lightboxRef}
+        className="dialog lightbox-dialog"
+        onCancel={(event) => {
+          event.preventDefault();
+          setLightboxIndex(null);
+        }}
+        onClick={(event) => {
+          if (event.target === lightboxRef.current) setLightboxIndex(null);
+        }}
+      >
+        {lightboxIndex !== null && gallery[lightboxIndex] && (
+          <div className="lightbox-body">
+            <button
+              type="button"
+              className="lightbox-close"
+              aria-label="Đóng ảnh"
+              onClick={() => setLightboxIndex(null)}
+            >
+              <X size={20} />
+            </button>
+            <img
+              src={gallery[lightboxIndex]}
+              alt={`${court.name} - ảnh ${lightboxIndex + 1}`}
+            />
+            {gallery.length > 1 && (
+              <div className="lightbox-controls">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  aria-label="Ảnh trước"
+                  onClick={() =>
+                    setLightboxIndex(
+                      (lightboxIndex - 1 + gallery.length) % gallery.length,
+                    )
+                  }
+                >
+                  <ChevronLeft size={18} /> Trước
+                </button>
+                <span>
+                  {lightboxIndex + 1} / {gallery.length}
+                </span>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  aria-label="Ảnh tiếp"
+                  onClick={() =>
+                    setLightboxIndex((lightboxIndex + 1) % gallery.length)
+                  }
+                >
+                  Tiếp <ChevronRight size={18} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </dialog>
+
       <ConfirmDialog
         open={replace}
         title="Thay đổi giỏ đặt sân?"

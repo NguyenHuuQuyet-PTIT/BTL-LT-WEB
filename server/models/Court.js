@@ -8,6 +8,21 @@ export const SPORTS = [
   "Bóng rổ",
 ];
 
+const priceRuleSchema = new mongoose.Schema(
+  {
+    label: { type: String, trim: true, maxlength: 60, default: "" },
+    dayType: {
+      type: String,
+      enum: ["all", "weekday", "weekend"],
+      default: "all",
+    },
+    startMinute: { type: Number, required: true, min: 0, max: 1410 },
+    endMinute: { type: Number, required: true, min: 30, max: 1440 },
+    pricePerHour: { type: Number, required: true, min: 0, max: 100000000 },
+  },
+  { _id: false },
+);
+
 const courtSchema = new mongoose.Schema(
   {
     owner: {
@@ -33,6 +48,12 @@ const courtSchema = new mongoose.Schema(
     pricePerHour: { type: Number, required: true, min: 0, max: 100000000 },
     openMinute: { type: Number, required: true, min: 0, max: 1410 },
     closeMinute: { type: Number, required: true, min: 30, max: 1440 },
+    subCourts: { type: [String], default: () => ["Sân 1"] },
+    priceRules: { type: [priceRuleSchema], default: () => [] },
+    amenities: { type: [String], default: () => [] },
+    gallery: { type: [String], default: () => [] },
+    ratingAverage: { type: Number, default: 0, min: 0, max: 5 },
+    ratingCount: { type: Number, default: 0, min: 0 },
     seedKey: { type: String, trim: true },
     active: { type: Boolean, default: true, index: true },
   },

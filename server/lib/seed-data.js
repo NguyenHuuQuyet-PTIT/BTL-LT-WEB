@@ -1,12 +1,11 @@
-import bcrypt from "bcryptjs";
 import { Court } from "../models/Court.js";
 import { User } from "../models/User.js";
 
-const DEMO_OWNERS = [
-  { key: "hn", name: "Cụm sân Mân Đàn Hà Nội", email: "owner-hn@mandan.fc", phone: "0901234001" },
-  { key: "hcm", name: "Cụm sân Mân Đàn TP.HCM", email: "owner-hcm@mandan.fc", phone: "0901234002" },
-  { key: "dn", name: "Cụm sân Mân Đàn Đà Nẵng", email: "owner-dn@mandan.fc", phone: "0901234003" },
-  { key: "kg", name: "Cụm sân Mân Đàn Kiên Giang", email: "owner-kg@mandan.fc", phone: "0901234004" },
+const LEGACY_DEMO_EMAILS = [
+  "owner-hn@mandan.fc",
+  "owner-hcm@mandan.fc",
+  "owner-dn@mandan.fc",
+  "owner-kg@mandan.fc",
 ];
 
 const IMAGES_BY_SPORT = {
@@ -93,30 +92,136 @@ const DESCRIPTIONS = {
   "Bóng rổ": "Mặt sân phẳng độ nảy chuẩn, bảng rổ kính cường lực chắc chắn, đèn chiếu sáng ban đêm đầy đủ và bãi đỗ xe thuận tiện.",
 };
 
-function ownerKeyForCity(city) {
-  if (city === "Hà Nội") return "hn";
-  if (city === "TP. Hồ Chí Minh") return "hcm";
-  if (city === "Kiên Giang") return "kg";
-  return "dn";
+const AMENITIES_BY_SPORT = {
+  "Cầu lông": [
+    "Thảm PVC đạt chuẩn thi đấu",
+    "Đèn LED chống chói",
+    "Bãi đỗ xe máy & ô tô",
+    "Nước uống & căng-tin",
+    "Cho thuê vợt & bán cầu tại quầy",
+    "Wi-Fi miễn phí",
+  ],
+  "Pickleball": [
+    "Mặt sân Acrylic chuẩn quốc tế",
+    "Lưới thi đấu tiêu chuẩn",
+    "Cho thuê vợt & bóng Pickleball",
+    "Khu vực nghỉ mát & ghế chờ",
+    "Bãi đỗ xe rộng rãi",
+    "Nước uống giải khát",
+  ],
+  "Bóng đá": [
+    "Cỏ nhân tạo êm chân",
+    "Đèn pha cao áp ban đêm",
+    "Phòng thay đồ & tắm nóng lạnh",
+    "Cho thuê áo bib & bóng",
+    "Căng-tin & nước giải khát",
+    "Bãi gửi xe ô tô miễn phí",
+  ],
+  "Tennis": [
+    "Mặt sân cứng thoát nước nhanh",
+    "Đèn cao áp chuẩn thi đấu",
+    "Cho thuê vợt & bóng Tennis",
+    "Khu vực ghế nghỉ có mái che",
+    "Phòng tắm & thay đồ",
+    "Bãi đỗ xe thuận tiện",
+  ],
+  "Bóng rổ": [
+    "Bảng rổ kính cường lực",
+    "Mặt sân độ nảy tiêu chuẩn",
+    "Hệ thống đèn chiếu sáng ban đêm",
+    "Ghế băng & khu nghỉ VĐV",
+    "Nước uống tại sân",
+    "Bãi gửi xe miễn phí",
+  ],
+};
+
+function roundPrice10k(value) {
+  return Math.max(40000, Math.round(value / 10000) * 10000);
 }
 
-export async function seedCourts() {
-  const passwordHash = await bcrypt.hash("ManDanOwner2026!", 10);
-  const owners = {};
-  for (const spec of DEMO_OWNERS) {
-    let user = await User.findOne({ email: spec.email });
-    if (!user) {
-      user = await User.create({
-        name: spec.name,
-        email: spec.email,
-        phone: spec.phone,
-        passwordHash,
-        emailVerified: true,
-        role: "owner",
-      });
-    }
-    owners[spec.key] = user._id;
+function buildSubCourts(item, index) {
+  if (item.sport === "Cầu lông") {
+    const count = index % 3 === 0 ? 6 : 4;
+    return Array.from({ length: count }, (_, idx) => `Sân ${idx + 1}`);
   }
+  if (item.sport === "Pickleball") {
+    const count =
+      item.name.includes("Sunflower") || item.name.includes("Coco Plus") ? 8 : 4;
+    return Array.from({ length: count }, (_, idx) => `Sân ${idx + 1}`);
+  }
+  if (item.sport === "Bóng đá") return ["Sân 7A", "Sân 7B", "Sân 7C"];
+  if (item.sport === "Tennis") return ["Sân 1", "Sân 2", "Sân 3"];
+  return ["Sân A", "Sân B"];
+}
+
+function buildPriceRules(item) {
+  const rules = [];
+  const { openMinute, closeMinute, pricePerHour } = item;
+  const splitEvening = 1020; // 17:00
+  const splitLate = 1320; // 22:00
+
+  if (openMinute < splitEvening) {
+    rules.push({
+      label: "Giờ thấp điểm (T2 – T6)",
+      dayType: "weekday",
+      startMinute: openMinute,
+      endMinute: Math.min(splitEvening, closeMinute),
+      pricePerHour: roundPrice10k(pricePerHour * 0.85),
+    });
+  }
+  const peakStart = Math.max(openMinute, splitEvening);
+  const peakEnd = Math.min(splitLate, closeMinute);
+  if (peakStart < peakEnd) {
+    rules.push({
+      label: "Giờ vàng buổi tối (T2 – T6)",
+      dayType: "weekday",
+      startMinute: peakStart,
+      endMinute: peakEnd,
+      pricePerHour: roundPrice10k(pricePerHour * 1.2),
+    });
+  }
+  if (closeMinute > splitLate) {
+    rules.push({
+      label: "Khung giờ khuya (T2 – T6)",
+      dayType: "weekday",
+      startMinute: Math.max(openMinute, splitLate),
+      endMinute: closeMinute,
+      pricePerHour: pricePerHour,
+    });
+  }
+  rules.push({
+    label: "Cuối tuần (Thứ 7 – Chủ nhật)",
+    dayType: "weekend",
+    startMinute: openMinute,
+    endMinute: closeMinute,
+    pricePerHour: roundPrice10k(pricePerHour * 1.15),
+  });
+  return rules;
+}
+
+async function resolveOwner({ ownerId, ownerEmail } = {}) {
+  if (ownerId) {
+    const byId = await User.findOne({ _id: ownerId, deletedAt: null });
+    if (byId) return byId;
+  }
+  const preferredEmail = (ownerEmail || process.env.SEED_OWNER_EMAIL || "").trim().toLowerCase();
+  if (preferredEmail) {
+    const byEmail = await User.findOne({ email: preferredEmail, deletedAt: null });
+    if (byEmail) return byEmail;
+  }
+  const existing =
+    (await User.findOne({ role: "admin", deletedAt: null }).sort({ createdAt: 1 })) ||
+    (await User.findOne({ role: "owner", deletedAt: null }).sort({ createdAt: 1 }));
+  if (existing) return existing;
+  throw new Error(
+    "Không tìm thấy tài khoản quản trị viên hoặc chủ sân trong MongoDB. Hãy đăng ký/đăng nhập trước hoặc đặt SEED_OWNER_EMAIL trong .env.",
+  );
+}
+
+export async function seedCourts(options = {}) {
+  const removedDemoOwners =
+    (await User.deleteMany({ email: { $in: LEGACY_DEMO_EMAILS } })).deletedCount || 0;
+  const targetOwner = await resolveOwner(options);
 
   let added = 0;
   let updated = 0;
@@ -127,11 +232,16 @@ export async function seedCourts() {
     const count = sportCounter[item.sport] || 0;
     sportCounter[item.sport] = count + 1;
     const pool = IMAGES_BY_SPORT[item.sport];
-    const imageUrl = pool[count % pool.length];
+    const primaryIndex = count % pool.length;
+    const imageUrl = pool[primaryIndex];
+    const gallery = [
+      imageUrl,
+      ...pool.filter((_, idx) => idx !== primaryIndex),
+    ];
     const seedKey = `venue-${String(index + 1).padStart(2, "0")}`;
 
     const payload = {
-      owner: owners[ownerKeyForCity(item.city)],
+      owner: targetOwner._id,
       name: item.name,
       sport: item.sport,
       city: item.city,
@@ -139,10 +249,14 @@ export async function seedCourts() {
       address: item.address,
       description: DESCRIPTIONS[item.sport],
       imageUrl,
+      gallery,
       contactPhone: item.contactPhone,
       pricePerHour: item.pricePerHour,
       openMinute: item.openMinute,
       closeMinute: item.closeMinute,
+      subCourts: buildSubCourts(item, index),
+      priceRules: buildPriceRules(item),
+      amenities: AMENITIES_BY_SPORT[item.sport],
       seedKey,
     };
 
@@ -175,6 +289,8 @@ export async function seedCourts() {
   const cleaned = await Court.collection.deleteMany({ "source.provider": { $exists: true } });
 
   return {
+    ownerEmail: targetOwner.email || targetOwner.phoneLogin,
+    removedDemoOwners,
     removedExternal: cleaned.deletedCount || 0,
     added,
     updated,

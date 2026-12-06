@@ -1,32 +1,91 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useSelector } from "react-redux";
 import {
+  Link,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+} from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import {
+  ArrowRight,
   CalendarDays,
   ChevronDown,
+  Facebook,
   LogOut,
+  Mail,
   Menu,
+  Phone,
   Search,
   ShoppingBag,
   UserRound,
   X,
 } from "lucide-react";
 import { useAuth } from "../AuthContext";
+import { api } from "../lib/api";
+import { cartFingerprint } from "../lib/pendingCheckout";
+import { clearCart, refreshCartScope, store } from "../store";
 import BrandIcon from "./BrandIcon";
 
 export function Layout() {
   const { user, logout } = useAuth();
-  const count = useSelector((state) => state.cart.starts.length);
+  const cart = useSelector((state) => state.cart);
+  const count = cart.items.length;
+  const dispatch = useDispatch();
+  const fingerprint = cartFingerprint(cart);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountMenuRef = useRef(null);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const navigationType = useNavigationType();
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "instant" });
+    const pending = cart.checkout;
+    if (!user?.id || !fingerprint || cart.scope !== user.id || pending?.userId !== user.id || pending.fingerprint !== fingerprint) return;
+    let active = true;
+    let checking = false;
+    async function syncPayment() {
+      if (!active || checking) return;
+      checking = true;
+      try {
+        const payment = await api(`/bookings/group/${encodeURIComponent(pending.bookingCode)}/payment`, { portal: "customer", headers: { "X-Cart-User": user.id } });
+        if (!active || payment.paymentStatus !== "paid" || payment.status !== "confirmed") return;
+        const current = store.getState().cart;
+        if (current.scope !== user.id || current.checkout?.bookingCode !== pending.bookingCode || cartFingerprint(current) !== fingerprint) return;
+        dispatch(clearCart());
+        if (pathname === "/cart") navigate(`/bookings?success=1&code=${encodeURIComponent(pending.bookingCode)}`);
+      } catch (error) {
+        if (active && [404, 410].includes(error.status)) refreshCartScope(user.id);
+      } finally {
+        checking = false;
+      }
+    }
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncPayment();
+    };
+    syncPayment();
+    const timer = setInterval(syncPayment, 3000);
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [user?.id, fingerprint, cart.scope, cart.checkout?.bookingCode, pathname, dispatch, navigate]);
+  useEffect(() => {
+    const preserveHome =
+      pathname === "/" &&
+      !state?.resetTop &&
+      (navigationType === "POP" || Boolean(state?.restoreHome));
+    if (!preserveHome) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
     setAccountOpen(false);
     setMenuOpen(false);
-  }, [pathname]);
+  }, [pathname, navigationType, state]);
   useEffect(() => {
     if (!accountOpen) return;
     function onPointerDown(event) {
@@ -61,7 +120,11 @@ export function Layout() {
           <Link
             className="brand"
             to="/"
-            onClick={() => setMenuOpen(false)}
+            state={{ resetTop: true }}
+            onClick={() => {
+              setMenuOpen(false);
+              if (pathname === "/") window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
             aria-label="Mân Đàn.FC, về trang chủ"
           >
             <BrandIcon />
@@ -71,14 +134,16 @@ export function Layout() {
             className={`main-nav ${menuOpen ? "is-open" : ""}`}
             aria-label="Điều hướng chính"
           >
-            <NavLink to="/" end onClick={() => setMenuOpen(false)}>
+            <NavLink
+              to="/"
+              end
+              state={{ restoreHome: true }}
+              onClick={() => setMenuOpen(false)}
+            >
               <Search size={17} /> Tìm sân
             </NavLink>
             <NavLink to="/bookings" onClick={() => setMenuOpen(false)}>
               <CalendarDays size={17} /> Lịch đặt
-            </NavLink>
-            <NavLink to="/owner" onClick={() => setMenuOpen(false)}>
-              Khu quản lý
             </NavLink>
             {!user && (
               <Link
@@ -119,14 +184,6 @@ export function Layout() {
                     <Link to="/account" onClick={() => setAccountOpen(false)}>
                       <UserRound size={16} /> Tài khoản
                     </Link>
-                    {(user.role === "owner" || user.role === "admin") && (
-                      <Link
-                        to="/owner"
-                        onClick={() => setAccountOpen(false)}
-                      >
-                        Khu quản lý
-                      </Link>
-                    )}
                     <button onClick={handleLogout}>
                       <LogOut size={16} /> Đăng xuất
                     </button>
@@ -153,12 +210,45 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className="site-footer">
-        <div className="container footer-inner">
-          <Link className="footer-brand" to="/">
-            <span className="rainbow-brand">Mân Đàn.FC</span>
-          </Link>
-          <p>Mỗi cuộc chơi bắt đầu từ một sân phù hợp.</p>
-          <span>Đặt sân thể thao dễ dàng hơn.</span>
+        <div className="container footer-content">
+          <div className="footer-invitation">
+            <div>
+              <p>HẸN BẠN Ở SÂN</p>
+              <h2>Sẵn sàng cho cuộc chơi tiếp theo?</h2>
+            </div>
+            <Link className="footer-find" to="/" state={{ restoreHome: true }}>
+              Tìm sân phù hợp <ArrowRight size={18} aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="footer-columns">
+            <div className="footer-about">
+              <Link className="footer-brand" to="/" aria-label="Mân Đàn.FC, về trang chủ">
+                <BrandIcon /><span className="rainbow-brand">Mân Đàn.FC</span>
+              </Link>
+              <p>Tìm địa điểm, chọn khung giờ và sắp xếp những cuộc hẹn thể thao theo cách của bạn.</p>
+              <span className="footer-credit">© Quyết DEV PTIT</span>
+            </div>
+            <nav className="footer-links" aria-label="Khám phá">
+              <h3>Khám phá</h3>
+              <Link to="/" state={{ restoreHome: true }}>Tìm sân</Link>
+              <Link to="/cart">Giỏ đặt sân</Link>
+              <Link to="/bookings">Lịch đặt của bạn</Link>
+            </nav>
+            <nav className="footer-links" aria-label="Tài khoản">
+              <h3>Tài khoản</h3>
+              <Link to="/account">Thông tin tài khoản</Link>
+              <Link to="/login">Đăng nhập</Link>
+            </nav>
+            <div className="footer-links footer-contact">
+              <h3>Liên hệ</h3>
+              <div className="footer-social">
+                <a href="tel:0989287807" aria-label="Gọi 0989 287 807" title="Gọi 0989 287 807"><Phone size={20} aria-hidden="true" /></a>
+                <a href="mailto:quyetnguyen15112007@gmail.com" aria-label="Gửi email" title="Gửi email"><Mail size={20} aria-hidden="true" /></a>
+                <a href="https://www.facebook.com/nguyen.huu.quyet.2007" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><Facebook size={20} aria-hidden="true" /></a>
+                <a href="https://zalo.me/0989287807" target="_blank" rel="noopener noreferrer" aria-label="Zalo" title="Zalo"><img src="/images/zalo-icon.svg" alt="" /></a>
+              </div>
+            </div>
+          </div>
         </div>
       </footer>
     </>

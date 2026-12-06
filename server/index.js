@@ -2,7 +2,11 @@ import "dotenv/config";
 import mongoose from "mongoose";
 import { createApp } from "./app.js";
 import { migrateUserIndexes } from "./models/User.js";
-import { Booking } from "./models/Booking.js";
+import { migrateBookingIndexes } from "./models/Booking.js";
+import { Review } from "./models/Review.js";
+import { BookingNotification } from "./models/BookingNotification.js";
+import { warmEmailTransport } from "./lib/verification.js";
+import { RevokedSession } from "./models/RevokedSession.js";
 
 if (!process.env.MONGODB_URI) {
   console.error(
@@ -19,11 +23,12 @@ try {
   await mongoose.connect(process.env.MONGODB_URI, {
     serverSelectionTimeoutMS: 10000,
   });
-  await Promise.all([migrateUserIndexes(), Booking.init()]);
+  await Promise.all([migrateUserIndexes(), migrateBookingIndexes(), Review.init(), BookingNotification.init(), RevokedSession.init()]);
   const port = Number(process.env.PORT) || 4000;
-  createApp().listen(port, () =>
-    console.log(`Mân Đàn.FC đang chạy tại http://localhost:${port}`),
-  );
+  createApp().listen(port, () => {
+    console.log(`Mân Đàn.FC đang chạy tại http://localhost:${port}`);
+    warmEmailTransport();
+  });
 } catch (error) {
   console.error(
     "Không kết nối được MongoDB. Kiểm tra cấu hình Atlas và quyền truy cập mạng.",

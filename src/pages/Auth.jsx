@@ -5,6 +5,9 @@ import { useAuth } from "../AuthContext";
 import { ErrorNotice } from "../components/Common";
 import { api } from "../lib/api";
 import BrandIcon from "../components/BrandIcon";
+import { portalUrl } from "../lib/portal";
+import { markGoogleLogin } from "../lib/authSignals";
+import { store } from "../store";
 
 export default function Auth({ register = false, management = false }) {
   const { login, register: createAccount } = useAuth();
@@ -20,7 +23,7 @@ export default function Auth({ register = false, management = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [googleEnabled, setGoogleEnabled] = useState(false);
-  useEffect(() => { api("/auth/config").then((data) => setGoogleEnabled(data.googleEnabled)).catch(() => {}); }, []);
+  useEffect(() => { if (!management) api("/auth/config").then((data) => setGoogleEnabled(data.googleEnabled)).catch(() => {}); }, [management]);
   const googleError = {
     existing: "Email này đã có tài khoản. Hãy đăng nhập bằng mật khẩu và xác thực email trước khi dùng Google.",
     management: "Tài khoản Google này chưa có quyền quản lý. Hãy dùng tài khoản chủ sân hoặc quản trị viên.",
@@ -30,8 +33,8 @@ export default function Auth({ register = false, management = false }) {
     unavailable: "Không thể đăng nhập Google lúc này. Vui lòng thử lại.",
   }[params.get("google_error")];
   const next = params.get("next");
-  const safeNext = next?.startsWith("/") && !next.startsWith("//") ? next : "";
-  const otherBase = management ? (register ? "/owner/login" : "/owner/register") : (register ? "/login" : "/register");
+  const safeNext = next?.length <= 1000 && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") && !/[\u0000-\u001f\u007f]/.test(next) ? next : "";
+  const otherBase = register ? "/login" : "/register";
   const otherLink = `${otherBase}${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ""}`;
   async function submit(event) {
     event.preventDefault();
@@ -39,7 +42,7 @@ export default function Auth({ register = false, management = false }) {
     setError("");
     try {
       const account = await (register
-        ? createAccount({ ...values, role: management ? "owner" : "customer" })
+        ? createAccount({ ...values, role: "customer" })
         : login({ identifier: values.identity, password: values.password }));
       const allowedNext = management
         ? account.role === "admin" ? /^\/admin(?:\/|$)/.test(safeNext) : /^\/owner(?:\/|$)/.test(safeNext)
@@ -57,14 +60,12 @@ export default function Auth({ register = false, management = false }) {
     setValues((current) => ({ ...current, [name]: event.target.value }));
   const card = (
       <div className={`auth-card${management ? " management-auth-card" : ""}`}>
-        <Link className="back-link" to="/">
-          <ArrowLeft size={16} /> {management ? "Về trang đặt sân" : "Về trang chủ"}
-        </Link>
+        {management ? (portalUrl("customer") && <a className="back-link" href={portalUrl("customer")}><ArrowLeft size={16} /> Về trang đặt sân</a>) : <Link className="back-link" to="/"><ArrowLeft size={16} /> Về trang chủ</Link>}
         <div className="auth-heading">
           <span className="auth-mark"><CalendarDays size={24} /></span>
-          <h1>{management ? (register ? "Đăng ký chủ sân" : "Đăng nhập quản lý") : (register ? "Bắt đầu cuộc chơi" : "Chào mừng trở lại")}</h1>
+          <h1>{management ? "Đăng nhập quản lý" : (register ? "Bắt đầu cuộc chơi" : "Chào mừng trở lại")}</h1>
           <p>
-            {management ? (register ? "Tạo tài khoản để quản lý sân của bạn." : "Dành cho chủ sân và quản trị viên.") : register
+            {management ? "Dành cho chủ sân và quản trị viên." : register
               ? "Tạo tài khoản để đặt sân và theo dõi lịch chơi."
               : "Đăng nhập để tiếp tục đặt sân cùng Mân Đàn.FC."}
           </p>
@@ -136,26 +137,33 @@ export default function Auth({ register = false, management = false }) {
           <button className="button button-primary button-wide" disabled={busy}>
             {busy ? "Đang xử lý..." : register ? "Tạo tài khoản" : "Đăng nhập"}
           </button>
+          {!register && (
+            <div className="auth-forgot-row">
+              <Link className="text-link" to={management ? "/owner/forgot-password" : "/forgot-password"}>
+                Quên mật khẩu?
+              </Link>
+            </div>
+          )}
         </form>
-        <div className="google-divider"><span>hoặc</span></div>
-        {googleEnabled ? <a className="google-signin" href={`/api/auth/google/start?portal=${management ? "management" : "customer"}${safeNext ? `&next=${encodeURIComponent(safeNext)}` : ""}`}><span aria-hidden="true">G</span> Tiếp tục với Google</a> : <><button className="google-signin" type="button" disabled><span aria-hidden="true">G</span> Tiếp tục với Google</button><p className="google-note">Đăng nhập Google sẽ hoạt động sau khi quản trị viên cấu hình.</p></>}
+        {!management && <><div className="google-divider"><span>hoặc</span></div>
+        {googleEnabled ? <a className="google-signin" onClick={() => markGoogleLogin(store.getState().cart.scope === "guest")} href={`/api/auth/google/start?portal=customer${safeNext ? `&next=${encodeURIComponent(safeNext)}` : ""}`}><span aria-hidden="true">G</span> Tiếp tục với Google</a> : <><button className="google-signin" type="button" disabled><span aria-hidden="true">G</span> Tiếp tục với Google</button><p className="google-note">Đăng nhập Google sẽ hoạt động sau khi quản trị viên cấu hình.</p></>}
         <p className="auth-switch">
           {register ? "Đã có tài khoản?" : "Bạn chưa có tài khoản?"}{" "}
           <Link to={otherLink}>{register ? "Đăng nhập" : "Đăng ký ngay"}</Link>
-        </p>
-        <div className="auth-other-portal">
-          {management ? "Bạn muốn tìm và đặt sân?" : "Bạn là chủ sân hoặc quản trị viên?"}{" "}
-          <Link to={management ? "/" : "/owner"}>
-            {management ? "Đến trang đặt sân" : "Vào khu quản lý"} <ArrowRight size={15} />
-          </Link>
-        </div>
+        </p></>}
+        {!management && !register && <div className="auth-other-portal">
+          Bạn là chủ sân hoặc quản trị viên?{" "}
+          {portalUrl("management", "/owner/login")
+            ? <a href={portalUrl("management", "/owner/login")}>Vào khu quản lý <ArrowRight size={15} /></a>
+            : <span>Liên hệ quản trị viên để đăng nhập.</span>}
+        </div>}
       </div>
   );
   if (!management) return <div className="auth-page page-enter">{card}</div>;
   return (
     <div className="management-auth page-enter">
       <aside className="management-auth-visual">
-        <Link className="management-auth-brand" to="/"><BrandIcon /><b className="rainbow-brand rainbow-on-dark">Mân Đàn.FC</b></Link>
+        <Link className="management-auth-brand" to="/owner/login"><BrandIcon /><b className="rainbow-brand rainbow-on-dark">Mân Đàn.FC</b></Link>
         <div className="management-auth-copy"><span className="management-auth-line" /><h2>Một không gian<br />cho người quản lý.</h2><p>Theo dõi sân và lịch đặt của bạn tại một nơi.</p></div>
       </aside>
       <main className="management-auth-main">{card}</main>

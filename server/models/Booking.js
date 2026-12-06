@@ -14,22 +14,118 @@ const bookingSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    subCourt: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+      default: "Sân 1",
+    },
     date: { type: String, required: true },
     startMinute: { type: Number, required: true },
     price: { type: Number, required: true, min: 0 },
     status: {
       type: String,
-      enum: ["confirmed", "cancelled"],
+      enum: ["pending_payment", "confirmed", "cancelled"],
       default: "confirmed",
+    },
+    holdExpiresAt: {
+      type: Date,
+      default: null,
+      index: true,
+    },
+    bookingCode: {
+      type: String,
+      trim: true,
+      maxlength: 24,
+      index: true,
+      default: "",
+    },
+    paymentStatus: {
+      type: String,
+      enum: ["unpaid", "pending_review", "paid"],
+      default: "unpaid",
+    },
+    source: {
+      type: String,
+      enum: ["online", "owner_lock"],
+      default: "online",
+    },
+    note: {
+      type: String,
+      trim: true,
+      maxlength: 200,
+      default: "",
+    },
+    paidAt: {
+      type: Date,
+    },
+    cancellationRequestedAt: {
+      type: Date,
+      default: null,
+    },
+    cancelledAt: {
+      type: Date,
+      default: null,
+    },
+    cancellationApprovedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    paymentRef: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+      default: "",
     },
   },
   { timestamps: true },
 );
 
-// The database enforces uniqueness even when two requests arrive simultaneously.
+// The database enforces uniqueness per sub-court even when two requests arrive simultaneously.
 bookingSchema.index(
-  { court: 1, date: 1, startMinute: 1 },
-  { unique: true, partialFilterExpression: { status: "confirmed" } },
+  { court: 1, subCourt: 1, date: 1, startMinute: 1 },
+  {
+    name: "court_subcourt_date_slot_active_unique",
+    unique: true,
+    partialFilterExpression: {
+      status: { $in: ["confirmed", "pending_payment"] },
+    },
+  },
 );
 
 export const Booking = mongoose.model("Booking", bookingSchema);
+
+export async function releaseExpiredPendingBookings(extraFilter = {}) {
+  await Booking.deleteMany({
+    status: "pending_payment",
+    holdExpiresAt: { $lte: new Date() },
+    ...extraFilter,
+  });
+}
+
+export async function migrateBookingIndexes() {
+  try {
+    await Booking.updateMany(
+      { $or: [{ subCourt: { $exists: false } }, { subCourt: "" }, { subCourt: null }] },
+      { $set: { subCourt: "Sân 1" } },
+    );
+    const indexes = await Booking.collection.indexes();
+    for (const index of indexes) {
+      const isLegacySingle =
+        index.name === "court_1_date_1_startMinute_1" && !index.key?.subCourt;
+      const isLegacyConfirmedOnly =
+        index.name === "court_subcourt_date_slot_confirmed_unique";
+      if (isLegacySingle || isLegacyConfirmedOnly) {
+        try {
+          await Booking.collection.dropIndex(index.name);
+        } catch (error) {
+          if (error.code !== 27) throw error;
+        }
+      }
+    }
+  } catch (error) {
+    if (error.code !== 26) throw error;
+  }
+  await Booking.init();
+}
