@@ -67,6 +67,10 @@ function offsetDate(date, days) {
   return day.toISOString().slice(0, 10);
 }
 
+function daylight(value) {
+  return value === 0 || value === 1 ? { isDay: value === 1 } : {};
+}
+
 function addEnsembleDays(days, daily) {
   if (!Array.isArray(daily?.time)) return;
   const members = Object.keys(daily)
@@ -119,8 +123,8 @@ async function loadForecast(city, district, today, providedPlace) {
         ...coordinates,
         forecast_days: shortForecastDays,
         daily: "weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max",
-        hourly: "weather_code,temperature_2m,precipitation_probability,wind_speed_10m",
-        current: "temperature_2m,weather_code,wind_speed_10m",
+        hourly: "weather_code,temperature_2m,precipitation_probability,wind_speed_10m,is_day",
+        current: "temperature_2m,weather_code,wind_speed_10m,is_day",
       }, signal),
       fetchWeather(ensembleUrl, {
         ...coordinates,
@@ -157,13 +161,13 @@ async function loadForecast(city, district, today, providedPlace) {
     const rain = hourly.precipitation_probability?.[index];
     const wind = hourly.wind_speed_10m?.[index];
     if (![code, temperature, rain].every(Number.isFinite) || rain < 0 || rain > 100) return [];
-    return [{ time, code, temperature, rain, wind: Number.isFinite(wind) ? wind : null }];
+    return [{ time, code, temperature, rain, wind: Number.isFinite(wind) ? wind : null, ...daylight(hourly.is_day?.[index]) }];
   }) : [];
   const reading = forecast?.current;
   const current = typeof reading?.time === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(reading.time)
     && Number.isFinite(reading.temperature_2m) && Number.isFinite(reading.weather_code)
     ? { time: reading.time, temperature: reading.temperature_2m, code: reading.weather_code,
-        wind: Number.isFinite(reading.wind_speed_10m) ? reading.wind_speed_10m : null }
+        wind: Number.isFinite(reading.wind_speed_10m) ? reading.wind_speed_10m : null, ...daylight(reading.is_day) }
     : null;
   return { location: place.name, days, hours, current, updatedAt: new Date().toISOString() };
 }

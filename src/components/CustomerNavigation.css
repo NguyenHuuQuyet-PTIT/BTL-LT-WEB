@@ -1,0 +1,151 @@
+.customer-header .header-inner { gap: clamp(14px, 2vw, 34px); }
+.customer-header .main-nav { gap: clamp(5px, .65vw, 11px); }
+
+.customer-nav-link[data-topic="courts"] {
+  --nav-ink: #075e55;
+  --nav-line: #b9e4d7;
+  --nav-wash: #effbf6;
+  --nav-highlight: #d2f3e8;
+}
+.customer-nav-link[data-topic="community"] {
+  --nav-ink: #4c3595;
+  --nav-line: #d9cdf6;
+  --nav-wash: #f7f3ff;
+  --nav-highlight: #ebe2fc;
+}
+.customer-nav-link[data-topic="bookings"] {
+  --nav-ink: #22518c;
+  --nav-line: #c9ddf6;
+  --nav-wash: #f1f7ff;
+  --nav-highlight: #deecff;
+}
+.customer-nav-link[data-topic="tournaments"] {
+  --nav-ink: #913e26;
+  --nav-line: #f3d1bf;
+  --nav-wash: #fff5ee;
+  --nav-highlight: #fce5d8;
+}
+.customer-header .weather-nav-trigger {
+  --nav-ink: #73500c;
+  --nav-line: #e9cd86;
+  --nav-wash: #fff8e7;
+  --nav-highlight: #fcecbf;
+}
+
+.customer-header :is(.main-nav > .customer-nav-link, .weather-nav-trigger) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 5px 11px 5px 5px;
+  border: 1px solid var(--nav-line);
+  border-radius: 13px;
+  color: var(--nav-ink);
+  background: linear-gradient(125deg, #fff, var(--nav-wash));
+  box-shadow: 0 2px 5px #24375506;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: transform .2s ease, box-shadow .24s ease, border-color .24s ease, background-color .24s ease;
+}
+
+.customer-header :is(.customer-nav-icon, .weather-nav-trigger > svg) {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 27px;
+  height: 27px;
+  border-radius: 8px;
+  background: var(--nav-highlight);
+}
+.customer-header .weather-nav-trigger > svg { padding: 4px; }
+.customer-header :is(.customer-nav-icon > svg, .customer-nav-label, .weather-nav-trigger > svg, .weather-nav-trigger > span) {
+  transition: transform .24s cubic-bezier(.2, .8, .3, 1.4);
+}
+.customer-header :is(.main-nav > .customer-nav-link[aria-current="page"], .weather-nav:has(.weather-panel:popover-open) .weather-nav-trigger) {
+  background: linear-gradient(140deg, var(--nav-highlight), var(--nav-wash));
+  border-color: color-mix(in srgb, var(--nav-ink) 43%, var(--nav-line));
+  box-shadow: inset 0 -2px color-mix(in srgb, var(--nav-ink) 15%, transparent);
+}
+.customer-header :is(.main-nav > .customer-nav-link, .weather-nav-trigger):focus-visible {
+  outline: 2px solid var(--nav-ink);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .customer-header :is(.main-nav > .customer-nav-link, .weather-nav-trigger):hover {
+    border-color: color-mix(in srgb, var(--nav-ink) 40%, var(--nav-line));
+    box-shadow: 0 5px 13px color-mix(in srgb, var(--nav-ink) 16%, transparent);
+    background: linear-gradient(125deg, var(--nav-wash), var(--nav-highlight));
+    transform: translateY(-2px);
+  }
+  .customer-header :is(.customer-nav-link:hover .customer-nav-label, .weather-nav-trigger:hover > span) {
+    animation: customer-nav-label-lift .38s cubic-bezier(.22, .72, .3, 1) both;
+  }
+  .customer-header :is(.customer-nav-link:hover .customer-nav-icon > svg, .weather-nav-trigger:hover > svg) { transform: rotate(-8deg) scale(1.08); }
+}
+@keyframes customer-nav-label-lift {
+  0% { transform: translate(0); }
+  55% { transform: translate(2px, -3px); }
+  100% { transform: translate(1px, -1px); }
+}
+
+@media (min-width: 1041px) and (max-width: 1170px) {
+  .customer-header .header-inner { gap: 15px; }
+  .customer-header .header-actions { gap: 10px; }
+  .customer-header :is(.main-nav > .customer-nav-link, .weather-nav-trigger) { gap: 5px; padding-right: 8px; font-size: 12px; }
+}
+
+@media (max-width: 1040px) {
+  .site-header.customer-header { height: 68px; }
+  .customer-header .header-inner { justify-content: space-between; }
+  .customer-header .header-actions { gap: 8px; }
+  .customer-header :is(.header-login, .account-name, .weather-desktop) { display: none; }
+  .customer-header .menu-toggle { display: inline-grid !important; }
+  .customer-header .weather-mobile { display: flex; }
+  .customer-header .main-nav {
+    display: none;
+    position: absolute;
+    inset: 100% 0 auto;
+    gap: 8px;
+    padding: 12px max(16px, calc((100% - 680px) / 2));
+    border-bottom: 1px solid #e4eaf1;
+    background: #fff;
+    box-shadow: 0 14px 26px #273b581f;
+  }
+  .customer-header .main-nav.is-open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .customer-header .main-nav > .customer-nav-link { white-space: normal; }
+  .customer-header .main-nav > .mobile-login { display: flex !important; grid-column: 1 / -1; justify-content: center; color: #1c4d72; }
+}
+
+@media (min-width: 480px) and (max-width: 700px) {
+  .customer-header .weather-mobile .weather-nav-trigger { width: auto; height: auto; padding-inline: 5px 11px; }
+  .customer-header .weather-mobile .weather-nav-trigger > span { display: inline; }
+}
+
+@media (max-width: 479px) {
+  .customer-header .weather-mobile .weather-nav-trigger { width: 40px; height: 40px; min-height: 40px; padding: 0; justify-content: center; }
+  .customer-header .weather-mobile .weather-nav-trigger > span { display: none; }
+}
+
+@media (max-width: 360px) {
+  .customer-header .header-inner { width: calc(100% - 20px); gap: 8px; }
+  .customer-header .header-actions { gap: 4px; }
+  .customer-header .brand { gap: 6px; font-size: 17px; }
+  .customer-header .brand .brand-icon { width: 30px; height: 30px; }
+  .customer-header .account-button { padding: 0; }
+  .customer-header .account-button > svg { display: none; }
+  .customer-header :is(.cart-link, .menu-toggle) { width: 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .customer-header :is(.main-nav > .customer-nav-link, .weather-nav-trigger, .weather-nav-trigger > *, .customer-nav-icon > svg, .customer-nav-label) {
+    transition: none;
+  }
+  .customer-header :is(.main-nav > .customer-nav-link:hover, .weather-nav-trigger:hover, .weather-nav-trigger:hover > *, .customer-nav-link:hover .customer-nav-icon > svg, .customer-nav-link:hover .customer-nav-label) {
+    animation: none;
+    transform: none;
+  }
+}

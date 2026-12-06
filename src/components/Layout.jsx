@@ -33,6 +33,7 @@ import BrandIcon from "./BrandIcon";
 import AIChatWidget from "./AIChatWidget";
 import WeatherForecast from "./WeatherForecast";
 import { WeatherProvider } from "./WeatherContext";
+import "./CustomerNavigation.css";
 
 export function Layout() {
   return <WeatherProvider><CustomerLayout /></WeatherProvider>;
@@ -133,7 +134,7 @@ function CustomerLayout() {
         <CheckCircle2 size={18} /><span>Đã xác nhận email. Quay lại trình duyệt đã bắt đầu đăng nhập hoặc <Link className="text-link" to="/login" onClick={() => setGoogleNotice(false)}>đăng nhập bằng Google tại đây</Link>.</span>
         <button type="button" aria-label="Đóng thông báo" onClick={() => setGoogleNotice(false)}><X size={16} /></button>
       </div>}
-      <header className="site-header">
+      <header className="site-header customer-header">
         <div className="header-inner container">
           <Link
             className="brand"
@@ -149,25 +150,28 @@ function CustomerLayout() {
             <span className="rainbow-brand">Mân Đàn.FC</span>
           </Link>
           <nav
+            id="customer-navigation"
             className={`main-nav ${menuOpen ? "is-open" : ""}`}
             aria-label="Điều hướng chính"
           >
             <NavLink
+              className="customer-nav-link"
+              data-topic="courts"
               to="/"
               end
               state={{ restoreHome: true }}
               onClick={() => setMenuOpen(false)}
             >
-              <Search size={17} /> Tìm sân
+              <span className="customer-nav-icon"><Search size={17} aria-hidden="true" /></span><span className="customer-nav-label">Tìm sân</span>
             </NavLink>
-            <NavLink to="/community" onClick={() => setMenuOpen(false)}>
-              <UsersRound size={17} /> Tìm đồng đội
+            <NavLink className="customer-nav-link" data-topic="community" to="/community" onClick={() => setMenuOpen(false)}>
+              <span className="customer-nav-icon"><UsersRound size={17} aria-hidden="true" /></span><span className="customer-nav-label">Tìm đồng đội</span>
             </NavLink>
-            <NavLink to="/bookings" onClick={() => setMenuOpen(false)}>
-              <CalendarDays size={17} /> Lịch đặt
+            <NavLink className="customer-nav-link" data-topic="bookings" to="/bookings" onClick={() => setMenuOpen(false)}>
+              <span className="customer-nav-icon"><CalendarDays size={17} aria-hidden="true" /></span><span className="customer-nav-label">Lịch đặt</span>
             </NavLink>
-            <NavLink to="/tournaments" onClick={() => setMenuOpen(false)}>
-              <Trophy size={17} /> Giải đấu
+            <NavLink className="customer-nav-link" data-topic="tournaments" to="/tournaments" onClick={() => setMenuOpen(false)}>
+              <span className="customer-nav-icon"><Trophy size={17} aria-hidden="true" /></span><span className="customer-nav-label">Giải đấu</span>
             </NavLink>
             <div className="weather-desktop"><WeatherForecast /></div>
             {!user && (
@@ -228,6 +232,7 @@ function CustomerLayout() {
               className="menu-toggle icon-button"
               onClick={() => setMenuOpen(!menuOpen)}
               aria-expanded={menuOpen}
+              aria-controls="customer-navigation"
               aria-label={menuOpen ? "Đóng menu" : "Mở menu"}
             >
               {menuOpen ? <X /> : <Menu />}
