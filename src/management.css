@@ -1,0 +1,435 @@
+.management-portal {
+  --ink: #241b36;
+  --muted: #675c75;
+  --teal: #6b46bd;
+  --teal-dark: #513194;
+  --aqua: #eee6fc;
+  --line: #e4dced;
+  --surface: #f9f6fc;
+  --mg-accent: #7048c6;
+  --mg-accent-deep: #533292;
+  --mg-lilac: #f0e9fb;
+  --mg-peach: #ffdfc9;
+  --mg-shadow: 0 10px 28px #35224e0b;
+  --mg-display: "Be Vietnam Pro", system-ui, sans-serif;
+  min-height: 100vh;
+  background: #f5f1fa;
+  color: var(--ink);
+}
+
+.management-portal :focus-visible { outline-color: #9369d7; }
+.management-portal h1,
+.management-portal h2,
+.management-portal h3 { font-family: var(--mg-display); }
+.management-portal .page-heading h1,
+.management-portal .auth-heading h1 {
+  color: var(--ink);
+  -webkit-text-fill-color: currentColor;
+  background: none;
+  font-weight: 800;
+  letter-spacing: -.05em;
+}
+.management-portal .page-heading p:not(.section-kicker),
+.management-portal .section-heading p,
+.management-portal .auth-heading p { color: var(--muted); }
+.management-portal .section-kicker { color: var(--mg-accent-deep); }
+.management-portal .muted { color: var(--muted); }
+
+.management-portal .management-shell {
+  --mg-gutter: clamp(22px, 3vw, 54px);
+  grid-template-columns: 238px minmax(0, 1fr);
+  background: radial-gradient(ellipse at top right, #f2e8ff 0%, transparent 48%), #f7f4fa;
+}
+.management-portal .management-sidebar {
+  height: 100dvh;
+  padding: 23px 15px 16px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #6a537f transparent;
+  background: radial-gradient(ellipse at 7% 0%, #3d2b5d 0%, transparent 43%), linear-gradient(170deg, #231a34, #21182d 75%, #302039);
+  color: #dfd3eb;
+}
+.management-portal .management-brand { gap: 11px; margin: 0 0 29px; padding: 4px 8px; color: #fff8ff; }
+.management-portal .management-brand b { display: block; font-size: 19px; letter-spacing: -.065em; }
+.management-portal .management-brand small { color: #d8bcee; font-family: var(--mg-display); text-transform: none; letter-spacing: .01em; }
+.management-portal .management-sidebar-content { min-height: min-content; }
+.management-portal .management-nav { gap: 17px; margin-bottom: 20px; }
+.management-nav-group { display: grid; gap: 4px; }
+.management-portal .management-nav-label { margin: 0 0 3px; padding-inline: 11px; color: #c1afd0; font-size: 11px; letter-spacing: .035em; }
+.management-portal .management-nav a {
+  position: relative;
+  min-height: 42px;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: #e0d6eb;
+  transition: background .2s, color .2s, border-color .2s;
+}
+.management-portal .management-nav a svg { flex: none; color: #c9b1e6; }
+.management-portal .management-nav a:hover { background: #f2e2ff14; color: #fff; }
+.management-portal .management-nav a.active {
+  border-color: #ad83e65e;
+  background: linear-gradient(105deg, #754eaa72, #502d6ba8);
+  color: #fff;
+}
+.management-portal .management-nav a.active::after {
+  position: absolute;
+  inset: 9px auto 9px 0;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: #ffc49e;
+  content: "";
+}
+.management-portal .management-nav a.active svg { color: #ffd5b9; }
+.management-portal .management-sidebar-bottom { gap: 5px; padding: 10px 0 0; border-color: #dfb6fa26; }
+.management-portal .management-sidebar-bottom :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: #dfd3eb;
+}
+.management-portal .management-sidebar-bottom :is(a, button):hover { background: #f2e2ff14; color: #fff; }
+.management-portal .management-menu-toggle { border-radius: 10px; background: #ffffff16; }
+
+.management-portal .management-topbar {
+  min-height: 70px;
+  padding: 10px var(--mg-gutter);
+  gap: 12px;
+  border-color: var(--line);
+  background: #fffcff;
+}
+.management-portal .management-topbar .management-crumb { min-width: 0; flex-direction: row; align-items: center; gap: 8px; }
+.management-portal .management-crumb span { color: var(--muted); font-size: 12px; }
+.management-portal .management-crumb svg { color: #8b789e; flex: none; }
+.management-portal .management-crumb strong { color: var(--ink); font-size: 12px; }
+.management-portal .management-top-actions { gap: 10px; }
+.management-portal .management-account { min-width: 0; padding: 4px 5px 4px 7px; border-radius: 12px; }
+.management-portal .management-account:hover { background: var(--mg-lilac); }
+.management-portal .management-account .avatar { background: var(--mg-lilac); color: var(--mg-accent-deep); }
+.management-portal .management-account small { color: var(--muted); }
+.management-portal .management-weather .weather-nav-trigger,
+.management-portal .management-notification-bell { border-color: var(--line); background: #f6effb; color: var(--mg-accent-deep); }
+.management-portal .management-notification-bell:is(:hover, [aria-expanded="true"]) { border-color: #b99bdf; background: #eadcf9; }
+.management-portal .weather-panel { border-color: #e2d4ee; background: #fcf8fe; }
+.management-portal .weather-panel-header { background: linear-gradient(112deg, #3e2759, #6e4293); }
+.management-portal .location-prompt { border-color: var(--line); box-shadow: 0 18px 44px #3c235a36; }
+.management-portal .location-prompt-icon { background: var(--mg-lilac); color: var(--mg-accent-deep); }
+.management-portal .location-prompt-primary { background: var(--mg-accent); }
+.management-portal .location-prompt-primary:hover:not(:disabled) { background: var(--mg-accent-deep); }
+.management-portal .management-content { padding: 0 var(--mg-gutter) 42px; }
+.management-portal .management-content .container { max-width: 1510px; }
+.management-portal .management-content .narrow-page { max-width: 780px; }
+.management-portal .management-content .page-space { padding-top: 30px; }
+.management-portal .management-content .page-heading { margin-bottom: 22px; }
+.management-portal .management-content .page-heading h1 { margin-bottom: 8px; font-size: clamp(27px, 2.7vw, 42px); }
+.management-portal .management-content .page-heading > p { max-width: 76ch; line-height: 1.6; }
+.management-portal .owner-header-actions { flex-wrap: wrap; }
+.management-portal .schedule-toolbar { max-width: 100%; }
+
+.management-portal :is(.panel, .stat-card, .owner-court, .empty-state) {
+  border-color: var(--line);
+  border-radius: 16px;
+  background-color: #fff;
+  box-shadow: var(--mg-shadow);
+}
+.management-portal .empty-state { color: var(--muted); }
+.management-portal .empty-icon { background: var(--mg-lilac); color: var(--mg-accent-deep); }
+.management-portal .stat-card { border-top: 3px solid #c1a2ef; }
+.management-portal .stat-card:nth-child(3n + 2) { border-top-color: #e5a887; }
+.management-portal .stat-card:nth-child(3n) { border-top-color: #b4adda; }
+.management-portal .stat-card p { color: var(--muted); }
+.management-portal :is(.stat-card strong, .management-table-heading h2) { color: var(--ink); }
+.management-portal .stat-icon { background: #efe5fa; color: #65449c; }
+.management-portal .stat-card:nth-child(3n + 2) .stat-icon { background: #fbe9df; color: #985035; }
+.management-portal :is(.management-stat-link, .revenue-shortcut-card, .tournament-catalog-card) { transition: transform .2s, box-shadow .2s, border-color .2s; }
+.management-portal :is(.management-stat-link, .revenue-shortcut-card, .tournament-catalog-card):hover {
+  transform: translateY(-2px);
+  border-color: #b99ade;
+  box-shadow: 0 14px 32px #583b7720;
+}
+.management-portal .revenue-shortcut-card { background: linear-gradient(110deg, #fff, #f4ebfc); }
+.management-portal .revenue-shortcut-left :is(p, strong) { color: var(--muted); }
+.management-portal .revenue-shortcut-left b { color: var(--mg-accent-deep); }
+
+.management-portal .button { border-radius: 10px; }
+.management-portal .button-primary { border-color: transparent; background: linear-gradient(115deg, #6942b9, #573394); color: #fff; box-shadow: 0 4px 10px #56319925; }
+.management-portal .button-primary:hover:not(:disabled) { background: #4d2b88; }
+.management-portal .button-secondary { border-color: #ded1e9; background: #fff; color: #543780; }
+.management-portal .button-secondary:hover:not(:disabled) { border-color: #b99ade; background: #f5edfc; }
+.management-portal :is(.text-link, .back-link):not(.danger-text) { color: var(--mg-accent-deep); }
+.management-portal :is(.text-link, .back-link):not(.danger-text):hover { color: #6937ad; }
+.management-portal :is(.field input, .field select, .field textarea) { border-color: #ddd2e7; background-color: #fdfbff; }
+.management-portal :is(.field input, .field select, .field textarea):focus { border-color: #9567d1; }
+.management-portal .field :is(label, span:first-child) { color: #4d3e62; }
+.management-portal .management-cell-sub,
+.management-portal .management-table-heading span { color: var(--muted); }
+.management-portal .table-scroll th { background: #f5effa; color: #5e4976; }
+.management-portal .table-scroll :is(th, td) { border-color: #eee7f3; }
+.management-portal .table-scroll tr:hover td { background: #fcf8ff; }
+.management-portal .managed-order { border-color: #e5d9ef; background: linear-gradient(110deg, #fdfaff, #fff 55%); }
+.management-portal :is(.managed-order-title, .managed-order-caption, .managed-order-customer) { color: #554668; }
+.management-portal .managed-order-slot { background: #f4ecfb; color: #583e7d; }
+.management-portal .booking-code-pill { background: #412d5a; color: #fff; }
+.management-portal .owner-court { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 15px; }
+.management-portal .owner-court .owner-court-visual { width: 100%; height: 88px; }
+.management-portal .owner-court .court-art { background: linear-gradient(135deg, #43325f, #744ca1, #a16eac); }
+.management-portal .owner-court-info { min-width: 0; overflow-wrap: anywhere; }
+.management-portal .owner-court .category-text { color: var(--mg-accent-deep); }
+.management-portal .owner-court-info strong { color: var(--ink); }
+.management-portal .owner-court-info :is(p, small) { color: var(--muted); }
+.management-portal .owner-tab.active { border-color: #d5bee9; background: #f0e6fa; color: var(--mg-accent-deep); }
+.management-portal .matrix-scroll { border-color: var(--line); }
+.management-portal .matrix-table :is(th, td) { border-color: #f0e8f5; }
+.management-portal .matrix-table thead th { background: #f6effb; color: #5e4775; }
+.management-portal .matrix-table .matrix-sticky { background: #f2eaf9; color: #4c3a65; }
+.management-portal .matrix-cell:not(.booked, .locked, .tournament-reserved) { border-color: #e7dbf2; }
+.management-portal .matrix-cell.selected { border-color: #744abf; background: #744abf; color: #fff; }
+.management-portal .slot-legend i.selected { border-color: #744abf; background: #744abf; }
+.management-portal .slot-live-clock { color: var(--mg-accent-deep); }
+.management-portal .owner-lock-bar { background: #f4ebfb; border-color: var(--line); color: #62418e; }
+.management-portal .schedule-toolbar :is(input, select) { min-width: 0; max-width: 100%; border-color: var(--line); color: #4d3669; background-color: #fff; }
+.management-portal .dialog { border-color: #e4d8ee; color: var(--ink); box-shadow: 0 22px 80px #29144047; }
+.management-portal .dialog::backdrop { background: #20152f91; }
+
+.management-portal .management-feature {
+  display: flex;
+  align-items: center;
+  min-height: clamp(220px, 23vw, 320px);
+  padding: clamp(21px, 4vw, 54px);
+  border: 1px solid #5e4577;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 76% 75%, #9d624f82, transparent 42%), linear-gradient(118deg, #2b1c42, #3e255b 60%, #52304d);
+  box-shadow: 0 12px 34px #34205424;
+}
+.management-portal .management-feature::after { background: linear-gradient(90deg, #2d1b3f 0%, #2d1b3fe8 34%, #3521435c 66%, transparent 90%); }
+.management-portal .management-feature > img { top: -38%; right: 3%; height: 178%; }
+.management-portal .management-feature h2 { max-width: 19ch; font-size: clamp(23px, 3vw, 42px); font-weight: 800; line-height: 1.13; letter-spacing: -.045em; text-wrap: balance; background-image: linear-gradient(100deg, #fff8ff 25%, #ffd6b6); }
+.management-portal .management-feature-copy p { max-width: 39ch; color: #f1e5f7; margin: 12px 0 20px; }
+.management-portal .management-feature-copy a,
+.management-portal .tournament-hero-link { padding: 10px 14px; border-radius: 9px; color: #462a3a; background: #ffdbbd; }
+.management-portal .management-feature-copy a:hover,
+.management-portal .tournament-hero-link:hover { background: #ffebda; color: #462a3a; text-decoration: none; }
+
+.management-portal .tournament-hero {
+  border-color: #624577;
+  background: linear-gradient(90deg, #291a41 0%, #341d4afb 25%, #57326280 66%, #51354a3a), url("/images/tournament-stadium.jpg") right center / cover no-repeat #331e45;
+  box-shadow: var(--mg-shadow);
+}
+.management-portal .tournament-hero h1 { letter-spacing: -.055em; }
+.management-portal .tournament-hero p { color: #f5eafa; }
+.management-portal .tournament-catalog .tournament-catalog-card { border-top-color: #bb9fe4; }
+.management-portal .tournament-overview-stats > div { border-color: var(--line); background: #fff; }
+.management-portal .tournament-stat-icon { background: #f0e5fa; color: #63419b; }
+.management-portal .tournament-stat-icon.is-blue { background: #eae9fc; color: #5146a3; }
+.management-portal .tournament-stat-icon.is-green { background: #e3f3ea; color: #2b7656; }
+.management-portal :is(.tournament-list-count, .tournament-filter button[aria-pressed="true"]) { border-color: #ddc8f2; background: #f0e6fb; color: #5a378e; }
+.management-portal :is(.tournament-filter-bar, .tournament-empty, .tournament-status-filter select) { border-color: var(--line); }
+
+.management-portal :is(.management-auth, .mgmt-forgot, .management-auth-main, .mgmt-forgot-main) { background: #f6f0fa; }
+.management-portal .management-auth-visual {
+  background: linear-gradient(165deg, #2f1c47ed, #31204b65 53%, #28183af5), url("/images/court-hero.jpg") center / cover;
+}
+.management-portal .mgmt-forgot-visual { background-image: linear-gradient(135deg, #251831, #442858, #633f78, #402442); }
+.management-portal :is(.management-auth-line, .mgmt-forgot-accent) { background: #ffc498; }
+.management-portal .mgmt-forgot-orb-a { background: radial-gradient(circle, #c194ef, transparent 72%); }
+.management-portal .mgmt-forgot-orb-b { background: radial-gradient(circle, #e7a275, transparent 71%); }
+.management-portal .management-auth-brand b { background: none; -webkit-text-fill-color: #fff5ff; animation: none; }
+.management-portal .management-auth-copy :is(h2, p) { color: #fff7ff; }
+.management-portal .management-auth-copy h2 { background-image: linear-gradient(105deg, #fff8ff, #ffd7b9); }
+.management-portal :is(.management-auth-card, .mgmt-forgot-card) { border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--mg-shadow); }
+.management-portal :is(.management-auth-card, .mgmt-forgot-card) .auth-mark { background: var(--mg-lilac); color: var(--mg-accent-deep); box-shadow: none; animation: none; }
+.management-portal :is(.management-auth-card, .mgmt-forgot-card) .password-field button { color: #70518f; }
+.management-portal .mgmt-forgot-card :is(.forgot-step.active, .otp-email-pill, .otp-boxes .otp-box.is-filled) { background: #f3e9fc; border-color: #d9c3ee; color: #5b388c; }
+.management-portal .mgmt-forgot-card :is(.forgot-step.active, .forgot-step.done) .forgot-step-dot { background: #724bbb; color: #fff; }
+
+.management-portal :is(.management-notification-panel, .management-notification-toast) { border-color: #e1d2ec; box-shadow: 0 18px 48px #3e235236; }
+.management-portal .management-notification-heading { border-color: #eee4f5; background: #fcf8ff; }
+.management-portal :is(.management-notification-heading strong, .management-notification-copy strong, .management-notification-toast-main strong) { color: var(--ink); }
+.management-portal :is(.management-notification-heading span, .management-notification-copy > span, .management-notification-copy small, .management-notification-toast-main small) { color: var(--muted); }
+.management-portal :is(.management-notification-heading button, .management-notification-more, .management-notification-toast-main) { color: var(--mg-accent-deep); }
+.management-portal .management-notification-item { border-color: #f0e8f5; }
+.management-portal .management-notification-item:is(.is-unread, :hover) { background: #f7effc; }
+.management-portal .management-notification-icon.booking_created { background: #efe4fb; color: #6844a8; }
+.management-portal .management-notification-dot { background: #8251c5; }
+
+.management-portal .rev-header {
+  position: relative;
+  display: grid;
+  gap: 19px;
+  margin-bottom: 19px;
+  padding: clamp(17px, 2.6vw, 34px);
+  border: 1px solid #e3d5ed;
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 100% 0%, #ffe5d4, transparent 52%), linear-gradient(112deg, #fff 20%, #f2e7fe);
+  box-shadow: var(--mg-shadow);
+}
+.management-portal .rev-header .page-heading { margin: 0; }
+.management-portal .rev-controls { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 10px; }
+.management-portal .rev-segmented,
+.management-portal .rev-mode-tabs,
+.management-portal .rev-tx-filters { max-width: 100%; flex-wrap: wrap; border-radius: 11px; border-color: #e4d7f1; background: #f0e8f8; }
+.management-portal :is(.rev-segmented, .rev-mode-tabs, .rev-tx-filters) button { border-radius: 8px; color: #5e4b73; }
+.management-portal :is(.rev-segmented, .rev-mode-tabs, .rev-tx-filters) button.active { background: #fff; color: #56328e; box-shadow: 0 2px 5px #5d397c23; }
+.management-portal :is(.rev-segmented, .rev-mode-tabs, .rev-tx-filters) button:hover { color: #50307e; }
+.rev-court-filter { position: relative; min-width: 0; }
+.rev-court-filter svg { position: absolute; inset: 50% 12px auto auto; transform: translateY(-50%); color: #78549e; pointer-events: none; }
+.management-portal .rev-court-select { appearance: none; min-height: 40px; width: 100%; padding-inline: 12px 33px; border-radius: 10px; border-color: #dfd2ea; color: #4c385f; text-overflow: ellipsis; }
+.management-portal .rev-export-btn { height: 100%; min-height: 40px; }
+.management-portal .rev-kpi-grid { gap: 14px; }
+.management-portal .rev-kpi-card {
+  position: relative;
+  min-width: 0;
+  min-height: 151px;
+  padding: clamp(13px, 1.45vw, 21px);
+  gap: 12px;
+  overflow: hidden;
+  border-color: #e4d8f0;
+  border-radius: 16px;
+  background: linear-gradient(155deg, #f0e5fc, #fff 73%);
+  box-shadow: var(--mg-shadow);
+}
+.management-portal .rev-kpi-card:nth-child(3) { border-color: #f0dcd0; background: linear-gradient(155deg, #fbe9df, #fff 74%); }
+.management-portal .rev-kpi-card:nth-child(4) { background: linear-gradient(155deg, #eae8fa, #fff 76%); }
+.management-portal .rev-kpi-card:hover { box-shadow: 0 12px 30px #4a276918; }
+.management-portal .rev-kpi-hero {
+  border-color: #714ca1;
+  background: radial-gradient(ellipse at 100% 100%, #9a5eb1, transparent 69%), linear-gradient(125deg, #392254, #6843a0);
+  box-shadow: 0 12px 24px #58327d38;
+}
+.management-portal .rev-kpi-hero:hover { box-shadow: 0 13px 29px #5a338c54; }
+.management-portal .rev-kpi-hero::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  opacity: .42;
+  background: radial-gradient(ellipse at bottom right, #f6b088, transparent 57%);
+  animation: mg-card-glow 5s ease-in-out infinite alternate;
+}
+.management-portal .rev-kpi-hero > * { position: relative; z-index: 1; }
+.management-portal .rev-kpi-top { flex-wrap: wrap; }
+.management-portal .rev-kpi-label { color: #5d4971; letter-spacing: .025em; }
+.management-portal .rev-kpi-hero .rev-kpi-label { color: #ffe2cf; }
+.management-portal .rev-kpi-hero .rev-kpi-foot span { color: #f5e7fc; }
+.management-portal .rev-trend-pill.is-light { color: #fff4ec; background: #ffffff24; }
+.management-portal .rev-kpi-val { font-size: clamp(20px, 2.15vw, 33px); color: #2d2140; letter-spacing: -.055em; overflow-wrap: anywhere; }
+.management-portal .rev-kpi-hero .rev-kpi-val { color: #fff; }
+.management-portal .rev-kpi-foot span { color: var(--muted); }
+.rev-collection-ring {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(var(--mg-peach) var(--rate), #fff4 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+}
+.management-portal .rev-kpi-foot .rev-sparkline { width: clamp(48px, 6.2vw, 91px); flex-shrink: 1; }
+.management-portal .rev-icon-pill.indigo { background: #e5d7fa; color: #633fa7; }
+.management-portal .rev-icon-pill.orange { background: #f9ddcd; color: #a24527; }
+.management-portal .rev-icon-pill.violet { background: #e5ddfa; color: #5d439d; }
+.management-portal .rev-mini-bar { height: 6px; background: #eae0f6; }
+.management-portal .rev-mini-bar i { background: linear-gradient(90deg, #7348c1, #b797e6); }
+.management-portal :is(.rev-mini-bar i, .rev-health-bar .paid, .rev-leader-fill) {
+  transform-origin: left;
+  animation: mg-metric-in .78s cubic-bezier(.2,.75,.2,1) both;
+  transition: width .38s ease;
+}
+.management-portal .rev-leader-fill { background: linear-gradient(90deg, var(--rank-color), color-mix(in srgb, var(--rank-color), white 38%)); }
+.management-portal .rev-leader-track { background: #f1eaf7; }
+.management-portal .rev-leader-metrics span,
+.management-portal .rev-card-head p,
+.management-portal .chart-head p,
+.management-portal .rev-health-meta { color: var(--muted); }
+.management-portal .rev-health-head h3 { color: var(--ink); }
+.management-portal .rev-health-head strong { color: #26745f; }
+.management-portal .rev-health-bar { background: #fbe5d2; }
+.management-portal .rev-health-bar .paid { background: linear-gradient(90deg, #26745f, #55b797); }
+.management-portal :is(.rev-badge-soft, .rev-peak-pill, .sport-pct-pill) { border-color: #decef2; background: #f1e8fa; color: #573581; }
+.management-portal .rev-hero-grid { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 15px; }
+.management-portal .rev-secondary-grid { gap: 15px; }
+.management-portal .chart-card { min-width: 0; padding: clamp(14px, 1.8vw, 24px); }
+.management-portal .rev-card-head h2 { color: var(--ink); font-size: clamp(16px, 1.5vw, 21px); }
+.management-portal .rev-hero-canvas { height: clamp(232px, 25vw, 340px); }
+.management-portal .rev-doughnut-box { height: 168px; }
+.management-portal .sport-legend-row { border-color: #eee6f4; }
+.management-portal .rev-shift-item { border-color: #eadef3; background: #faf6fc; }
+.management-portal .rev-shift-item small { color: var(--muted); }
+
+.management-portal .ai-chat-widget.is-management .ai-chat-panel { background: #fffaf8; border-color: #e5c9cf; box-shadow: 0 20px 54px #5a2b5242; }
+.management-portal .ai-chat-widget.is-management .ai-chat-header {
+  border-color: #81434e;
+  background: linear-gradient(110deg, #4b253a, #74394d, #985239, #4b253a);
+  background-size: 210% 100%;
+}
+.management-portal .ai-chat-widget.is-management .ai-chat-heading { color: #fff; }
+.management-portal .ai-chat-widget.is-management .ai-chat-heading span { color: #ffe4d4; }
+.management-portal .ai-chat-widget.is-management .ai-chat-close { background: #ffffff26; color: #fff; }
+.management-portal .ai-chat-widget.is-management :is(.ai-chat-message.is-user p, .ai-chat-composer button) { background: #874633; color: #fff; }
+.management-portal .ai-chat-widget.is-management :is(.ai-chat-message-icon, .ai-chat-message:not(.is-user) p, .ai-chat-thinking) { background: #f9eae4; color: #603d43; }
+.management-portal .ai-chat-widget.is-management .ai-chat-thinking > span:not(.sr-only) { background: #ac603f; }
+.management-portal .ai-chat-widget.is-management .ai-chat-composer { border-color: #f1dedb; }
+.management-portal .ai-chat-widget.is-management .ai-chat-composer textarea:focus { border-color: #b46e55; outline-color: #d7947b55; }
+.management-portal .ai-chat-widget.is-management .ai-chat-launcher { border-color: #f1c9b7; box-shadow: 0 8px 24px #9c503e40, 0 0 0 5px #efad9633; }
+.management-portal .ai-chat-widget.is-management .ai-chat-launcher::after { border-color: #c47f5f; }
+.management-portal .ai-chat-widget.is-management :is(.ai-manage-card, .ai-manage-card dl div) { border-color: #e9dcef; color: #594771; }
+.management-portal .ai-chat-widget.is-management :is(.ai-manage-card > strong, .ai-manage-card dd) { color: #563182; }
+.management-portal .ai-chat-widget.is-management .ai-manage-slots span { background: #f1e7fb; color: #5d3c86; }
+
+@keyframes mg-card-glow { to { opacity: .74; } }
+@keyframes mg-metric-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+@media (max-width: 1180px) {
+  .management-portal .management-shell { grid-template-columns: 203px minmax(0, 1fr); }
+  .management-portal .rev-hero-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 900px) {
+  .management-portal .management-shell { display: block; --mg-gutter: clamp(16px, 4vw, 28px); }
+  .management-portal .management-sidebar { position: relative; height: auto; max-height: none; padding: 10px var(--mg-gutter); overflow: visible; }
+  .management-portal .management-sidebar-head { display: flex; align-items: center; justify-content: space-between; }
+  .management-portal .management-brand { margin: 0; padding: 4px 2px; }
+  .management-portal .management-menu-toggle { display: grid; place-items: center; width: 42px; height: 42px; }
+  .management-portal .management-sidebar-content { display: none; padding: 15px 0 3px; }
+  .management-portal .management-sidebar-content.is-open { display: flex; }
+  .management-portal .management-nav { gap: 12px; margin-bottom: 10px; }
+  .management-portal .management-topbar { min-height: 63px; }
+  .management-portal .location-prompt { top: max(135px, env(safe-area-inset-top)); }
+  .management-portal .management-content .page-space { padding-top: 23px; }
+  .management-portal .rev-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 620px) {
+  .management-portal .management-topbar .management-crumb { align-items: flex-start; flex-direction: column; gap: 3px; }
+  .management-portal .management-crumb svg { display: none; }
+  .management-portal .management-account { padding: 4px 0; }
+  .management-portal .management-account > div { display: none; }
+  .management-portal .management-top-actions { gap: 8px; }
+  .management-portal .management-feature-copy { max-width: 83%; }
+  .management-portal .management-feature > img { right: -45px; }
+  .management-portal .management-feature::after { background: linear-gradient(90deg, #2d1b3ffa, #2d1b3fce 62%, #35214346); }
+  .management-portal .owner-court { grid-template-columns: 70px minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .management-portal .owner-court .owner-court-visual { height: 71px; }
+  .management-portal .owner-court-actions { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: wrap; }
+  .management-portal .rev-controls { grid-template-columns: minmax(0, 1fr) max-content; }
+  .management-portal .rev-segmented { grid-column: 1 / -1; justify-content: space-between; }
+  .management-portal .rev-segmented button { padding-inline: 8px; }
+  .management-portal .rev-kpi-grid { gap: 9px; }
+  .management-portal .rev-kpi-card { min-height: 141px; padding: 12px; gap: 8px; }
+  .management-portal .rev-kpi-label { font-size: 10px; min-width: 0; }
+  .management-portal .rev-icon-pill { width: 24px; height: 24px; border-radius: 8px; flex: none; }
+  .management-portal .rev-kpi-card:not(.rev-kpi-hero) .rev-kpi-top { flex-wrap: nowrap; }
+  .management-portal .rev-kpi-foot .rev-sparkline { display: none; }
+  .management-portal .rev-collection-ring { width: 22px; height: 22px; }
+  .management-portal .rev-trend-pill { font-size: 10px; }
+  .management-portal .rev-export-btn { padding-inline: 9px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .management-portal .rev-kpi-hero::after,
+  .management-portal :is(.rev-mini-bar i, .rev-health-bar .paid, .rev-leader-fill) { animation: none; transition: none; }
+  .management-portal :is(.management-stat-link, .revenue-shortcut-card, .tournament-catalog-card):hover { transform: none; }
+}

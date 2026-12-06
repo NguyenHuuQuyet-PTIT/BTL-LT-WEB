@@ -27,7 +27,7 @@ function useAdminData(path, page = 1, refresh = 0) {
 }
 
 function PageHeading({ title, children }) {
-  return <div className="page-heading"><p className="section-kicker">QUẢN TRỊ HỆ THỐNG</p><h1>{title}</h1><p>{children}</p></div>;
+  return <div className="page-heading"><h1>{title}</h1><p>{children}</p></div>;
 }
 
 function LoadState({ data, error }) {

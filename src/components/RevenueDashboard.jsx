@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Chart from "chart.js/auto";
 import {
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   Download,
   Sparkles,
@@ -21,22 +22,42 @@ const RANGE_OPTIONS = [
 ];
 
 const SPORT_COLOR_MAP = {
-  "Bóng rổ": "#f97316",
-  "Bóng đá": "#10b981",
-  "Cầu lông": "#3b82f6",
-  Tennis: "#eab308",
-  Pickleball: "#8b5cf6",
+  "Bóng rổ": "#d07042",
+  "Bóng đá": "#278878",
+  "Cầu lông": "#7251cf",
+  Tennis: "#c23c73",
+  Pickleball: "#4979bb",
 };
-const FALLBACK_COLORS = ["#ec4899", "#06b6d4", "#14b8a6", "#f43f5e"];
-const LEADER_GRADIENTS = [
-  "linear-gradient(90deg, #2563eb 0%, #38bdf8 100%)",
-  "linear-gradient(90deg, #ea580c 0%, #fb923c 100%)",
-  "linear-gradient(90deg, #7c3aed 0%, #a78bfa 100%)",
-  "linear-gradient(90deg, #059669 0%, #34d399 100%)",
-  "linear-gradient(90deg, #db2777 0%, #f472b6 100%)",
-  "linear-gradient(90deg, #0284c7 0%, #22d3ee 100%)",
-];
-const SHIFT_COLORS = ["#38bdf8", "#f59e0b", "#6366f1", "#10b981"];
+const FALLBACK_COLORS = ["#8a549e", "#487f91", "#bf655d", "#a47834"];
+const LEADER_COLORS = ["#7958d3", "#cb704a", "#b4578d", "#328475", "#507fb6", "#9b6d38"];
+const SHIFT_COLORS = ["#a084e2", "#e49466", "#8059cd", "#523886"];
+const axisColor = "#6e627d";
+const gridColor = "#eee8f3";
+const tooltipColor = "#292037";
+
+function chartMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? false
+    : { duration: 740, easing: "easeOutQuart" };
+}
+
+const chartGuide = {
+  id: "revenueGuide",
+  beforeDatasetsDraw(chart) {
+    const active = chart.getActiveElements()[0];
+    if (!active) return;
+    const { ctx, chartArea, scales } = chart;
+    const x = scales.x.getPixelForValue(active.index);
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = "#ac91e3";
+    ctx.moveTo(x, chartArea.top);
+    ctx.lineTo(x, chartArea.bottom);
+    ctx.stroke();
+    ctx.restore();
+  },
+};
 
 const PAY_BADGES = {
   unpaid: { text: "Chưa thanh toán", cls: "unpaid" },
@@ -168,10 +189,14 @@ export function RevenueDashboard({
   const sportCanvasRef = useRef(null);
   const shiftCanvasRef = useRef(null);
 
-  const paddedDaily = buildPaddedDailySeries(data?.dailySeries || []);
-  const sportBreakdown = data?.sportBreakdown || [];
+  // Identical polling results keep the charts and their hover state in place.
+  const dailyJson = JSON.stringify(data?.dailySeries || []);
+  const sportsJson = JSON.stringify(data?.sportBreakdown || []);
+  const shiftsJson = JSON.stringify(data?.shiftBreakdown || []);
+  const paddedDaily = useMemo(() => buildPaddedDailySeries(JSON.parse(dailyJson)), [dailyJson]);
+  const sportBreakdown = useMemo(() => JSON.parse(sportsJson), [sportsJson]);
   const courtBreakdown = (data?.courtBreakdown || []).slice(0, 6);
-  const shiftBreakdown = data?.shiftBreakdown || [];
+  const shiftBreakdown = useMemo(() => JSON.parse(shiftsJson), [shiftsJson]);
   const recentBookings = data?.recent || [];
 
   const totalRevenue = Number(data?.estimatedRevenue || 0);
@@ -198,12 +223,12 @@ export function RevenueDashboard({
     if (!heroCanvasRef.current || !paddedDaily.length) return;
     const ctx = heroCanvasRef.current.getContext("2d");
     const barGrad = ctx.createLinearGradient(0, 0, 0, 290);
-    barGrad.addColorStop(0, "rgba(37, 99, 235, 0.94)");
-    barGrad.addColorStop(1, "rgba(56, 189, 248, 0.55)");
+    barGrad.addColorStop(0, "#7652d3");
+    barGrad.addColorStop(1, "#c1abf2");
 
     const areaGrad = ctx.createLinearGradient(0, 0, 0, 290);
-    areaGrad.addColorStop(0, "rgba(13, 148, 136, 0.34)");
-    areaGrad.addColorStop(1, "rgba(13, 148, 136, 0.0)");
+    areaGrad.addColorStop(0, "#9c76e16b");
+    areaGrad.addColorStop(1, "#9c76e100");
 
     const labels = paddedDaily.map((d) => `${d.date.slice(8, 10)}/${d.date.slice(5, 7)}`);
     const datasets = [];
@@ -211,9 +236,11 @@ export function RevenueDashboard({
       datasets.push(
         {
           type: "bar",
+          order: 1,
           label: "Doanh thu (đ)",
           data: paddedDaily.map((d) => Number(d.revenue || 0)),
           backgroundColor: barGrad,
+          hoverBackgroundColor: "#5c3aaf",
           borderRadius: { topLeft: 8, topRight: 8 },
           borderSkipped: false,
           maxBarThickness: 32,
@@ -221,12 +248,13 @@ export function RevenueDashboard({
         },
         {
           type: "line",
+          order: 0,
           label: "Số khung giờ",
           data: paddedDaily.map((d) => Number(d.bookings || 0)),
-          borderColor: "#f97316",
+          borderColor: "#cb6036",
           backgroundColor: "#ffffff",
           pointBackgroundColor: "#ffffff",
-          pointBorderColor: "#f97316",
+          pointBorderColor: "#cb6036",
           pointBorderWidth: 2.5,
           borderWidth: 2.8,
           pointRadius: 4.5,
@@ -240,12 +268,12 @@ export function RevenueDashboard({
         type: "line",
         label: "Doanh thu (đ)",
         data: paddedDaily.map((d) => Number(d.revenue || 0)),
-        borderColor: "#0d9488",
+        borderColor: "#6b46c1",
         backgroundColor: areaGrad,
         fill: true,
         borderWidth: 3,
         pointBackgroundColor: "#ffffff",
-        pointBorderColor: "#0d9488",
+        pointBorderColor: "#6b46c1",
         pointBorderWidth: 2.5,
         pointRadius: 5,
         tension: 0.36,
@@ -256,7 +284,8 @@ export function RevenueDashboard({
         type: "bar",
         label: "Số khung giờ",
         data: paddedDaily.map((d) => Number(d.bookings || 0)),
-        backgroundColor: "rgba(249, 115, 22, 0.88)",
+        backgroundColor: "#e58e62",
+        hoverBackgroundColor: "#b9522c",
         borderRadius: { topLeft: 8, topRight: 8 },
         borderSkipped: false,
         maxBarThickness: 32,
@@ -267,17 +296,17 @@ export function RevenueDashboard({
     const scales = {
       x: {
         grid: { display: false },
-        ticks: { font: { family: "Be Vietnam Pro", size: 12, weight: "500" }, color: "#475569" },
+        ticks: { maxTicksLimit: 10, font: { family: "Be Vietnam Pro", size: 11, weight: "500" }, color: axisColor },
       },
       y: {
         position: "left",
         beginAtZero: true,
         border: { display: false },
-        grid: { color: "#eef2f6" },
+        grid: { color: gridColor },
         ticks: {
           padding: 6,
           font: { family: "Be Vietnam Pro", size: 11 },
-          color: "#64748b",
+          color: axisColor,
           ...(chartMode === "bookings"
             ? { stepSize: 1, precision: 0 }
             : { callback: (v) => formatCompactMoney(v) }),
@@ -296,7 +325,7 @@ export function RevenueDashboard({
           stepSize: 1,
           precision: 0,
           font: { family: "Be Vietnam Pro", size: 11, weight: "600" },
-          color: "#ea580c",
+          color: "#a84926",
         },
       };
     }
@@ -304,9 +333,11 @@ export function RevenueDashboard({
     const chart = new Chart(ctx, {
       type: chartMode === "revenue" ? "line" : "bar",
       data: { labels, datasets },
+      plugins: [chartGuide],
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: chartMotion(),
         layout: { padding: { left: 4, right: 14, top: 6, bottom: 2 } },
         interaction: { mode: "index", intersect: false },
         plugins: {
@@ -317,12 +348,13 @@ export function RevenueDashboard({
               boxWidth: 10,
               padding: 14,
               usePointStyle: true,
-              color: "#334155",
+              sort: (left, right) => left.datasetIndex - right.datasetIndex,
+              color: axisColor,
               font: { family: "Be Vietnam Pro", size: 12, weight: "600" },
             },
           },
           tooltip: {
-            backgroundColor: "#0f172a",
+            backgroundColor: tooltipColor,
             padding: 12,
             cornerRadius: 10,
             callbacks: {
@@ -338,7 +370,7 @@ export function RevenueDashboard({
       },
     });
     return () => chart.destroy();
-  }, [data?.dailySeries, chartMode]);
+  }, [paddedDaily, chartMode]);
 
   useEffect(() => {
     if (!sportCanvasRef.current || !sportBreakdown.length) return;
@@ -353,18 +385,20 @@ export function RevenueDashboard({
             backgroundColor: sportBreakdown.map((s, idx) => getSportColor(s.sport, idx)),
             borderWidth: 3,
             borderColor: "#ffffff",
-            hoverOffset: 5,
+            borderRadius: 4,
+            hoverOffset: 7,
           },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: chartMotion(),
         cutout: "72%",
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: "#0f172a",
+            backgroundColor: tooltipColor,
             padding: 10,
             cornerRadius: 10,
             callbacks: {
@@ -379,7 +413,7 @@ export function RevenueDashboard({
       },
     });
     return () => chart.destroy();
-  }, [data?.sportBreakdown, totalRevenue]);
+  }, [sportBreakdown, totalRevenue]);
 
   useEffect(() => {
     if (!shiftCanvasRef.current || !shiftBreakdown.some((s) => s.bookings > 0)) return;
@@ -392,7 +426,7 @@ export function RevenueDashboard({
         if (!meta?.data?.length) return;
         c.save();
         c.font = "600 11px 'Be Vietnam Pro', sans-serif";
-        c.fillStyle = "#0f172a";
+        c.fillStyle = tooltipColor;
         c.textAlign = "center";
         c.textBaseline = "bottom";
         meta.data.forEach((bar, idx) => {
@@ -420,11 +454,12 @@ export function RevenueDashboard({
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: chartMotion(),
         layout: { padding: { top: 22, left: 4, right: 8 } },
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: "#0f172a",
+            backgroundColor: tooltipColor,
             padding: 12,
             cornerRadius: 10,
             callbacks: {
@@ -442,16 +477,16 @@ export function RevenueDashboard({
         scales: {
           x: {
             grid: { display: false },
-            ticks: { font: { family: "Be Vietnam Pro", size: 12, weight: "600" }, color: "#334155" },
+            ticks: { font: { family: "Be Vietnam Pro", size: 12, weight: "600" }, color: axisColor },
           },
           y: {
             beginAtZero: true,
             grace: "18%",
             border: { display: false },
-            grid: { color: "#eef2f6" },
+            grid: { color: gridColor },
             ticks: {
               font: { family: "Be Vietnam Pro", size: 11 },
-              color: "#64748b",
+              color: axisColor,
               callback: (v) => formatCompactMoney(v),
             },
           },
@@ -460,7 +495,7 @@ export function RevenueDashboard({
       plugins: [valueLabels],
     });
     return () => chart.destroy();
-  }, [data?.shiftBreakdown]);
+  }, [shiftBreakdown]);
 
   const dailyRevSpark = paddedDaily.map((d) => Number(d.revenue || 0));
   const dailySlotSpark = paddedDaily.map((d) => Number(d.bookings || 0));
@@ -468,14 +503,11 @@ export function RevenueDashboard({
     paddedDaily.length > 0 || courtBreakdown.length > 0 || sportBreakdown.length > 0;
 
   return (
-    <div className="container page-space page-enter">
+    <div className="container page-space page-enter revenue-page">
       <div className="rev-header">
         <div className="page-heading">
-          <p className="section-kicker">{admin ? "PHÂN TÍCH TÀI CHÍNH HỆ THỐNG" : "DOANH THU CHỦ SÂN"}</p>
           <h1>Trung tâm doanh thu</h1>
-          <p>
-            Chỉ tính các lịch đã xác nhận và còn hiệu lực; lịch đã hủy và giữ chỗ chờ thanh toán không được tính vào doanh thu.
-          </p>
+          <p>{admin ? "Báo cáo từ các lịch đã xác nhận trên toàn hệ thống." : "Báo cáo từ các lịch đã xác nhận tại sân của bạn."}</p>
         </div>
 
         <div className="rev-controls">
@@ -485,13 +517,14 @@ export function RevenueDashboard({
                 key={opt.value}
                 type="button"
                 className={range === opt.value ? "active" : ""}
+                aria-pressed={range === opt.value}
                 onClick={() => onRangeChange(opt.value)}
               >
                 {opt.label}
               </button>
             ))}
           </div>
-          <select
+          <div className="rev-court-filter"><select
             className="rev-court-select"
             aria-label="Lọc theo sân"
             value={courtId}
@@ -503,7 +536,7 @@ export function RevenueDashboard({
                 {c.name}{c.active === false ? " (đã ẩn)" : ""}
               </option>
             ))}
-          </select>
+          </select><ChevronDown size={16} aria-hidden="true" /></div>
           <button
             type="button"
             className="button button-secondary rev-export-btn"
@@ -532,7 +565,7 @@ export function RevenueDashboard({
               <strong className="rev-kpi-val rev-num">{money(paidRevenue)}</strong>
               <div className="rev-kpi-foot">
                 <span>{paidBookings} khung đã đối soát</span>
-                <Sparkline values={dailyRevSpark} color="#5eead4" fillIdPrefix="hero" />
+                <span className="rev-collection-ring" style={{ "--rate": `${collectionRate}%` }} aria-hidden="true" />
               </div>
             </article>
 
@@ -546,7 +579,7 @@ export function RevenueDashboard({
               <strong className="rev-kpi-val rev-num">{money(totalRevenue)}</strong>
               <div className="rev-kpi-foot">
                 <span>Chờ thu: {money(pendingRevenue)}</span>
-                <Sparkline values={dailyRevSpark} color="#4f46e5" fillIdPrefix="est" />
+                <Sparkline values={dailyRevSpark} color="#7956cc" fillIdPrefix="est" />
               </div>
             </article>
 
@@ -560,7 +593,7 @@ export function RevenueDashboard({
               <strong className="rev-kpi-val rev-num">{totalBookings}</strong>
               <div className="rev-kpi-foot">
                 <span>Tổng thời lượng: {formatDuration(totalBookings)}</span>
-                <Sparkline values={dailySlotSpark} color="#f97316" kind="bars" fillIdPrefix="slot" />
+                <Sparkline values={dailySlotSpark} color="#ca6c43" kind="bars" fillIdPrefix="slot" />
               </div>
             </article>
 
@@ -596,7 +629,7 @@ export function RevenueDashboard({
                   <div className="rev-card-head">
                     <div>
                       <h2>Diễn biến doanh thu &amp; lưu lượng</h2>
-                      <p>Theo dõi biến động theo ngày (tối thiểu 7 ngày gần nhất).</p>
+                      <p>Doanh thu và số khung giờ theo ngày.</p>
                     </div>
                     <div className="rev-card-tools">
                       {peakDay && Number(peakDay.revenue || 0) > 0 && (
@@ -626,7 +659,7 @@ export function RevenueDashboard({
                     </div>
                   </div>
                   <div className="rev-hero-canvas">
-                    <canvas ref={heroCanvasRef} />
+                    <canvas ref={heroCanvasRef} role="img" aria-label="Biểu đồ doanh thu và lượt đặt từng ngày" />
                   </div>
                 </section>
 
@@ -654,7 +687,7 @@ export function RevenueDashboard({
                     </div>
                   </div>
                   <div className="rev-doughnut-box">
-                    <canvas ref={sportCanvasRef} />
+                    <canvas ref={sportCanvasRef} role="img" aria-label="Tỷ trọng doanh thu theo môn thể thao" />
                     <div className="rev-doughnut-center">
                       <small>Tổng</small>
                       <strong className="rev-num">{formatCompactMoney(totalRevenue)}</strong>
@@ -698,7 +731,7 @@ export function RevenueDashboard({
                   <div className="rev-leaderboard">
                     {courtBreakdown.map((court, idx) => {
                       const rev = Number(court.revenue || 0);
-                      const barPct = Math.max(8, Math.round((rev / maxCourtRevenue) * 100));
+                      const barPct = Math.round((rev / maxCourtRevenue) * 100);
                       const sharePct = totalRevenue > 0 ? Math.round((rev / totalRevenue) * 100) : 0;
                       return (
                         <div className="rev-leader-row" key={court.courtId}>
@@ -717,7 +750,7 @@ export function RevenueDashboard({
                               className="rev-leader-fill"
                               style={{
                                 width: `${barPct}%`,
-                                background: LEADER_GRADIENTS[idx % LEADER_GRADIENTS.length],
+                                "--rank-color": LEADER_COLORS[idx % LEADER_COLORS.length],
                               }}
                             />
                           </div>
@@ -738,7 +771,7 @@ export function RevenueDashboard({
                     </span>
                   </div>
                   <div className="rev-shift-canvas">
-                    <canvas ref={shiftCanvasRef} />
+                    <canvas ref={shiftCanvasRef} role="img" aria-label="Doanh thu theo ca trong ngày" />
                   </div>
                   <div className="rev-shift-pills">
                     {shiftBreakdown.map((s, idx) => (

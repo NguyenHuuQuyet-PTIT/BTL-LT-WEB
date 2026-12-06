@@ -108,7 +108,7 @@ export default function App() {
         </div>
       }
     >
-      {APP_PORTAL === "management" ? <Routes>
+      {APP_PORTAL === "management" ? <div className="management-portal"><Routes>
         <Route index element={<Navigate to="/owner" replace />} />
         <Route path="owner/login" element={<Auth management />} />
         <Route path="owner/forgot-password" element={<ForgotPassword management />} />
@@ -149,7 +149,7 @@ export default function App() {
           </Route>
         </Route>
         <Route path="*" element={<NotFound management />} />
-      </Routes> : <Routes>
+      </Routes></div> : <Routes>
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="courts/:id" element={<CourtDetail />} />
