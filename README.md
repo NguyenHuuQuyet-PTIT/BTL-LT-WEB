@@ -67,7 +67,8 @@ Sau khi thay đổi `.env` hoặc mã backend, dừng ứng dụng bằng **Ctrl
 - **Gợi ý đặt sân ngoài trời:** hiển thị “Không nên đặt” khi dự báo có dông, mưa lớn, băng hoặc tuyết, hoặc khi xác suất mưa cao nhất trong ngày đạt 70% trở lên. Đây là ngưỡng dùng trong ứng dụng và gợi ý tính theo ngày đã chọn.
 - **Xác thực email và quên mật khẩu:** điền `SMTP_USER` bằng Gmail gửi thư và `SMTP_PASSWORD` bằng [mật khẩu ứng dụng Google](https://myaccount.google.com/apppasswords). Khách cần xác thực email hoặc số điện thoại trước khi đặt sân.
 - **Thanh toán VietQR:** điền `PAYMENT_BANK_CODE`, `PAYMENT_ACCOUNT_NO` và `PAYMENT_ACCOUNT_NAME`.
-- **Đăng nhập Google, SMS và webhook thanh toán:** cấu hình dịch vụ tương ứng và điền các biến trong `.env.example` nếu sử dụng. URI chuyển hướng Google trên máy là `http://127.0.0.1:5173/api/auth/google/callback`.
+- **Đăng nhập Google:** điền `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` và cấu hình SMTP ở trên để gửi thư xác nhận một lần. URI chuyển hướng trên máy là `http://127.0.0.1:5173/api/auth/google/callback`.
+- **SMS và webhook thanh toán:** cấu hình dịch vụ tương ứng và điền các biến trong `.env.example` nếu sử dụng.
 
 ## Tạo tài khoản admin
 

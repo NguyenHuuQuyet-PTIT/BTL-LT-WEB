@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import nodemailer from "nodemailer";
 import { httpError } from "./http.js";
-import { createPasswordResetEmail, createVerificationEmail } from "./verification-email.js";
+import { createGoogleConfirmationEmail, createPasswordResetEmail, createVerificationEmail } from "./verification-email.js";
 
 export function normalizePhone(value) {
   const phone = String(value || "").trim().replace(/[\s().-]/g, "");
@@ -76,6 +76,10 @@ export async function sendVerificationEmail(address, code, options = {}) {
 
 export async function sendPasswordResetEmail(address, code, options = {}) {
   return sendSmtpEmail(createPasswordResetEmail, address, code, options);
+}
+
+export async function sendGoogleConfirmationEmail(address, confirmationUrl) {
+  return sendSmtpEmail(createGoogleConfirmationEmail, address, confirmationUrl);
 }
 
 async function twilioRequest(resource, params) {

@@ -151,7 +151,7 @@ export function currentGuestCart() {
   return state.ready && state.scope === "guest" ? snapshot(state) : guestCart();
 }
 
-export async function activateCartScope(userId, { transferGuest = false, guest = null } = {}) {
+export async function activateCartScope(userId, { transferGuest = false, guest = null, preserveGuest = false } = {}) {
   const token = ++generation;
   const selectedGuest = transferGuest ? cleanCart(guest || guestCart()) : { ...emptyCart };
   muted = true;
@@ -162,7 +162,7 @@ export async function activateCartScope(userId, { transferGuest = false, guest =
     hydrate("guest", guestCart());
     return;
   }
-  if (!transferGuest) removeGuestCart();
+  if (!transferGuest && !preserveGuest) removeGuestCart();
   try {
     if (queues.has(userId)) await queues.get(userId).catch(() => {});
     if (token !== generation) return;

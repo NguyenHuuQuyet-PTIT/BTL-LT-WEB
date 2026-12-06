@@ -17,10 +17,11 @@ import { createWeatherRouter } from "./routes/weather.js";
 import { tournamentsRouter } from "./routes/tournaments.js";
 import { communityRouter } from "./routes/community.js";
 
-export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendVerificationSms, checkVerificationSms, googleAuthClient } = {}) {
+export function createApp({ sendVerificationEmail, sendPasswordResetEmail, sendGoogleConfirmationEmail, sendVerificationSms, checkVerificationSms, googleAuthClient } = {}) {
   const app = express();
   if (sendVerificationEmail) app.locals.sendVerificationEmail = sendVerificationEmail;
   if (sendPasswordResetEmail) app.locals.sendPasswordResetEmail = sendPasswordResetEmail;
+  if (sendGoogleConfirmationEmail) app.locals.sendGoogleConfirmationEmail = sendGoogleConfirmationEmail;
   if (sendVerificationSms) app.locals.sendVerificationSms = sendVerificationSms;
   if (checkVerificationSms) app.locals.checkVerificationSms = checkVerificationSms;
   if (googleAuthClient) app.locals.googleAuthClient = googleAuthClient;
