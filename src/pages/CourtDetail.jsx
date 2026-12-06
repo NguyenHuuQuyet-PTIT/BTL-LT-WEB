@@ -17,8 +17,10 @@ import {
   Image as ImageIcon,
   Info,
   MapPin,
+  MessageSquare,
   Phone,
   ShieldCheck,
+  Star,
   Tag,
   X,
 } from "lucide-react";
@@ -36,12 +38,14 @@ import {
 } from "../lib/format";
 import { setCart } from "../store";
 import { ConfirmDialog, CourtVisual, ErrorNotice } from "../components/Common";
+import "../court-detail-redesign.css";
 
 const TABS = [
   { id: "schedule", label: "Đặt lịch", Icon: CalendarDays },
   { id: "pricing", label: "Bảng giá", Icon: Tag },
-  { id: "info", label: "Thông tin & Tiện ích", Icon: Info },
+  { id: "info", label: "Thông tin & tiện ích", Icon: Info },
   { id: "gallery", label: "Hình ảnh", Icon: ImageIcon },
+  { id: "reviews", label: "Đánh giá", Icon: MessageSquare },
 ];
 
 export default function CourtDetail() {
@@ -70,7 +74,21 @@ export default function CourtDetail() {
   const [replace, setReplace] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const [now, setNow] = useState(() => new Date());
+  const [reviewsState, setReviewsState] = useState({
+    loading: true,
+    reviews: [],
+    canReview: false,
+    myReview: null,
+    ratingAverage: 0,
+    ratingCount: 0,
+  });
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState("");
   const lightboxRef = useRef(null);
+  const dateStripRef = useRef(null);
+  const matrixRef = useRef(null);
   const cart = useSelector((state) => state.cart);
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -124,6 +142,25 @@ export default function CourtDetail() {
       })
       .finally(() => {
         if (active) setLoading(false);
+      });
+    api(`/courts/${id}/reviews`)
+      .then((data) => {
+        if (!active) return;
+        setReviewsState({
+          loading: false,
+          reviews: data.reviews || [],
+          canReview: Boolean(data.canReview),
+          myReview: data.myReview || null,
+          ratingAverage: Number(data.ratingAverage || 0),
+          ratingCount: Number(data.ratingCount || 0),
+        });
+        if (data.myReview) {
+          setReviewRating(data.myReview.rating);
+          setReviewComment(data.myReview.comment || "");
+        }
+      })
+      .catch(() => {
+        if (active) setReviewsState((prev) => ({ ...prev, loading: false }));
       });
     return () => {
       active = false;
@@ -207,6 +244,59 @@ export default function CourtDetail() {
     else saveCart();
   }
 
+  async function reloadReviews() {
+    const data = await api(`/courts/${id}/reviews`);
+    setReviewsState({
+      loading: false,
+      reviews: data.reviews || [],
+      canReview: Boolean(data.canReview),
+      myReview: data.myReview || null,
+      ratingAverage: Number(data.ratingAverage || 0),
+      ratingCount: Number(data.ratingCount || 0),
+    });
+    setCourt((current) =>
+      current
+        ? {
+            ...current,
+            ratingAverage: data.ratingAverage,
+            ratingCount: data.ratingCount,
+          }
+        : current,
+    );
+  }
+
+  async function submitReview(event) {
+    event.preventDefault();
+    setReviewBusy(true);
+    setReviewError("");
+    try {
+      await api(`/courts/${id}/reviews`, {
+        method: "POST",
+        body: { rating: reviewRating, comment: reviewComment },
+      });
+      await reloadReviews();
+    } catch (err) {
+      setReviewError(err.message);
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  async function deleteMyReview() {
+    setReviewBusy(true);
+    setReviewError("");
+    try {
+      await api(`/courts/${id}/reviews/mine`, { method: "DELETE" });
+      setReviewRating(5);
+      setReviewComment("");
+      await reloadReviews();
+    } catch (err) {
+      setReviewError(err.message);
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
   if (loading)
     return (
       <div className="container page-space">
@@ -253,7 +343,7 @@ export default function CourtDetail() {
   const tomorrowDate = daysStrip[1]?.date;
 
   return (
-    <div className="container page-space page-enter">
+    <div className="container page-space page-enter court-detail-page">
       <Link to="/" state={{ restoreHome: true }} className="back-link">
         <ArrowLeft size={16} /> Tất cả sân
       </Link>
@@ -295,13 +385,18 @@ export default function CourtDetail() {
               <CalendarDays size={18} /> {court.subCourts?.length || 1} sân con
             </span>
             {court.contactPhone && (
-              <a href={`tel:${court.contactPhone.replace(/\s+/g, "")}`}>
+              <a href={`tel:${court.contactPhone.replace(/[^0-9+]/g, "")}`}>
                 <Phone size={18} /> {court.contactPhone}
               </a>
             )}
             <span>
               <ShieldCheck size={18} /> Xác nhận lịch trực tuyến
             </span>
+            {reviewsState.ratingCount > 0 && (
+              <span>
+                <Star size={18} /> {reviewsState.ratingAverage.toFixed(1)} ({reviewsState.ratingCount} đánh giá)
+              </span>
+            )}
           </div>
 
           <div className="detail-tabs" role="tablist" aria-label="Chi tiết sân">
@@ -321,6 +416,9 @@ export default function CourtDetail() {
                   <span>{item.label}</span>
                   {item.id === "gallery" && gallery.length > 0 && (
                     <small>{gallery.length}</small>
+                  )}
+                  {item.id === "reviews" && reviewsState.ratingCount > 0 && (
+                    <small>{reviewsState.ratingCount}</small>
                   )}
                 </button>
               );
@@ -352,7 +450,11 @@ export default function CourtDetail() {
                 </label>
               </div>
 
-              <div className="date-strip" role="group" aria-label="Chọn nhanh ngày">
+              <div className="date-strip-wrap">
+                <button type="button" className="schedule-scroll-button" aria-label="Xem các ngày trước" onClick={() => dateStripRef.current?.scrollBy({ left: -280, behavior: "smooth" })}>
+                  <ChevronLeft size={17} />
+                </button>
+              <div className="date-strip" ref={dateStripRef} role="group" aria-label="Chọn nhanh ngày">
                 {daysStrip.map((day) => (
                   <button
                     key={day.date}
@@ -364,6 +466,10 @@ export default function CourtDetail() {
                     <strong>{day.dayNum}</strong>
                   </button>
                 ))}
+              </div>
+                <button type="button" className="schedule-scroll-button" aria-label="Xem các ngày tiếp theo" onClick={() => dateStripRef.current?.scrollBy({ left: 280, behavior: "smooth" })}>
+                  <ChevronRight size={17} />
+                </button>
               </div>
 
               {slotError ? (
@@ -395,15 +501,25 @@ export default function CourtDetail() {
                     <span>
                       <i className="booked" /> Đã đặt
                     </span>
+                    <span>
+                      <i className="locked" /> Khóa
+                    </span>
                     <span className="slot-live-clock">
                       <Clock3 size={13} /> Hiện tại: {currentTimeLabel(now)}
                     </span>
                   </div>
-                  <div className="matrix-scroll">
+                  <div className="matrix-scroll-hint">
+                    <span>Kéo ngang để xem thêm khung giờ</span>
+                    <div>
+                      <button type="button" className="schedule-scroll-button" aria-label="Xem giờ trước" onClick={() => matrixRef.current?.scrollBy({ left: -280, behavior: "smooth" })}><ChevronLeft size={16} /></button>
+                      <button type="button" className="schedule-scroll-button" aria-label="Xem giờ tiếp theo" onClick={() => matrixRef.current?.scrollBy({ left: 280, behavior: "smooth" })}><ChevronRight size={16} /></button>
+                    </div>
+                  </div>
+                  <div className="matrix-scroll" ref={matrixRef} role="region" aria-label="Bảng giờ đặt sân, cuộn ngang để xem thêm" tabIndex={0}>
                     <table className="matrix-table">
                       <thead>
                         <tr>
-                          <th className="matrix-sticky">Sân / Giờ</th>
+                          <th className="matrix-sticky">Sân / giờ</th>
                           {visibleTimes.map((startMinute) => (
                             <th key={startMinute}>{time(startMinute)}</th>
                           ))}
@@ -423,9 +539,11 @@ export default function CourtDetail() {
                               );
                               const statusClass = isSelected
                                 ? "selected"
-                                : slot.booked
-                                  ? "booked"
-                                  : "";
+                                : slot.locked
+                                  ? "locked"
+                                  : slot.booked
+                                    ? "booked"
+                                    : "";
                               return (
                                 <td key={`${row.subCourt}-${slot.startMinute}`}>
                                   <button
@@ -433,8 +551,8 @@ export default function CourtDetail() {
                                     className={`slot matrix-cell ${statusClass}`}
                                     disabled={!slot.available}
                                     aria-pressed={isSelected}
-                                    aria-label={`${row.subCourt}, ${time(slot.startMinute)} đến ${time(slot.startMinute + 30)}, ${slot.booked ? "Đã đặt" : money(slot.price)}`}
-                                    title={`${row.subCourt} · ${time(slot.startMinute)}–${time(slot.startMinute + 30)} · ${money(slot.price)}`}
+                                    aria-label={`${row.subCourt}, ${time(slot.startMinute)} đến ${time(slot.startMinute + 30)}, ${slot.locked ? "Khóa" : slot.booked ? "Đã đặt" : money(slot.price)}`}
+                                    title={`${row.subCourt} · ${time(slot.startMinute)}–${time(slot.startMinute + 30)} · ${slot.locked ? "Đã khóa tại quầy" : money(slot.price)}`}
                                     onClick={() =>
                                       toggle(
                                         row.subCourt,
@@ -443,9 +561,11 @@ export default function CourtDetail() {
                                       )
                                     }
                                   >
-                                    {slot.booked
-                                      ? "Đã đặt"
-                                      : `${Math.round(slot.price / 1000)}k`}
+                                    {slot.locked
+                                      ? "Khóa"
+                                      : slot.booked
+                                        ? "Đã đặt"
+                                        : `${Math.round(slot.price / 1000)}k`}
                                   </button>
                                 </td>
                               );
@@ -508,7 +628,7 @@ export default function CourtDetail() {
           {tab === "info" && (
             <section className="panel tab-panel">
               <div className="detail-about detail-about-inline">
-                <h2>Giới thiệu &amp; Cơ sở vật chất</h2>
+                <h2>Giới thiệu &amp; cơ sở vật chất</h2>
                 <p>
                   {court.description ||
                     "Chọn thời gian phù hợp và đặt sân trực tiếp trên Mân Đàn.FC."}
@@ -545,7 +665,7 @@ export default function CourtDetail() {
               <div className="section-heading compact">
                 <div>
                   <p className="section-kicker">THƯ VIỆN HÌNH ẢNH</p>
-                  <h2>Không gian &amp; Mặt sân</h2>
+                  <h2>Không gian &amp; mặt sân</h2>
                   <p>Nhấn vào ảnh để phóng to toàn màn hình.</p>
                 </div>
               </div>
@@ -568,6 +688,93 @@ export default function CourtDetail() {
                 </div>
               ) : (
                 <p className="muted">Chưa có hình ảnh bổ sung cho sân này.</p>
+              )}
+            </section>
+          )}
+
+          {tab === "reviews" && (
+            <section className="panel tab-panel">
+              <div className="section-heading compact reviews-head">
+                <div>
+                  <p className="section-kicker">ĐÁNH GIÁ TỪ NGƯỜI CHƠI</p>
+                  <h2>
+                    {reviewsState.ratingCount > 0
+                      ? `${reviewsState.ratingAverage.toFixed(1)} / 5 sao (${reviewsState.ratingCount} đánh giá)`
+                      : "Chưa có đánh giá"}
+                  </h2>
+                  <p>
+                    Chỉ khách hàng đã đặt sân tại đây mới có thể gửi đánh giá.
+                  </p>
+                </div>
+              </div>
+
+              {reviewsState.canReview && (
+                <form className="review-form form-stack" onSubmit={submitReview}>
+                  {reviewError && <ErrorNotice message={reviewError} />}
+                  <div className="review-stars-picker" role="group" aria-label="Chọn số sao">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        className={`star-btn ${reviewRating >= star ? "active" : ""}`}
+                        aria-label={`${star} sao`}
+                        onClick={() => setReviewRating(star)}
+                      >
+                        <Star size={20} fill={reviewRating >= star ? "currentColor" : "none"} />
+                      </button>
+                    ))}
+                    <span className="review-star-text">{reviewRating} / 5 sao</span>
+                  </div>
+                  <label className="field">
+                    <span>Nhận xét của bạn</span>
+                    <textarea
+                      rows={3}
+                      maxLength={800}
+                      value={reviewComment}
+                      onChange={(event) => setReviewComment(event.target.value)}
+                      placeholder="Chia sẻ trải nghiệm về mặt sân, ánh sáng, phục vụ..."
+                    />
+                  </label>
+                  <div className="form-actions">
+                    <button className="button button-primary" disabled={reviewBusy}>
+                      {reviewBusy
+                        ? "Đang gửi..."
+                        : reviewsState.myReview
+                          ? "Cập nhật đánh giá"
+                          : "Gửi đánh giá"}
+                    </button>
+                    {reviewsState.myReview && (
+                      <button
+                        type="button"
+                        className="text-link danger-text"
+                        disabled={reviewBusy}
+                        onClick={deleteMyReview}
+                      >
+                        Xóa đánh giá của tôi
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+
+              {reviewsState.reviews.length ? (
+                <div className="reviews-list">
+                  {reviewsState.reviews.map((review) => (
+                    <article className="review-card" key={review._id}>
+                      <div className="review-card-head">
+                        <strong>{review.user?.name || "Người chơi"}</strong>
+                        <span className="review-rating-pill">
+                          ★ {review.rating}
+                        </span>
+                      </div>
+                      {review.comment && <p>{review.comment}</p>}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">
+                  Chưa có nhận xét nào cho sân này. Hãy là người đầu tiên đánh giá sau khi đặt sân!
+                </p>
               )}
             </section>
           )}

@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { CalendarDays, Eye, EyeOff, Plus, Store, Users } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowRight, CalendarDays, Eye, EyeOff, Plus, Store, TrendingUp, Users } from "lucide-react";
 import { api } from "../lib/api";
-import { formatDate, money, time } from "../lib/format";
+import { useLiveData, useLiveRevenue } from "../lib/useLiveRevenue";
+import { formatDate, isFutureSlot, money, time } from "../lib/format";
 import { ConfirmDialog, ErrorNotice } from "../components/Common";
 import ManagementWelcome from "../components/ManagementWelcome";
+import { RevenueDashboard } from "../components/RevenueDashboard";
+import { ManagementBookingsTable } from "../components/ManagementBookingsTable";
 
 function useAdminData(path, page = 1, refresh = 0) {
   const [state, setState] = useState({ data: null, error: "" });
@@ -35,7 +38,7 @@ function Pagination({ data, page, setPage }) {
 }
 
 export function AdminOverview() {
-  const { data, error } = useAdminData("/admin/overview");
+  const { data, error } = useLiveRevenue("/admin/overview");
   return <div className="container page-space page-enter">
     <PageHeading title="Tổng quan">Theo dõi hoạt động trên toàn hệ thống Mân Đàn.FC.</PageHeading>
     <ManagementWelcome admin />
@@ -46,8 +49,43 @@ export function AdminOverview() {
         <Link className="stat-card management-stat-link" to="/admin/courts"><span className="stat-icon"><Store size={20} /></span><p>Sân đang hiển thị</p><strong>{data.courts}</strong></Link>
         <Link className="stat-card management-stat-link" to="/admin/bookings"><span className="stat-icon"><CalendarDays size={20} /></span><p>Lịch đặt</p><strong>{data.bookings}</strong></Link>
       </div>
+      <Link className="panel revenue-shortcut-card" to="/admin/revenue">
+        <div className="revenue-shortcut-left">
+          <span className="stat-icon kpi-indigo"><TrendingUp size={20} /></span>
+          <div>
+            <strong>Báo cáo doanh thu &amp; biểu đồ</strong>
+            <p>Dự kiến: <b>{money(data.estimatedRevenue)}</b> · Đã thanh toán: <b>{money(data.paidRevenue)}</b></p>
+          </div>
+        </div>
+        <span className="button button-secondary">
+          Mở mục doanh thu <ArrowRight size={15} />
+        </span>
+      </Link>
     </>}
   </div>;
+}
+
+export function AdminRevenue() {
+  const [range, setRange] = useState("all");
+  const [courtId, setCourtId] = useState("");
+  const { data: courtsRes } = useAdminData("/admin/courts?all=1");
+  const query = new URLSearchParams({ range });
+  if (courtId) query.set("courtId", courtId);
+  const { data, error } = useLiveRevenue(`/admin/overview?${query}`);
+  const courts = courtsRes?.courts || [];
+
+  return (
+    <RevenueDashboard
+      admin
+      courts={courts}
+      courtId={courtId}
+      onCourtChange={setCourtId}
+      range={range}
+      onRangeChange={setRange}
+      data={data}
+      error={error}
+    />
+  );
 }
 
 export function AdminCourts() {
@@ -153,14 +191,59 @@ export function AdminUsers() {
 }
 
 export function AdminBookings() {
+  const [params] = useSearchParams();
+  const bookingId = params.get("booking") || "";
   const [page, setPage] = useState(1);
-  const { data, error } = useAdminData("/admin/bookings", page);
+  const [refresh, setRefresh] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const query = new URLSearchParams({ page: String(page) });
+  if (bookingId) query.set("booking", bookingId);
+  const { data, error } = useLiveData(`/admin/bookings?${query}`, refresh);
+  useEffect(() => { setPage(1); }, [bookingId]);
+  useEffect(() => {
+    if (data && page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
+  }, [data, page]);
+
+  async function approve(bookingId) {
+    setBusy(true);
+    setActionError("");
+    try {
+      await api(`/admin/bookings/${bookingId}/approve`, { method: "PATCH", body: { applyToGroup: true } });
+      setRefresh((v) => v + 1);
+    } catch (err) {
+      setActionError(err.message);
+    } finally { setBusy(false); }
+  }
+
+  async function confirmCancel() {
+    if (!cancelTarget) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      await api(`/admin/bookings/${cancelTarget._id}/cancel`, { method: "PATCH", body: { applyToGroup: true } });
+      setCancelTarget(null);
+      setRefresh((v) => v + 1);
+    } catch (err) {
+      setCancelTarget(null);
+      setActionError(err.message);
+    } finally { setBusy(false); }
+  }
+
   return <div className="container page-space page-enter">
-    <PageHeading title="Lịch đặt">Theo dõi các lịch đặt trên toàn hệ thống.</PageHeading>
-    <LoadState data={data} error={error} />
-    {data && <div className="panel management-table-panel"><div className="management-table-heading"><h2>Tất cả lịch đặt</h2><span>{data.total} lịch</span></div>
-      {data.bookings.length ? <div className="table-scroll"><table><thead><tr><th>Sân</th><th>Người đặt</th><th>Ngày</th><th>Giờ</th><th>Giá</th><th>Trạng thái</th></tr></thead><tbody>{data.bookings.map((booking) => <tr key={booking._id}><td>{booking.court?.name || "—"}{booking.subCourt && <small className="subcourt-inline"> ({booking.subCourt})</small>}</td><td>{booking.user?.name || "—"}</td><td>{formatDate(booking.date)}</td><td>{time(booking.startMinute)}</td><td>{money(booking.price)}</td><td><span className={`status ${booking.status === "confirmed" ? "confirmed" : "cancelled"}`}>{booking.status === "confirmed" ? "Đã đặt" : "Đã hủy"}</span></td></tr>)}</tbody></table></div> : <p className="muted">Chưa có lịch đặt nào.</p>}
+    <PageHeading title="Lịch đặt">Theo dõi lịch đặt và xác nhận yêu cầu hủy từ khách.</PageHeading>
+    {bookingId && <p className="management-notification-filter">Đang xem lịch từ thông báo. <Link to="/admin/bookings">Xem tất cả lịch đặt</Link></p>}
+    {(error || actionError) && <ErrorNotice message={error || actionError} />}
+    {!data && !error && <div className="skeleton skeleton-detail" />}
+    {data && <div className="panel management-table-panel"><div className="management-table-heading"><h2>Tất cả lịch đặt</h2><span>{data.total} đơn</span></div>
+      {bookingId && !data.bookings.length
+        ? <p className="muted">Lịch trong thông báo không còn tồn tại hoặc đã hết hạn.</p>
+        : <ManagementBookingsTable bookings={data.bookings} busy={busy} onApprove={approve} onCancel={setCancelTarget} />}
       <Pagination data={data} page={page} setPage={setPage} />
     </div>}
+    <ConfirmDialog open={Boolean(cancelTarget)} title="Xác nhận yêu cầu hủy?" confirmLabel="Xác nhận hủy" danger busy={busy} onCancel={() => setCancelTarget(null)} onConfirm={confirmCancel}>
+      Chỉ những khung giờ khách đã yêu cầu hủy trong đơn {cancelTarget?.bookingCode || "này"} được hủy và mở lại. Việc hủy không tự động hoàn tiền.
+    </ConfirmDialog>
   </div>;
 }

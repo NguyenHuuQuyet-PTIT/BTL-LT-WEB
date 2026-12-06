@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { Court, SPORTS } from "../models/Court.js";
-import { Booking } from "../models/Booking.js";
+import { Booking, releaseExpiredPendingBookings } from "../models/Booking.js";
+import { Review, recomputeCourtRating } from "../models/Review.js";
 import { Upload } from "../models/Upload.js";
-import { requireManager, requireOwner } from "../middleware/auth.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAuth, requireManager, requireOwner, resolveAuthUser } from "../middleware/auth.js";
 import {
   buildSlots,
   getSlotPrice,
@@ -31,6 +31,13 @@ const createCourtLimit = rateLimit({
   legacyHeaders: false,
   message: { message: "Bạn tạo sân quá nhiều lần, vui lòng chờ và thử lại." },
 });
+const reviewLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Bạn gửi đánh giá quá nhiều lần, vui lòng chờ và thử lại." },
+});
 
 function detectImageType(buffer) {
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff)
@@ -50,12 +57,16 @@ function detectImageType(buffer) {
 }
 
 function isValidImageUrl(url) {
-  return (
-    !url ||
-    /^https?:\/\//i.test(url) ||
-    /^\/images\/(?:courts\/)?[a-z0-9-]+\.(png|jpe?g|webp)$/i.test(url) ||
-    /^\/api\/courts\/uploads\/[a-f0-9]{24}$/i.test(url)
-  );
+  if (!url) return true;
+  if (/^\/images\/(?:courts\/)?[a-z0-9-]+\.(png|jpe?g|webp)$/i.test(url)) return true;
+  if (/^\/api\/courts\/uploads\/[a-f0-9]{24}$/i.test(url)) return true;
+  if (!/^https?:\/\//i.test(url)) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 function normalizeSubCourts(value) {
@@ -154,6 +165,8 @@ function publicCourt(court) {
     gallery,
     minPricePerHour: prices.length ? Math.min(...prices) : court.pricePerHour,
     maxPricePerHour: prices.length ? Math.max(...prices) : court.pricePerHour,
+    ratingAverage: Number(court.ratingAverage || 0),
+    ratingCount: Number(court.ratingCount || 0),
     bookingEnabled: true,
   };
 }
@@ -183,9 +196,9 @@ function courtInput(body = {}) {
     typeof description !== "string" ||
     typeof imageUrl !== "string" ||
     typeof contactPhone !== "string" ||
-    contactPhone.trim().length > 30
+    !/^[0-9+\s().-]{0,30}$/.test(contactPhone.trim())
   )
-    throw httpError(400, "Vui lòng nhập đầy đủ thông tin sân.");
+    throw httpError(400, "Vui lòng nhập đầy đủ và đúng định dạng thông tin sân.");
   const price = Number(pricePerHour);
   const open = Number(openMinute);
   const close = Number(closeMinute);
@@ -225,6 +238,13 @@ function courtInput(body = {}) {
     gallery: normalizeGallery(gallery, cleanImageUrl),
   };
 }
+
+courtsRouter.get("/cities", async (_req, res) => {
+  const values = await Court.distinct("city", { active: true });
+  const cities = [...new Set(values.filter((value) => typeof value === "string").map((value) => value.trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "vi"));
+  res.json({ cities });
+});
 
 courtsRouter.get("/", async (req, res) => {
   const page = Math.min(
@@ -278,11 +298,14 @@ courtsRouter.get("/", async (req, res) => {
     }
     const candidates = await Court.find(query).select("_id openMinute closeMinute subCourts").lean();
     const candidateIds = candidates.map((court) => court._id);
+    if (candidateIds.length) {
+      await releaseExpiredPendingBookings({ date: targetDate });
+    }
     const booked = candidateIds.length
       ? await Booking.find({
           court: { $in: candidateIds },
           date: targetDate,
-          status: "confirmed",
+          status: { $in: ["confirmed", "pending_payment"] },
         })
           .select("court subCourt startMinute")
           .lean()
@@ -390,24 +413,31 @@ courtsRouter.get("/:id/availability", async (req, res) => {
       ? court.subCourts
       : ["Sân 1"];
   const times = buildSlots(court.openMinute, court.closeMinute);
+  await releaseExpiredPendingBookings({ court: court._id, date: req.query.date });
   const bookings = await Booking.find({
     court: court._id,
     date: req.query.date,
-    status: "confirmed",
+    status: { $in: ["confirmed", "pending_payment"] },
   })
-    .select("subCourt startMinute")
+    .select("subCourt startMinute source")
     .lean();
-  const occupied = new Set(
-    bookings.map((booking) => `${booking.subCourt || "Sân 1"}:${booking.startMinute}`),
+  const occupiedMap = new Map(
+    bookings.map((booking) => [
+      `${booking.subCourt || "Sân 1"}:${booking.startMinute}`,
+      booking.source || "online",
+    ]),
   );
   const matrix = subCourts.map((subCourt) => ({
     subCourt,
     slots: times.map((startMinute) => {
-      const booked = occupied.has(`${subCourt}:${startMinute}`);
+      const source = occupiedMap.get(`${subCourt}:${startMinute}`);
+      const locked = source === "owner_lock";
+      const booked = Boolean(source) && !locked;
       return {
         startMinute,
         booked,
-        available: !booked && isFutureSlot(req.query.date, startMinute),
+        locked,
+        available: !source && isFutureSlot(req.query.date, startMinute),
         price: getSlotPrice(court, req.query.date, startMinute),
       };
     }),
@@ -419,6 +449,82 @@ courtsRouter.get("/:id/availability", async (req, res) => {
     matrix,
     slots: matrix[0]?.slots || [],
   });
+});
+
+courtsRouter.get("/:id/reviews", async (req, res) => {
+  if (!validateObjectId(req.params.id))
+    throw httpError(404, "Không tìm thấy sân.");
+  const court = await Court.findOne({ _id: req.params.id, active: true })
+    .select("ratingAverage ratingCount")
+    .lean();
+  if (!court) throw httpError(404, "Không tìm thấy sân.");
+  const [{ user }, reviews] = await Promise.all([
+    resolveAuthUser(req),
+    Review.find({ court: court._id })
+      .sort({ updatedAt: -1 })
+      .limit(50)
+      .populate("user", "name")
+      .lean(),
+  ]);
+  let canReview = false;
+  let myReview = null;
+  if (user) {
+    const hasBooked = await Booking.exists({
+      court: court._id,
+      user: user._id,
+      status: "confirmed",
+      source: { $ne: "owner_lock" },
+    });
+    canReview = Boolean(hasBooked);
+    myReview =
+      reviews.find((item) => String(item.user?._id) === String(user._id)) ||
+      null;
+  }
+  res.json({
+    ratingAverage: Number(court.ratingAverage || 0),
+    ratingCount: Number(court.ratingCount || 0),
+    reviews,
+    canReview,
+    myReview,
+  });
+});
+
+courtsRouter.post("/:id/reviews", requireAuth, reviewLimit, async (req, res) => {
+  if (!validateObjectId(req.params.id))
+    throw httpError(404, "Không tìm thấy sân.");
+  const court = await Court.findOne({ _id: req.params.id, active: true }).lean();
+  if (!court) throw httpError(404, "Không tìm thấy sân.");
+  const rating = Number(req.body?.rating);
+  const comment = typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5)
+    throw httpError(400, "Số sao đánh giá phải từ 1 đến 5.");
+  if (comment.length > 800)
+    throw httpError(400, "Nội dung đánh giá tối đa 800 ký tự.");
+  const hasBooked = await Booking.exists({
+    court: court._id,
+    user: req.user._id,
+    status: "confirmed",
+    source: { $ne: "owner_lock" },
+  });
+  if (!hasBooked)
+    throw httpError(403, "Bạn cần đặt sân này trước khi gửi đánh giá.");
+  const review = await Review.findOneAndUpdate(
+    { court: court._id, user: req.user._id },
+    { rating, comment },
+    { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true },
+  )
+    .populate("user", "name")
+    .lean();
+  const summary = await recomputeCourtRating(court._id);
+  res.status(201).json({ review, ...summary });
+});
+
+courtsRouter.delete("/:id/reviews/mine", requireAuth, async (req, res) => {
+  if (!validateObjectId(req.params.id))
+    throw httpError(404, "Không tìm thấy sân.");
+  await Review.deleteOne({ court: req.params.id, user: req.user._id });
+  const summary = await recomputeCourtRating(req.params.id);
+  res.json(summary);
 });
 
 courtsRouter.post("/", requireAuth, requireManager, createCourtLimit, async (req, res) => {

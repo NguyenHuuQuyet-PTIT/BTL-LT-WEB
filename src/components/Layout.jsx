@@ -7,29 +7,80 @@ import {
   useNavigate,
   useNavigationType,
 } from "react-router-dom";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import {
+  ArrowRight,
   CalendarDays,
   ChevronDown,
+  Facebook,
   LogOut,
+  Mail,
   Menu,
+  Phone,
   Search,
   ShoppingBag,
   UserRound,
   X,
 } from "lucide-react";
 import { useAuth } from "../AuthContext";
+import { api } from "../lib/api";
+import { PENDING_CHECKOUT_KEY, cartFingerprint, loadPendingCheckout, savePendingCheckout } from "../lib/pendingCheckout";
+import { clearCart, store } from "../store";
 import BrandIcon from "./BrandIcon";
 
 export function Layout() {
   const { user, logout } = useAuth();
-  const count = useSelector((state) => state.cart.items.length);
+  const cart = useSelector((state) => state.cart);
+  const count = cart.items.length;
+  const dispatch = useDispatch();
+  const fingerprint = cartFingerprint(cart);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountMenuRef = useRef(null);
   const navigate = useNavigate();
   const { pathname, state } = useLocation();
   const navigationType = useNavigationType();
+  useEffect(() => {
+    if (!user?.id || !fingerprint) return;
+    let active = true;
+    let checking = false;
+    async function syncPayment() {
+      const pending = loadPendingCheckout(fingerprint);
+      if (!active || checking || !pending || (pending.userId && pending.userId !== user.id)) return;
+      checking = true;
+      try {
+        const payment = await api(`/bookings/group/${encodeURIComponent(pending.bookingCode)}/payment`, { portal: "customer" });
+        if (!active || payment.paymentStatus !== "paid" || payment.status !== "confirmed") return;
+        const current = loadPendingCheckout(fingerprint);
+        if (current?.bookingCode !== pending.bookingCode || current?.userId !== pending.userId || cartFingerprint(store.getState().cart) !== fingerprint) return;
+        savePendingCheckout(null);
+        dispatch(clearCart());
+        if (pathname === "/cart") navigate(`/bookings?success=1&code=${encodeURIComponent(pending.bookingCode)}`);
+      } catch {
+        /* Keep the cart until the server confirms payment. */
+      } finally {
+        checking = false;
+      }
+    }
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncPayment();
+    };
+    const onStorage = (event) => {
+      if (event.key === PENDING_CHECKOUT_KEY) syncPayment();
+    };
+    syncPayment();
+    const timer = setInterval(syncPayment, 3000);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [user?.id, fingerprint, pathname, dispatch, navigate]);
   useEffect(() => {
     const preserveHome =
       pathname === "/" &&
@@ -176,12 +227,46 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className="site-footer">
-        <div className="container footer-inner">
-          <Link className="footer-brand" to="/">
-            <span className="rainbow-brand">Mân Đàn.FC</span>
-          </Link>
-          <p>Mỗi cuộc chơi bắt đầu từ một sân phù hợp.</p>
-          <span>Đặt sân thể thao dễ dàng hơn.</span>
+        <div className="container footer-content">
+          <div className="footer-invitation">
+            <div>
+              <p>HẸN BẠN Ở SÂN</p>
+              <h2>Sẵn sàng cho cuộc chơi tiếp theo?</h2>
+            </div>
+            <Link className="footer-find" to="/" state={{ restoreHome: true }}>
+              Tìm sân phù hợp <ArrowRight size={18} aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="footer-columns">
+            <div className="footer-about">
+              <Link className="footer-brand" to="/" aria-label="Mân Đàn.FC, về trang chủ">
+                <BrandIcon /><span className="rainbow-brand">Mân Đàn.FC</span>
+              </Link>
+              <p>Tìm địa điểm, chọn khung giờ và sắp xếp những cuộc hẹn thể thao theo cách của bạn.</p>
+              <span className="footer-credit">© Quyết DEV PTIT</span>
+            </div>
+            <nav className="footer-links" aria-label="Khám phá">
+              <h3>Khám phá</h3>
+              <Link to="/" state={{ restoreHome: true }}>Tìm sân</Link>
+              <Link to="/cart">Giỏ đặt sân</Link>
+              <Link to="/bookings">Lịch đặt của bạn</Link>
+            </nav>
+            <nav className="footer-links" aria-label="Tài khoản">
+              <h3>Tài khoản</h3>
+              <Link to="/account">Thông tin tài khoản</Link>
+              <Link to="/login">Đăng nhập</Link>
+              <Link to="/owner">Khu quản lý sân</Link>
+            </nav>
+            <div className="footer-links footer-contact">
+              <h3>Liên hệ</h3>
+              <div className="footer-social">
+                <a href="tel:0989287807" aria-label="Gọi 0989 287 807" title="Gọi 0989 287 807"><Phone size={20} aria-hidden="true" /></a>
+                <a href="mailto:quyetnguyen15112007@gmail.com" aria-label="Gửi email" title="Gửi email"><Mail size={20} aria-hidden="true" /></a>
+                <a href="https://www.facebook.com/nguyen.huu.quyet.2007" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><Facebook size={20} aria-hidden="true" /></a>
+                <a href="https://zalo.me/0989287807" target="_blank" rel="noopener noreferrer" aria-label="Zalo" title="Zalo"><img src="/images/zalo-icon.svg" alt="" /></a>
+              </div>
+            </div>
+          </div>
         </div>
       </footer>
     </>

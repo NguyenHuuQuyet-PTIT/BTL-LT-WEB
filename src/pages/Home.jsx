@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
-import { ArrowDown, CalendarDays, MapPin, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowDown, Search, SlidersHorizontal } from "lucide-react";
 import { api } from "../lib/api";
 import { today } from "../lib/format";
 import { CourtCard, ErrorNotice, LoadingCards } from "../components/Common";
 import HeroScene from "../components/HeroScene";
+import CityPicker from "../components/CityPicker";
+import DatePicker from "../components/DatePicker";
 
 let savedHomeState = null;
 
@@ -224,33 +226,8 @@ export default function Home() {
                 />
               </span>
             </label>
-            <label className="search-field">
-              <MapPin size={21} />
-              <span>
-                <small>Khu vực</small>
-                <input
-                  value={draft.city}
-                  onChange={(event) =>
-                    setDraft({ ...draft, city: event.target.value })
-                  }
-                  placeholder="Thành phố"
-                />
-              </span>
-            </label>
-            <label className="search-field search-date">
-              <CalendarDays size={21} />
-              <span>
-                <small>Ngày dự kiến</small>
-                <input
-                  type="date"
-                  min={today()}
-                  value={draft.date}
-                  onChange={(event) =>
-                    setDraft({ ...draft, date: event.target.value })
-                  }
-                />
-              </span>
-            </label>
+            <CityPicker value={draft.city} onChange={(city) => setDraft((current) => ({ ...current, city }))} />
+            <DatePicker value={draft.date} min={today()} onChange={(date) => setDraft((current) => ({ ...current, date }))} />
             <button
               className="button button-primary search-submit"
               type="submit"

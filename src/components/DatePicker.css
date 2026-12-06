@@ -1,0 +1,48 @@
+.datepicker-field { position: relative; padding: 0; }
+.datepicker-trigger {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0;
+  padding: 7px 19px; border: 0; border-radius: 10px; background: transparent;
+  color: #188b88; text-align: left;
+}
+.datepicker-trigger:hover, .datepicker-trigger[aria-expanded="true"] { background: #eef8f4; }
+.datepicker-trigger > svg { flex: none; }
+.datepicker-trigger .datepicker-trigger-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.datepicker-trigger-copy strong { color: #153c52; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.datepicker-popover {
+  position: absolute; z-index: 30; top: calc(100% + 14px); right: 0;
+  width: min(330px, calc(100vw - 32px)); padding: 20px;
+  border: 1px solid #d8eae4; border-radius: 18px;
+  background: #fff; box-shadow: 0 20px 55px #143c3650; color: #183d49;
+}
+.datepicker-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.datepicker-heading > div:first-child { display: flex; flex-direction: column; gap: 5px; }
+.datepicker-heading small { color: #168a80; font-size: 9px; font-weight: 800; letter-spacing: .11em; }
+.datepicker-heading strong { font-family: "Lora", Georgia, serif; font-size: 18px; }
+.datepicker-nav { display: flex; gap: 6px; }
+.datepicker-nav button {
+  display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  border: 1px solid #dcebe6; border-radius: 10px; background: #f8fcfa; color: #306766;
+}
+.datepicker-nav button:hover:not(:disabled) { background: #e7f5ef; }
+.datepicker-nav button:disabled { opacity: .4; }
+.datepicker-weekdays, .datepicker-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.datepicker-weekdays { margin-bottom: 7px; }
+.datepicker-weekdays div { color: #819a96; font-size: 11px; font-weight: 700; text-align: center; }
+.datepicker-grid { display: grid; gap: 3px; }
+.datepicker-day {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 1; padding: 0;
+  border: 1px solid transparent; border-radius: 10px; background: transparent;
+  color: #234e52; font-size: 13px; font-weight: 600;
+}
+.datepicker-day.outside { color: #90a6a3; }
+.datepicker-day:disabled { color: #c8d5d1; opacity: 1; }
+.datepicker-day:hover:not(:disabled) { background: #e7f7f0; }
+.datepicker-day.today:not(.selected) { border-color: #9ad8c5; }
+.datepicker-day.selected, .datepicker-day.selected:hover { background: #087b77; color: #fff; }
+.datepicker-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 15px; padding-top: 13px; border-top: 1px solid #e6f0ec; }
+.search-field .datepicker-footer span { display: inline; flex: initial; color: #79918e; font-size: 10px; line-height: 1.4; }
+.datepicker-footer button { padding: 0; border: 0; background: none; color: #087b77; font-size: 12px; font-weight: 700; white-space: nowrap; }
+@media (max-width: 700px) {
+  .datepicker-trigger { min-height: 54px; padding: 7px 11px; }
+  .datepicker-popover { top: calc(100% + 8px); left: 0; right: auto; width: min(330px, calc(100vw - 48px)); }
+}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound } from "lucide-react";
 import { useAuth } from "../AuthContext";
+import { api } from "../lib/api";
 import { ErrorNotice } from "../components/Common";
 import { VerificationPrompt } from "../components/VerificationPrompt";
 
@@ -13,11 +14,56 @@ export default function Account() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const [hasPassword, setHasPassword] = useState(true);
+  const [pwValues, setPwValues] = useState({ currentPassword: "", newPassword: "", confirm: "" });
+  const [showPw, setShowPw] = useState(false);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState("");
+  const [pwSuccess, setPwSuccess] = useState("");
+
   useEffect(() => {
     setName(user.name);
     setEmail(user.email || "");
     setPhone(user.phone || "");
   }, [user.name, user.email, user.phone]);
+  useEffect(() => {
+    let active = true;
+    api("/auth/me")
+      .then((data) => {
+        if (active && typeof data.user?.hasPassword === "boolean") {
+          setHasPassword(data.user.hasPassword);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+  async function submitPassword(event) {
+    event.preventDefault();
+    setPwError("");
+    setPwSuccess("");
+    if (pwValues.newPassword !== pwValues.confirm) {
+      setPwError("Mật khẩu mới nhập lại chưa khớp.");
+      return;
+    }
+    setPwBusy(true);
+    try {
+      const res = await api("/auth/change-password", {
+        method: "POST",
+        body: {
+          ...(hasPassword ? { currentPassword: pwValues.currentPassword } : {}),
+          newPassword: pwValues.newPassword,
+        },
+      });
+      setHasPassword(true);
+      setPwValues({ currentPassword: "", newPassword: "", confirm: "" });
+      setPwSuccess(res.message);
+    } catch (err) {
+      setPwError(err.message);
+    } finally {
+      setPwBusy(false);
+    }
+  }
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
@@ -94,6 +140,88 @@ export default function Account() {
         </div>
       </form>
       {!user.emailVerified && !user.phoneVerified && <VerificationPrompt user={user} onVerified={verify} />}
+      <form className="panel form-stack account-password-panel" onSubmit={submitPassword}>
+        <div className="account-pw-head">
+          <KeyRound size={20} />
+          <div>
+            <h2>{hasPassword ? "Đổi mật khẩu" : "Tạo mật khẩu đăng nhập"}</h2>
+            <p>
+              {hasPassword
+                ? "Cập nhật mật khẩu mới cho tài khoản của bạn."
+                : "Tài khoản Google chưa có mật khẩu. Tạo mật khẩu để đăng nhập bằng email hoặc SĐT."}
+            </p>
+          </div>
+        </div>
+        {pwError && <ErrorNotice message={pwError} />}
+        {pwSuccess && (
+          <div className="notice notice-success" role="status">
+            {pwSuccess}
+          </div>
+        )}
+        {hasPassword && (
+          <div className="field">
+            <label htmlFor="account-current-pw">Mật khẩu hiện tại</label>
+            <span className="password-field">
+              <input
+                id="account-current-pw"
+                type={showPw ? "text" : "password"}
+                required
+                maxLength={72}
+                autoComplete="current-password"
+                value={pwValues.currentPassword}
+                onChange={(event) =>
+                  setPwValues((current) => ({ ...current, currentPassword: event.target.value }))
+                }
+                placeholder="Nhập mật khẩu hiện tại"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPw(!showPw)}
+                aria-label={showPw ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+              >
+                {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </span>
+          </div>
+        )}
+        <div className="form-grid">
+          <label className="field">
+            <span>Mật khẩu mới</span>
+            <input
+              type={showPw ? "text" : "password"}
+              required
+              minLength={8}
+              maxLength={72}
+              autoComplete="new-password"
+              value={pwValues.newPassword}
+              onChange={(event) =>
+                setPwValues((current) => ({ ...current, newPassword: event.target.value }))
+              }
+              placeholder="Tối thiểu 8 ký tự"
+            />
+          </label>
+          <label className="field">
+            <span>Nhập lại mật khẩu mới</span>
+            <input
+              type={showPw ? "text" : "password"}
+              required
+              minLength={8}
+              maxLength={72}
+              autoComplete="new-password"
+              value={pwValues.confirm}
+              onChange={(event) =>
+                setPwValues((current) => ({ ...current, confirm: event.target.value }))
+              }
+              placeholder="Nhập lại mật khẩu mới"
+            />
+          </label>
+        </div>
+        <div className="form-actions">
+          <button className="button button-secondary" disabled={pwBusy}>
+            {pwBusy ? "Đang cập nhật..." : hasPassword ? "Cập nhật mật khẩu" : "Tạo mật khẩu"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

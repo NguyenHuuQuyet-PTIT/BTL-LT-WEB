@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import nodemailer from "nodemailer";
 import { httpError } from "./http.js";
-import { createVerificationEmail } from "./verification-email.js";
+import { createPasswordResetEmail, createVerificationEmail } from "./verification-email.js";
 
 export function normalizePhone(value) {
   const phone = String(value || "").trim().replace(/[\s().-]/g, "");
@@ -13,15 +13,23 @@ export function verificationHash(userId, address, code) {
   return crypto.createHmac("sha256", process.env.JWT_SECRET).update(`${userId}:${address}:${code}`).digest("hex");
 }
 
-export async function sendVerificationEmail(address, code) {
+async function sendSmtpEmail(buildMail, address, code) {
   const { SMTP_USER, SMTP_PASSWORD } = process.env;
   if (!SMTP_USER || !SMTP_PASSWORD) throw httpError(503, "Chức năng gửi mã email chưa được cấu hình. Vui lòng liên hệ quản trị viên.");
   const transport = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: SMTP_USER, pass: SMTP_PASSWORD }, connectionTimeout: 10000, greetingTimeout: 10000 });
   try {
-    await transport.sendMail(createVerificationEmail(address, code, SMTP_USER));
+    await transport.sendMail(buildMail(address, code, SMTP_USER));
   } catch {
     throw httpError(502, "Không gửi được mã email. Vui lòng thử lại sau.");
   } finally { transport.close(); }
+}
+
+export async function sendVerificationEmail(address, code) {
+  return sendSmtpEmail(createVerificationEmail, address, code);
+}
+
+export async function sendPasswordResetEmail(address, code) {
+  return sendSmtpEmail(createPasswordResetEmail, address, code);
 }
 
 async function twilioRequest(resource, params) {

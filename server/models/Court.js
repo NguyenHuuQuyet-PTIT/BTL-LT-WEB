@@ -52,6 +52,8 @@ const courtSchema = new mongoose.Schema(
     priceRules: { type: [priceRuleSchema], default: () => [] },
     amenities: { type: [String], default: () => [] },
     gallery: { type: [String], default: () => [] },
+    ratingAverage: { type: Number, default: 0, min: 0, max: 5 },
+    ratingCount: { type: Number, default: 0, min: 0 },
     seedKey: { type: String, trim: true },
     active: { type: Boolean, default: true, index: true },
   },
