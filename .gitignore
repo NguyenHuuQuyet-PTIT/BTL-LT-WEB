@@ -13,9 +13,17 @@ coverage/
 .DS_Store
 
 # Kiểm thử và tài liệu làm việc cục bộ
+/AGENTS.md
+/.aider.tags.cache.v4
+/.postman/
 /server/tests/
 /tests/
 /postman/
+/playwright-report/
+/test-results/
+*.test.*
+*.spec.*
+*.e2e.*
 /docs/superpowers/plans/
 /docs/superpowers/specs/
 /ROADMAP.md
