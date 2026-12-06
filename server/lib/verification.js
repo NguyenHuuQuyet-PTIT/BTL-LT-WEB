@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import nodemailer from "nodemailer";
 import { httpError } from "./http.js";
+import { createVerificationEmail } from "./verification-email.js";
 
 export function normalizePhone(value) {
   const phone = String(value || "").trim().replace(/[\s().-]/g, "");
@@ -17,7 +18,7 @@ export async function sendVerificationEmail(address, code) {
   if (!SMTP_USER || !SMTP_PASSWORD) throw httpError(503, "Chức năng gửi mã email chưa được cấu hình. Vui lòng liên hệ quản trị viên.");
   const transport = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: SMTP_USER, pass: SMTP_PASSWORD }, connectionTimeout: 10000, greetingTimeout: 10000 });
   try {
-    await transport.sendMail({ from: `Mân Đàn.FC <${SMTP_USER}>`, to: address, subject: "Mã xác thực tài khoản Mân Đàn.FC", text: `Mã xác thực của bạn là ${code}. Mã có hiệu lực trong 10 phút. Không chia sẻ mã này với người khác.` });
+    await transport.sendMail(createVerificationEmail(address, code, SMTP_USER));
   } catch {
     throw httpError(502, "Không gửi được mã email. Vui lòng thử lại sau.");
   } finally { transport.close(); }
