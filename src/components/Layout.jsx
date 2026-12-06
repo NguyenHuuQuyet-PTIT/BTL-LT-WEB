@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../AuthContext";
+import BrandIcon from "./BrandIcon";
 
 export function Layout() {
   const { user, logout } = useAuth();
@@ -41,13 +42,11 @@ export function Layout() {
             className="brand"
             to="/"
             onClick={() => setMenuOpen(false)}
-            aria-label="Sân Nhà, về trang chủ"
+            aria-label="Mân Đàn.FC, về trang chủ"
           >
-            <span className="brand-icon">
-              <CalendarDays size={21} strokeWidth={2.4} />
-            </span>
+            <BrandIcon />
             <span>
-              Sân Nhà<span className="brand-dot">.</span>
+              Mân Đàn<span className="brand-dot">.</span>FC
             </span>
           </Link>
           <nav
@@ -60,8 +59,8 @@ export function Layout() {
             <NavLink to="/bookings" onClick={() => setMenuOpen(false)}>
               <CalendarDays size={17} /> Lịch đặt
             </NavLink>
-            <NavLink to="/owner/courts" onClick={() => setMenuOpen(false)}>
-              Quản lý sân
+            <NavLink to="/owner" onClick={() => setMenuOpen(false)}>
+              Khu quản lý
             </NavLink>
             {!user && (
               <Link
@@ -102,12 +101,12 @@ export function Layout() {
                     <Link to="/account" onClick={() => setAccountOpen(false)}>
                       <UserRound size={16} /> Tài khoản
                     </Link>
-                    {user.role === "owner" && (
+                    {(user.role === "owner" || user.role === "admin") && (
                       <Link
-                        to="/owner/stats"
+                        to="/owner"
                         onClick={() => setAccountOpen(false)}
                       >
-                        Thống kê
+                        Khu quản lý
                       </Link>
                     )}
                     <button onClick={handleLogout}>
@@ -138,7 +137,7 @@ export function Layout() {
       <footer className="site-footer">
         <div className="container footer-inner">
           <Link className="footer-brand" to="/">
-            Sân Nhà<span>.</span>
+            Mân Đàn<span>.</span>FC
           </Link>
           <p>Mỗi cuộc chơi bắt đầu từ một sân phù hợp.</p>
           <span>Đặt sân thể thao dễ dàng hơn.</span>

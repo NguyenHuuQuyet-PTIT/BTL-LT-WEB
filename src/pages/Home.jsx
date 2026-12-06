@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
-import { ArrowUpRight, CalendarDays, MapPin, Search, SlidersHorizontal } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, CalendarDays, MapPin, Search, SlidersHorizontal } from "lucide-react";
 import { api } from "../lib/api";
 import { today } from "../lib/format";
 import { CourtCard, ErrorNotice, LoadingCards } from "../components/Common";
+import HeroScene from "../components/HeroScene";
 
 const sports = [
   "Tất cả",
@@ -22,6 +23,31 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const introRef = useRef(null);
+
+  useEffect(() => {
+    const intro = introRef.current;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0;
+    function update() {
+      frame = 0;
+      if (!intro) return;
+      const travel = intro.offsetHeight - intro.firstElementChild.offsetHeight;
+      const progress = !motion.matches && travel > 0 ? Math.max(0, Math.min(1, -intro.getBoundingClientRect().top / travel)) : 0;
+      intro.style.setProperty("--intro-progress", progress.toFixed(3));
+    }
+    function onScroll() { if (!frame) frame = requestAnimationFrame(update); }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    motion.addEventListener("change", onScroll);
+    update();
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      motion.removeEventListener("change", onScroll);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -45,6 +71,24 @@ export default function Home() {
     };
   }, [filters, page, reload]);
 
+  useEffect(() => {
+    if (!("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const elements = document.querySelectorAll(".home-discovery .search-container, .home-discovery .section-heading, .home-discovery .sport-filters, .home-discovery .court-card, .home-discovery .pagination, .home-discovery .empty-state");
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-revealed");
+          observer.unobserve(entry.target);
+        }
+      }
+    }, { rootMargin: "0px 0px -5% 0px", threshold: 0.05 });
+    elements.forEach((element) => {
+      element.classList.add("reveal-ready");
+      observer.observe(element);
+    });
+    return () => observer.disconnect();
+  }, [loading, result, error]);
+
   function search(event) {
     event.preventDefault();
     setPage(1);
@@ -59,31 +103,20 @@ export default function Home() {
 
   return (
     <div className="home-page page-enter">
-      <section className="hero-wrap">
-        <div
-          className="hero"
-          onPointerMove={(event) => {
-            if (event.pointerType !== "mouse") return;
-            const rect = event.currentTarget.getBoundingClientRect();
-            event.currentTarget.style.setProperty("--pointer-x", `${((event.clientX - rect.left) / rect.width - 0.5) * 12}px`);
-            event.currentTarget.style.setProperty("--pointer-y", `${((event.clientY - rect.top) / rect.height - 0.5) * 12}px`);
-          }}
-          onPointerLeave={(event) => {
-            event.currentTarget.style.setProperty("--pointer-x", "0px");
-            event.currentTarget.style.setProperty("--pointer-y", "0px");
-          }}
-        >
-          <div className="hero-picture" aria-hidden="true" />
-          <div className="hero-swoosh" aria-hidden="true" />
-          <div className="hero-orbit" aria-hidden="true"><span /><span /><span /></div>
+      <section className="hero-wrap" ref={introRef} aria-label="Giới thiệu Mân Đàn.FC">
+        <div className="hero">
+          <HeroScene />
+          <a className="intro-skip" href="#tim-san">Bỏ qua <span aria-hidden="true">↗</span></a>
           <div className="container hero-content">
             <h1>
               Tìm sân phù hợp,<br /><span>hẹn cuộc chơi.</span>
             </h1>
             <p>Khám phá những địa điểm thể thao dành cho bạn và bắt đầu cuộc hẹn tiếp theo.</p>
-            <a className="hero-action" href="#danh-sach-san">Khám phá sân <ArrowUpRight size={17} /></a>
           </div>
+          <a className="hero-scroll" href="#tim-san"><span>KÉO XUỐNG ĐỂ KHÁM PHÁ</span><ArrowDown size={16} /></a>
         </div>
+      </section>
+      <section className="home-discovery" id="tim-san" aria-label="Tìm kiếm sân">
         <div className="container search-container">
           <form className="search-bar" onSubmit={search}>
             <label className="search-field">
@@ -134,8 +167,7 @@ export default function Home() {
             </button>
           </form>
         </div>
-      </section>
-      <section className="container catalog-section" id="danh-sach-san">
+      <div className="container catalog-section" id="danh-sach-san">
         <div className="section-heading">
           <div>
             <h2>Sân dành cho bạn</h2>
@@ -222,6 +254,7 @@ export default function Home() {
             </button>
           </div>
         )}
+      </div>
       </section>
     </div>
   );

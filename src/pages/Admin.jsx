@@ -1,0 +1,163 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { CalendarDays, Eye, EyeOff, Plus, Store, Users } from "lucide-react";
+import { api } from "../lib/api";
+import { formatDate, money, time } from "../lib/format";
+import { ConfirmDialog, ErrorNotice } from "../components/Common";
+import ManagementWelcome from "../components/ManagementWelcome";
+
+function useAdminData(path, page = 1, refresh = 0) {
+  const [state, setState] = useState({ data: null, error: "" });
+  useEffect(() => {
+    let active = true;
+    setState({ data: null, error: "" });
+    api(`${path}${path.includes("?") ? "&" : "?"}page=${page}`)
+      .then((data) => { if (active) setState({ data, error: "" }); })
+      .catch((error) => { if (active) setState({ data: null, error: error.message }); });
+    return () => { active = false; };
+  }, [path, page, refresh]);
+  return state;
+}
+
+function PageHeading({ title, children }) {
+  return <div className="page-heading"><p className="section-kicker">QUẢN TRỊ HỆ THỐNG</p><h1>{title}</h1><p>{children}</p></div>;
+}
+
+function LoadState({ data, error }) {
+  if (error) return <ErrorNotice message={error} />;
+  if (!data) return <div className="skeleton skeleton-detail" />;
+  return null;
+}
+
+function Pagination({ data, page, setPage }) {
+  if (!data || data.pages <= 1) return null;
+  return <div className="management-pagination"><button className="button button-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button><span>Trang {page} / {data.pages}</span><button className="button button-secondary" disabled={page >= data.pages} onClick={() => setPage(page + 1)}>Trang sau</button></div>;
+}
+
+export function AdminOverview() {
+  const { data, error } = useAdminData("/admin/overview");
+  return <div className="container page-space page-enter">
+    <PageHeading title="Tổng quan">Theo dõi hoạt động trên toàn hệ thống Mân Đàn.FC.</PageHeading>
+    <ManagementWelcome admin />
+    <LoadState data={data} error={error} />
+    {data && <>
+      <div className="stats-grid">
+        <Link className="stat-card management-stat-link" to="/admin/users"><span className="stat-icon"><Users size={20} /></span><p>Tài khoản</p><strong>{data.users}</strong></Link>
+        <Link className="stat-card management-stat-link" to="/admin/courts"><span className="stat-icon"><Store size={20} /></span><p>Sân đang hiển thị</p><strong>{data.courts}</strong></Link>
+        <Link className="stat-card management-stat-link" to="/admin/bookings"><span className="stat-icon"><CalendarDays size={20} /></span><p>Lịch đặt</p><strong>{data.bookings}</strong></Link>
+      </div>
+    </>}
+  </div>;
+}
+
+export function AdminCourts() {
+  const [page, setPage] = useState(1);
+  const [refresh, setRefresh] = useState(0);
+  const [selected, setSelected] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const { data, error } = useAdminData("/admin/courts", page, refresh);
+  async function changeStatus() {
+    setBusy(true);
+    setActionError("");
+    try {
+      await api(`/admin/courts/${selected._id}/status`, { method: "PATCH", body: { active: !selected.active } });
+      setSelected(null);
+      setRefresh((value) => value + 1);
+    } catch (err) {
+      setSelected(null);
+      setActionError(err.message);
+    } finally { setBusy(false); }
+  }
+  return <div className="container page-space page-enter">
+    <PageHeading title="Danh sách sân">Xem và thay đổi trạng thái hiển thị của các sân.</PageHeading>
+    {(error || actionError) && <ErrorNotice message={error || actionError} />}
+    {!data && !error && <div className="skeleton skeleton-detail" />}
+    {data && <div className="panel management-table-panel">
+      <div className="management-table-heading"><h2>Tất cả sân</h2><span>{data.total} sân</span></div>
+      {data.courts.length ? <div className="table-scroll"><table><thead><tr><th>Tên sân</th><th>Chủ sân</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+        {data.courts.map((court) => <tr key={court._id}><td><strong>{court.name}</strong><small className="management-cell-sub">{court.address || court.city}</small></td><td>{court.owner?.name || "Chưa có chủ sân"}</td><td><span className={`status ${court.active ? "confirmed" : "cancelled"}`}>{court.active ? "Đang hiển thị" : "Đã ẩn"}</span></td><td><button className="text-link" onClick={() => setSelected(court)}>{court.active ? "Ẩn sân" : "Hiện sân"}</button></td></tr>)}
+      </tbody></table></div> : <p className="muted">Chưa có sân nào.</p>}
+      <Pagination data={data} page={page} setPage={setPage} />
+    </div>}
+    <ConfirmDialog open={Boolean(selected)} title={selected?.active ? "Ẩn sân này?" : "Hiện sân này?"} confirmLabel={selected?.active ? "Ẩn sân" : "Hiện sân"} busy={busy} onCancel={() => setSelected(null)} onConfirm={changeStatus}>
+      {selected?.active ? "Sân sẽ không còn xuất hiện trong tìm kiếm. Lịch đã đặt vẫn được giữ lại." : "Sân sẽ xuất hiện trở lại trong tìm kiếm."}
+    </ConfirmDialog>
+  </div>;
+}
+
+export function AdminUsers() {
+  const [page, setPage] = useState(1);
+  const [refresh, setRefresh] = useState(0);
+  const [showForm, setShowForm] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [values, setValues] = useState({ name: "", identity: "", password: "", confirm: "" });
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [success, setSuccess] = useState("");
+  const { data, error } = useAdminData("/admin/users", page, refresh);
+  const roles = { customer: "Người chơi", owner: "Chủ sân", admin: "Quản trị viên" };
+  const set = (name) => (event) => setValues((current) => ({ ...current, [name]: event.target.value }));
+  function closeForm() {
+    setShowForm(false);
+    setShowPassword(false);
+    setFormError("");
+    setValues({ name: "", identity: "", password: "", confirm: "" });
+  }
+  async function createOwner(event) {
+    event.preventDefault();
+    setFormError("");
+    setSuccess("");
+    if (values.password !== values.confirm) {
+      setFormError("Mật khẩu nhập lại chưa khớp.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { name, identity, password } = values;
+      await api("/admin/users", { method: "POST", body: { name, identity, password } });
+      closeForm();
+      setSuccess("Đã tạo tài khoản chủ sân. Hãy cung cấp thông tin đăng nhập an toàn cho chủ sân.");
+      setPage(1);
+      setRefresh((value) => value + 1);
+    } catch (err) {
+      setFormError(err.message);
+    } finally { setBusy(false); }
+  }
+  return <div className="container page-space page-enter">
+    <div className="owner-header"><PageHeading title="Tài khoản">Danh sách tài khoản đã đăng ký trên hệ thống.</PageHeading>
+      {!showForm && <button className="button button-primary" onClick={() => { setSuccess(""); setShowForm(true); }}><Plus size={17} /> Thêm chủ sân</button>}
+    </div>
+    {success && <div className="notice notice-success management-user-notice" role="status">{success}</div>}
+    {showForm && <form className="panel form-stack management-user-form" onSubmit={createOwner}>
+      <div><h2>Thêm tài khoản chủ sân</h2><p>Tài khoản này chỉ có quyền quản lý các sân của mình.</p></div>
+      {formError && <ErrorNotice message={formError} />}
+      <div className="form-grid">
+        <label className="field"><span>Họ và tên</span><input required minLength={2} maxLength={80} autoComplete="name" value={values.name} onChange={set("name")} placeholder="Tên chủ sân" /></label>
+        <label className="field"><span>Email hoặc số điện thoại</span><input required maxLength={254} autoComplete="username" value={values.identity} onChange={set("identity")} placeholder="Email hoặc số điện thoại" /></label>
+        <div className="field"><label htmlFor="owner-initial-password">Mật khẩu ban đầu</label><span className="password-field"><input id="owner-initial-password" type={showPassword ? "text" : "password"} required minLength={8} maxLength={72} autoComplete="new-password" value={values.password} onChange={set("password")} placeholder="Tối thiểu 8 ký tự" /><button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></span></div>
+        <label className="field"><span>Nhập lại mật khẩu</span><input type={showPassword ? "text" : "password"} required minLength={8} maxLength={72} autoComplete="new-password" value={values.confirm} onChange={set("confirm")} placeholder="Nhập lại mật khẩu" /></label>
+      </div>
+      <p>Cung cấp thông tin đăng nhập cho chủ sân bằng cách an toàn.</p>
+      <div className="form-actions"><button type="button" className="button button-secondary" disabled={busy} onClick={closeForm}>Hủy</button><button className="button button-primary" disabled={busy}>{busy ? "Đang tạo..." : "Tạo tài khoản chủ sân"}</button></div>
+    </form>}
+    <LoadState data={data} error={error} />
+    {data && <div className="panel management-table-panel"><div className="management-table-heading"><h2>Tất cả tài khoản</h2><span>{data.total} tài khoản</span></div>
+      {data.users.length ? <div className="table-scroll"><table><thead><tr><th>Họ và tên</th><th>Email</th><th>Số điện thoại</th><th>Vai trò</th></tr></thead><tbody>{data.users.map((user) => <tr key={user._id}><td>{user.name}</td><td>{user.email || "—"}</td><td>{user.phone || "—"}</td><td>{roles[user.role] || user.role}</td></tr>)}</tbody></table></div> : <p className="muted">Chưa có tài khoản nào.</p>}
+      <Pagination data={data} page={page} setPage={setPage} />
+    </div>}
+  </div>;
+}
+
+export function AdminBookings() {
+  const [page, setPage] = useState(1);
+  const { data, error } = useAdminData("/admin/bookings", page);
+  return <div className="container page-space page-enter">
+    <PageHeading title="Lịch đặt">Theo dõi các lịch đặt trên toàn hệ thống.</PageHeading>
+    <LoadState data={data} error={error} />
+    {data && <div className="panel management-table-panel"><div className="management-table-heading"><h2>Tất cả lịch đặt</h2><span>{data.total} lịch</span></div>
+      {data.bookings.length ? <div className="table-scroll"><table><thead><tr><th>Sân</th><th>Người đặt</th><th>Ngày</th><th>Giờ</th><th>Giá</th><th>Trạng thái</th></tr></thead><tbody>{data.bookings.map((booking) => <tr key={booking._id}><td>{booking.court?.name || "—"}</td><td>{booking.user?.name || "—"}</td><td>{formatDate(booking.date)}</td><td>{time(booking.startMinute)}</td><td>{money(booking.price)}</td><td><span className={`status ${booking.status === "confirmed" ? "confirmed" : "cancelled"}`}>{booking.status === "confirmed" ? "Đã đặt" : "Đã hủy"}</span></td></tr>)}</tbody></table></div> : <p className="muted">Chưa có lịch đặt nào.</p>}
+      <Pagination data={data} page={page} setPage={setPage} />
+    </div>}
+  </div>;
+}

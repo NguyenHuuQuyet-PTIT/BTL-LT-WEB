@@ -9,6 +9,7 @@ import {
 } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import { Layout } from "./components/Layout";
+import { ManagementLayout } from "./components/ManagementLayout";
 const Home = lazy(() => import("./pages/Home"));
 const CourtDetail = lazy(() => import("./pages/CourtDetail"));
 const Auth = lazy(() => import("./pages/Auth"));
@@ -24,8 +25,15 @@ const CourtForm = lazy(() =>
 const OwnerStats = lazy(() =>
   import("./pages/Owner").then((module) => ({ default: module.OwnerStats })),
 );
+const OwnerBookings = lazy(() =>
+  import("./pages/Owner").then((module) => ({ default: module.OwnerBookings })),
+);
+const AdminOverview = lazy(() => import("./pages/Admin").then((module) => ({ default: module.AdminOverview })));
+const AdminCourts = lazy(() => import("./pages/Admin").then((module) => ({ default: module.AdminCourts })));
+const AdminUsers = lazy(() => import("./pages/Admin").then((module) => ({ default: module.AdminUsers })));
+const AdminBookings = lazy(() => import("./pages/Admin").then((module) => ({ default: module.AdminBookings })));
 
-function Protected({ owner = false }) {
+function Protected({ roles, management = false }) {
   const { user, loading } = useAuth();
   const location = useLocation();
   if (loading)
@@ -37,23 +45,28 @@ function Protected({ owner = false }) {
   if (!user)
     return (
       <Navigate
-        to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`}
+        to={`${management ? "/owner/login" : "/login"}?next=${encodeURIComponent(location.pathname + location.search)}`}
         replace
       />
     );
-  if (owner && user.role !== "owner")
+  if (roles && !roles.includes(user.role))
     return (
       <div className="container page-space">
         <div className="empty-state">
-          <h1>Chỉ dành cho chủ sân</h1>
-          <p>Vui lòng sử dụng tài khoản chủ sân để mở trang này.</p>
-          <Link className="button button-primary" to="/">
-            Về trang chủ
+          <h1>Bạn không có quyền truy cập</h1>
+          <p>Trang này không thuộc phạm vi quản lý của tài khoản hiện tại.</p>
+          <Link className="button button-primary" to={management ? "/owner" : "/"}>
+            {management ? "Về khu quản lý" : "Về trang chủ"}
           </Link>
         </div>
       </div>
     );
   return <Outlet />;
+}
+
+function ManagementHome() {
+  const { user } = useAuth();
+  return <Navigate to={user.role === "admin" ? "/admin" : "/owner/stats"} replace />;
 }
 
 export default function App() {
@@ -66,6 +79,26 @@ export default function App() {
       }
     >
       <Routes>
+        <Route path="owner/login" element={<Auth management />} />
+        <Route path="owner/register" element={<Auth management register />} />
+        <Route element={<Protected management roles={["owner", "admin"]} />}>
+          <Route element={<ManagementLayout />}>
+            <Route path="owner" element={<ManagementHome />} />
+            <Route element={<Protected management roles={["owner"]} />}>
+              <Route path="owner/courts" element={<OwnerCourts />} />
+              <Route path="owner/courts/new" element={<CourtForm />} />
+              <Route path="owner/courts/:id/edit" element={<CourtForm />} />
+              <Route path="owner/stats" element={<OwnerStats />} />
+              <Route path="owner/bookings" element={<OwnerBookings />} />
+            </Route>
+            <Route element={<Protected management roles={["admin"]} />}>
+              <Route path="admin" element={<AdminOverview />} />
+              <Route path="admin/courts" element={<AdminCourts />} />
+              <Route path="admin/bookings" element={<AdminBookings />} />
+              <Route path="admin/users" element={<AdminUsers />} />
+            </Route>
+          </Route>
+        </Route>
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="courts/:id" element={<CourtDetail />} />
@@ -75,12 +108,6 @@ export default function App() {
           <Route element={<Protected />}>
             <Route path="bookings" element={<Bookings />} />
             <Route path="account" element={<Account />} />
-          </Route>
-          <Route element={<Protected owner />}>
-            <Route path="owner/courts" element={<OwnerCourts />} />
-            <Route path="owner/courts/new" element={<CourtForm />} />
-            <Route path="owner/courts/:id/edit" element={<CourtForm />} />
-            <Route path="owner/stats" element={<OwnerStats />} />
           </Route>
           <Route
             path="*"

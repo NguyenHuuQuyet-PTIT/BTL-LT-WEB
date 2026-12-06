@@ -2,9 +2,19 @@ import jwt from "jsonwebtoken";
 import { User } from "../models/User.js";
 import { httpError } from "../lib/http.js";
 
+export function portalFromRequest(req) {
+  const portal = req.get("X-SanNha-Portal");
+  return ["customer", "management"].includes(portal) ? portal : null;
+}
+
+export const sessionCookie = (portal) => portal === "management" ? "session_management" : "session_customer";
+
 export async function requireAuth(req, _res, next) {
   try {
-    const token = req.cookies.session;
+    const portal = portalFromRequest(req);
+    const token = portal
+      ? req.cookies[sessionCookie(portal)] || req.cookies.session
+      : req.cookies.session_customer || req.cookies.session_management || req.cookies.session;
     if (!token) throw httpError(401, "Vui lòng đăng nhập để tiếp tục.");
     let payload;
     try {
@@ -19,6 +29,8 @@ export async function requireAuth(req, _res, next) {
     }
     const user = await User.findById(payload.sub);
     if (!user) throw httpError(401, "Tài khoản không còn tồn tại.");
+    if (portal === "management" && !["owner", "admin"].includes(user.role))
+      throw httpError(401, "Vui lòng đăng nhập bằng tài khoản quản lý.");
     req.user = user;
     next();
   } catch (error) {
@@ -29,5 +41,11 @@ export async function requireAuth(req, _res, next) {
 export function requireOwner(req, _res, next) {
   if (req.user.role !== "owner")
     return next(httpError(403, "Chức năng này dành cho chủ sân."));
+  next();
+}
+
+export function requireAdmin(req, _res, next) {
+  if (req.user.role !== "admin")
+    return next(httpError(403, "Chức năng này dành cho quản trị viên."));
   next();
 }

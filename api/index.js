@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { createApp } from "../server/app.js";
-import { User } from "../server/models/User.js";
+import { migrateUserIndexes } from "../server/models/User.js";
 import { Booking } from "../server/models/Booking.js";
 
 const app = createApp();
@@ -19,7 +19,7 @@ async function connect() {
         await mongoose.connect(process.env.MONGODB_URI, {
           serverSelectionTimeoutMS: 10000,
         });
-      await Promise.all([User.init(), Booking.init()]);
+      await Promise.all([migrateUserIndexes(), Booking.init()]);
     })().catch((error) => {
       connection = undefined;
       throw error;

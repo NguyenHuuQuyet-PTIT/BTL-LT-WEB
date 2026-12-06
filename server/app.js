@@ -7,9 +7,15 @@ import { authRouter } from "./routes/auth.js";
 import { courtsRouter } from "./routes/courts.js";
 import { bookingsRouter } from "./routes/bookings.js";
 import { ownerRouter } from "./routes/owner.js";
+import { adminRouter } from "./routes/admin.js";
+import { googleRouter } from "./routes/google.js";
 
-export function createApp() {
+export function createApp({ sendVerificationEmail, sendVerificationSms, checkVerificationSms, googleAuthClient } = {}) {
   const app = express();
+  if (sendVerificationEmail) app.locals.sendVerificationEmail = sendVerificationEmail;
+  if (sendVerificationSms) app.locals.sendVerificationSms = sendVerificationSms;
+  if (checkVerificationSms) app.locals.checkVerificationSms = checkVerificationSms;
+  if (googleAuthClient) app.locals.googleAuthClient = googleAuthClient;
   app.disable("x-powered-by");
   if (process.env.VERCEL) app.set("trust proxy", 1);
   app.use((_req, res, next) => {
@@ -34,9 +40,11 @@ export function createApp() {
     res.json({ ok: mongoose.connection.readyState === 1 }),
   );
   app.use("/api/auth", authRouter);
+  app.use("/api/auth", googleRouter);
   app.use("/api/courts", courtsRouter);
   app.use("/api/bookings", bookingsRouter);
   app.use("/api/owner", ownerRouter);
+  app.use("/api/admin", adminRouter);
   app.use("/api", (_req, res) =>
     res.status(404).json({ message: "Không tìm thấy API." }),
   );
@@ -51,6 +59,7 @@ export function createApp() {
     if (error.code === 11000) {
       const message = error.keyPattern?.email
         ? "Email này đã được đăng ký."
+        : error.keyPattern?.phoneLogin ? "Số điện thoại này đã được đăng ký."
         : "Một hoặc nhiều khung giờ vừa được đặt. Vui lòng chọn lại.";
       return res.status(409).json({ message });
     }
@@ -70,6 +79,7 @@ export function createApp() {
           status === 500
             ? "Đã có lỗi xảy ra. Vui lòng thử lại."
             : error.message,
+        ...(error.code && typeof error.code === "string" ? { code: error.code } : {}),
       });
   });
   return app;
