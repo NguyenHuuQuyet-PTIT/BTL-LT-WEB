@@ -575,15 +575,23 @@ function ProposalCard({ proposal, confirmed, confirming, error, onConfirm }) {
 function WeatherSuggestion({ context, suggestion, locationStatus, locationError, onLocation, onRefresh, onNavigate }) {
   const forecast = suggestion?.forecast;
   const date = formatDate(context.date);
+  const hasArea = Boolean(context.city || context.coordinates);
+  const estimatedByIp = context.usingLocation && context.locationSource === "ip";
   return <aside className="ai-chat-weather" data-chat-anchor="weather" aria-label="Gợi ý sân theo thời tiết" aria-live="polite">
     <div className="ai-chat-weather-title"><CloudSun size={17} /><strong>Góc thời tiết & sân chơi</strong>
-      {(context.city || context.coordinates) && <button type="button" onClick={onRefresh} disabled={suggestion?.status === "loading" || suggestion?.refreshing}>Cập nhật</button>}
+      {hasArea && <button type="button" onClick={onRefresh} disabled={suggestion?.status === "loading" || suggestion?.refreshing}>Cập nhật</button>}
     </div>
-    {!context.city && !context.coordinates ? <>
-      <p>{locationStatus === "locating" ? "Mình đang xác định khu vực; bạn cũng có thể chọn thành phố ở mục Thời tiết." : locationError || "Chưa xác định được khu vực qua IP. Bạn có thể chọn thành phố ở mục Thời tiết hoặc dùng vị trí thiết bị."}</p>
+    {hasArea && <p className="ai-weather-place"><MapPin size={13} /> {context.usingLocation ? context.locationLabel || context.city || "Khu vực của bạn" : context.city}{context.usingLocation ? context.locationSource === "device" ? " · vị trí thiết bị" : " · ước tính theo IP" : ""} <span>· {date}</span></p>}
+    {estimatedByIp && <>
+      <button type="button" className="ai-weather-location" disabled={locationStatus === "locating"} onClick={onLocation}>
+        <MapPin size={14} /> {locationStatus === "locating" ? "Đang lấy vị trí…" : "Dùng vị trí thiết bị"}
+      </button>
+      {locationError && <p>{locationError}</p>}
+    </>}
+    {!hasArea ? <>
+      <p>{locationStatus === "locating" ? "Đang xác định khu vực. Bạn cũng có thể chọn tỉnh, thành phố trong mục Thời tiết." : locationError || "Chưa xác định được khu vực qua IP. Bạn có thể chọn tỉnh, thành phố hoặc dùng vị trí thiết bị."}</p>
       {locationStatus !== "locating" && <button type="button" className="ai-weather-location" onClick={onLocation}><MapPin size={14} /> Dùng vị trí của tôi</button>}
     </> : suggestion?.status === "loading" || !suggestion ? <p>Đang xem thời tiết và kiểm tra lịch sân cho bạn…</p> : suggestion.status === "error" ? <p>Chưa lấy được dự báo. Bạn hãy bấm cập nhật hoặc thử lại sau nhé.</p> : <>
-      <p className="ai-weather-place"><MapPin size={13} /> {context.usingLocation ? context.locationLabel || context.city || "Khu vực của bạn" : context.city}{context.usingLocation ? context.locationSource === "device" ? " · vị trí thiết bị" : " · ước tính theo IP" : ""} <span>· {date}</span></p>
       {context.date === today() && forecast?.current && <p><strong>Hiện tại khoảng {Math.round(forecast.current.temperature)}°C{weatherLabel(forecast.current.code) ? `, ${weatherLabel(forecast.current.code)}` : ""}</strong> · dữ liệu mô hình Open-Meteo</p>}
       {suggestion.status === "weather-only" && forecast?.days?.[context.date] && <p>Dự báo ngày {date}: {Math.round(forecast.days[context.date].min)}–{Math.round(forecast.days[context.date].max)}°C · khả năng mưa cao nhất {Math.round(forecast.days[context.date].rain)}%.</p>}
       {suggestion.status === "choose-city" && <p>Chọn thành phố trong mục Thời tiết để mình tìm sân gần bạn nhé.</p>}

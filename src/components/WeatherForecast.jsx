@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Cloud, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSun, Droplet, MapPin, Moon, Snowflake, Sun, Wind, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Cloud, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSun, Droplet, LocateFixed, MapPin, Moon, Snowflake, Sun, Wind, X } from "lucide-react";
 import CityPicker from "./CityPicker";
 import WeatherAtmosphere from "./WeatherAtmosphere";
 import { useWeatherContext } from "./WeatherContext";
@@ -61,7 +61,7 @@ function WeatherNavigation({ unit, previous, next, onMove }) {
 }
 
 export default function WeatherForecast() {
-  const { context, setContext, locationStatus, locationError, requestLocation, requestDeviceLocation } = useWeatherContext();
+  const { context, chooseProvince, devicePending, locationStatus, locationError, requestLocation, requestDeviceLocation } = useWeatherContext();
   const id = useId();
   const [selection, setSelection] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -159,7 +159,7 @@ export default function WeatherForecast() {
     if (context.courtId) setSelection({ basis: context.city, city: next });
     else {
       setSelection(null);
-      setContext((current) => ({ ...current, city: next, district: "" }));
+      chooseProvince(next);
     }
   }
   function chooseDate(next) {
@@ -198,6 +198,12 @@ export default function WeatherForecast() {
         <div className="weather-panel-body">
           {opened && <>
           <div className="weather-place"><MapPin size={17} aria-hidden="true" /><span>Khu vực</span><CityPicker value={province?.name || city || ""} onChange={chooseCity} fixedOptions={weatherProvinceOptions} allLabel="Chọn tỉnh / thành" optionsLabel="Tỉnh, thành phố dự báo" /></div>
+          {!context.courtId && (city || coordinates) && <div className="weather-location-controls">
+            <span>{usingLocation ? context.locationSource === "device" ? "Theo vị trí thiết bị" : "Khu vực ước tính theo IP" : "Theo khu vực đã chọn"}</span>
+            <button type="button" disabled={devicePending} onClick={requestDeviceLocation}><LocateFixed size={14} aria-hidden="true" />{devicePending ? "Đang định vị…" : "Dùng vị trí thiết bị"}</button>
+            {!usingLocation || context.locationSource === "device" ? <button type="button" onClick={requestLocation}>Dùng lại IP</button> : null}
+            {locationError && <small role="status">{locationError}</small>}
+          </div>}
           {!city && !coordinates ? <div className="weather-empty"><CloudSun size={28} /><strong>{locationStatus === "locating" ? "Đang xác định khu vực…" : "Chọn khu vực để xem dự báo"}</strong><span>{locationError || "Bạn có thể chọn thành phố hoặc dùng vị trí thiết bị."}</span>{locationStatus !== "locating" && <><button className="weather-retry" type="button" onClick={requestDeviceLocation}>Dùng vị trí của tôi</button><button className="weather-retry" type="button" onClick={requestLocation}>Thử lại qua IP</button></>}</div> : error ? (
             <div className="weather-empty" role="status"><strong>Chưa tải được dự báo</strong><span>{error}</span><button className="weather-retry" type="button" onClick={() => setRetry((value) => value + 1)}>Thử lại</button></div>
           ) : !data ? <div className="weather-empty" role="status">Đang tải dự báo…</div> : (
