@@ -1,10 +1,20 @@
+import { useEffect, useRef } from "react";
 import { LocateFixed, MapPin, X } from "lucide-react";
 import CityPicker from "./CityPicker";
 import { weatherProvinceOptions } from "../../shared/weather-provinces.js";
 import "./LocationPrompt.css";
 
 export default function LocationPrompt({ loading, error, onLocate, onDismiss, onCity }) {
-  return <section className="location-prompt" role="region" aria-label="Xác định vị trí">
+  const prompt = useRef(null);
+  useEffect(() => {
+    function dismissOutside(event) {
+      if (prompt.current && !prompt.current.contains(event.target)) onDismiss();
+    }
+    document.addEventListener("pointerdown", dismissOutside, true);
+    return () => document.removeEventListener("pointerdown", dismissOutside, true);
+  }, [onDismiss]);
+
+  return <section ref={prompt} className="location-prompt" role="region" aria-label="Xác định vị trí">
     <div className="location-prompt-heading">
       <span className="location-prompt-icon"><MapPin size={20} aria-hidden="true" /></span>
       <div><strong>Thời tiết gần bạn</strong><p>Chưa xác định được khu vực qua IP.</p></div>

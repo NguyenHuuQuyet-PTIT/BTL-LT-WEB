@@ -47,9 +47,10 @@ export default async function handler(req, res) {
       routePath = `/api/${route}`;
       req.url = `${routePath}${url.search}`;
     }
-    // OAuth start and capability checks use configuration only.
-    const configOnly = req.method === "GET" && (routePath === "/api/auth/config" || routePath === "/api/auth/google/start");
-    if (!configOnly) await connect();
+    // Geolocation, weather and OAuth start can serve requests without MongoDB.
+    const withoutDatabase = (req.method === "GET" && ["/api/auth/config", "/api/auth/google/start", "/api/weather/location", "/api/weather"].includes(routePath)) ||
+      (req.method === "POST" && routePath === "/api/weather/nearby");
+    if (!withoutDatabase) await connect();
     return app(req, res);
   } catch {
     return res

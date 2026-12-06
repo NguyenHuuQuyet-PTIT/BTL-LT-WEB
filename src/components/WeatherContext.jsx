@@ -6,6 +6,25 @@ import LocationPrompt from "./LocationPrompt";
 
 const fallback = { context: null, setContext: () => {}, locationStatus: "unavailable", locationError: "", requestLocation: () => {}, requestDeviceLocation: () => {} };
 const WeatherContext = createContext(fallback);
+const reverseGeocodeUrl = "https://api.bigdatacloud.net/data/reverse-geocode-client";
+let ipLookup;
+
+async function lookupIp(url, timeout) {
+  try {
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(timeout), credentials: "omit", referrerPolicy: "no-referrer",
+    });
+    if (response.ok && response.status !== 204) {
+      const place = await response.json();
+      if (parseIpLocation(place).status === "ready") return place;
+    }
+  } catch { /* The fallback can still resolve the area. */ }
+  return null;
+}
+
+async function locateByIp() {
+  return await lookupIp("/api/weather/location", 1500) || lookupIp(`${reverseGeocodeUrl}?localityLanguage=vi`, 2500);
+}
 
 export function WeatherProvider({ children }) {
   const [selection, setContext] = useState(() => ({ city: "", district: "", date: today(), courtId: "", courtName: "", sport: "" }));
@@ -18,22 +37,20 @@ export function WeatherProvider({ children }) {
   const requestLocation = useCallback(async ({ silent = false } = {}) => {
     const attempt = ++sequence.current;
     if (!silent) { setLocationError(""); setLocation((previous) => ({ ...previous, status: "locating", source: "ip" })); }
-    const [lookup, cities] = await Promise.allSettled([
-      fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=vi", {
-        signal: AbortSignal.timeout(8000), referrerPolicy: "no-referrer",
-      }).then((response) => {
-        if (!response.ok) throw new Error("IP location unavailable");
-        return response.json();
-      }),
-      readCourtCities(),
-    ]);
+    ipLookup ??= locateByIp().finally(() => { ipLookup = undefined; });
+    const place = await ipLookup;
     if (attempt !== sequence.current) return;
-    const next = { ...parseIpLocation(lookup.status === "fulfilled" ? lookup.value : null,
-      cities.status === "fulfilled" ? cities.value : []), source: "ip" };
-    if (silent && next.status !== "ready" && locationRef.current.status === "ready") return;
-    setLocation((previous) => previous.status === next.status && previous.source === next.source && previous.city === next.city && previous.label === next.label &&
-      previous.coordinates?.latitude === next.coordinates?.latitude && previous.coordinates?.longitude === next.coordinates?.longitude
-      ? previous : next);
+    const publish = (cities) => {
+      if (attempt !== sequence.current) return;
+      const next = { ...parseIpLocation(place, cities), source: "ip" };
+      if (silent && next.status !== "ready" && locationRef.current.status === "ready") return;
+      setLocation((previous) => previous.status === next.status && previous.source === next.source && previous.city === next.city && previous.label === next.label &&
+        previous.coordinates?.latitude === next.coordinates?.latitude && previous.coordinates?.longitude === next.coordinates?.longitude
+        ? previous : next);
+    };
+    if (!silent || !place) publish();
+    // Resolve legacy catalog names after the location is available for weather.
+    if (place) readCourtCities().then(publish).catch(() => { if (silent) publish(); });
   }, []);
   const requestDeviceLocation = useCallback(() => {
     const attempt = ++sequence.current;
@@ -52,7 +69,7 @@ export function WeatherProvider({ children }) {
       const coordinates = { latitude, longitude };
       const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude), localityLanguage: "vi" });
       const [lookup, cities] = await Promise.allSettled([
-        fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?${params}`, { signal: AbortSignal.timeout(8000), referrerPolicy: "no-referrer" })
+        fetch(`${reverseGeocodeUrl}?${params}`, { signal: AbortSignal.timeout(8000), referrerPolicy: "no-referrer" })
           .then((response) => { if (!response.ok) throw new Error("Location unavailable"); return response.json(); }),
         readCourtCities(),
       ]);

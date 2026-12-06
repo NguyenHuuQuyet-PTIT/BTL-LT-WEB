@@ -208,6 +208,29 @@ export function createWeatherRouter() {
   const forecastCache = new Map();
   let inFlight = 0;
 
+  router.get("/location", (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    if (req.get("Sec-Fetch-Site") === "cross-site") throw httpError(403, "Yêu cầu không hợp lệ.");
+    if (process.env.VERCEL !== "1" || req.get("x-vercel-ip-country") !== "VN") return res.status(204).end();
+
+    let city = "";
+    try { city = decodeURIComponent(req.get("x-vercel-ip-city") || "").trim(); }
+    catch { /* Coordinates may still be available. */ }
+    if (city.length > 80 || !validLocationChars.test(city)) city = "";
+
+    const latitude = Number(req.get("x-vercel-ip-latitude")?.trim() || NaN);
+    const longitude = Number(req.get("x-vercel-ip-longitude")?.trim() || NaN);
+    const hasCoordinates = Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
+      Number.isFinite(longitude) && longitude >= -180 && longitude <= 180 && (latitude !== 0 || longitude !== 0);
+    if (!hasCoordinates && !weatherProvinceFor(city)) return res.status(204).end();
+
+    return res.json({
+      countryCode: "VN",
+      city,
+      ...(hasCoordinates ? { latitude: Math.round(latitude * 100) / 100, longitude: Math.round(longitude * 100) / 100 } : {}),
+    });
+  });
+
   router.post("/nearby", rateLimit({
     windowMs: 60_000, limit: 15, standardHeaders: "draft-8", legacyHeaders: false,
     message: { message: "Chưa tải được dự báo thời tiết." },
