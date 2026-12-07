@@ -41,9 +41,11 @@ npm run admin:grant -- email@example.com
 
 Khởi động lại ứng dụng sau khi sửa `.env`.
 
-## Phân công công việc
 
-| Công việc hoặc chức năng | Phạm vi thực hiện | File liên quan | Người thực hiện | Commit |
+
+##>>>>> Phân công công việc <<<<<
+
+| Tính năng | Phạm vi thực hiện | File liên quan | Người thực hiện | Commit |
 | --- | --- | --- | --- | --- |
 | Khởi tạo và phát triển dự án | Thiết lập React, React Router và hai cổng Vite. Tổ chức Express theo router, cấu hình proxy `/api` và lệnh chạy cục bộ. | [Cấu hình Vite](vite.config.js), [route React](src/App.jsx), [app Express](server/app.js), [lệnh npm](package.json). |  | [3153f66](https://github.com/NguyenHuuQuyet-PTIT/BTL-LT-WEB/commit/3153f66c56acec87b937bd81ac94e7047039cb98), [0b27c63](https://github.com/NguyenHuuQuyet-PTIT/BTL-LT-WEB/commit/0b27c63c105598e4140c317dfab22f640fb24c27) |
 | Thiết kế giao diện | Xây dựng bố cục, thanh điều hướng và phong cách hiển thị cho cổng khách và cổng quản lý. Điều chỉnh giao diện cho máy tính và điện thoại. | [Bố cục cổng khách](src/components/Layout.jsx), [bố cục cổng quản lý](src/components/ManagementLayout.jsx), [CSS chung](src/index.css), [CSS quản lý](src/management.css). |  | [c6b905e](https://github.com/NguyenHuuQuyet-PTIT/BTL-LT-WEB/commit/c6b905e4f64b12a52dc690e70e96d8da2f9a13bc), [17130db](https://github.com/NguyenHuuQuyet-PTIT/BTL-LT-WEB/commit/17130db0654c5e76698d186c95c6e7ad2d65ef6b) |
