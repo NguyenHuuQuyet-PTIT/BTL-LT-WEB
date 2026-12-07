@@ -509,6 +509,8 @@ courtsRouter.get("/:id/availability", async (req, res) => {
 });
 
 courtsRouter.get("/:id/reviews", async (req, res) => {
+  // Quyền đánh giá và đánh giá của chính khách phụ thuộc vào phiên đăng nhập.
+  res.set("Cache-Control", "private, no-store");
   if (!validateObjectId(req.params.id))
     throw httpError(404, "Không tìm thấy sân.");
   const court = await Court.findOne({ _id: req.params.id, active: true })
