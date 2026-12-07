@@ -43,7 +43,7 @@ Khởi động lại ứng dụng sau khi sửa `.env`.
 
 
 
-##>>>>> Phân công công việc <<<<<
+## >>>>> Phân công công việc <<<<<
 
 | Tính năng | Phạm vi thực hiện | File liên quan | Người thực hiện | Commit |
 | --- | --- | --- | --- | --- |
