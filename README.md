@@ -43,10 +43,12 @@ Khởi động lại ứng dụng sau khi sửa `.env`.
 
 ## Phân công công việc
 
-Điền tên thành viên và commit hoặc pull request tương ứng với phần đã thực hiện. Mỗi thành viên chọn ít nhất một chức năng có đủ thêm, sửa, xóa để trình bày luồng từ giao diện qua API đến cơ sở dữ liệu.
-
-| Chức năng | Giao diện và thao tác | API và cơ sở dữ liệu | Người thực hiện | Commit hoặc PR |
+| Công việc hoặc chức năng | Phạm vi thực hiện | File liên quan | Người thực hiện | Commit |
 | --- | --- | --- | --- | --- |
+| Khởi tạo và phát triển dự án | Thiết lập React, React Router và hai cổng Vite. Tổ chức Express theo router, cấu hình proxy `/api` và lệnh chạy cục bộ. | [Cấu hình Vite](vite.config.js), [route React](src/App.jsx), [app Express](server/app.js), [lệnh npm](package.json). |  |  |
+| Thiết kế và cấu hình cơ sở dữ liệu | Thiết lập MongoDB Atlas và `MONGODB_URI`. Định nghĩa quan hệ người dùng, sân và lịch đặt, tạo chỉ mục và chuẩn bị dữ liệu mẫu. | [Mẫu biến môi trường](.env.example), [kết nối MongoDB](server/index.js), [models](server/models), [nạp dữ liệu mẫu](server/seed.js). |  |  |
+| Triển khai và kiểm tra bản chạy | Build cổng khách và cổng quản lý, cấu hình biến môi trường trên Vercel, kiểm tra URL và kết nối CSDL qua `/api/health`. | [Cấu hình build](package.json), [Vercel](vercel.json), [API triển khai](api/index.js). |  |  |
+| Kiểm thử và tích hợp | Kiểm tra các luồng đăng nhập, phân quyền, thêm/sửa/ẩn sân, chống đặt trùng giờ và giao diện trên điện thoại. | [Lệnh kiểm thử](package.json), [API đặt sân](server/routes/bookings.js), [middleware xác thực](server/middleware/auth.js). |  |  |
 | Quản lý sân | [Giao diện chủ sân](src/pages/Owner.jsx) để thêm sân, sửa giá hoặc giờ hoạt động, ẩn sân và mở lại. | [API sân](server/routes/courts.js) tạo, sửa và xóa mềm sân bằng `active: false`. [API chủ sân](server/routes/owner.js) khôi phục sân. [Model Court](server/models/Court.js) lưu sân và tham chiếu chủ sân. |  |  |
 | Xem lịch, đặt và hủy sân | [Chi tiết sân](src/pages/CourtDetail.jsx), [giỏ đặt sân](src/pages/Cart.jsx) và [lịch sử](src/pages/Bookings.jsx). Quản trị viên đổi giờ trong [hộp đổi lịch](src/components/AdminBookingEditDialog.jsx). | [API lịch trống](server/routes/courts.js), [đặt/hủy sân](server/routes/bookings.js) và [đổi lịch](server/routes/admin.js). [Model Booking](server/models/Booking.js) lưu các khung 30 phút và có chỉ mục chống trùng giờ. |  |  |
 | Đánh giá sân | [Tab Đánh giá](src/pages/CourtDetail.jsx) cho khách có lịch đã xác nhận gửi, sửa và xóa đánh giá của mình. | [API đánh giá](server/routes/courts.js) tạo hoặc cập nhật theo cặp sân và khách, xóa đánh giá rồi tính lại điểm sân qua [model Review](server/models/Review.js). |  |  |
