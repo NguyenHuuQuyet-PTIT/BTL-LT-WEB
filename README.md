@@ -41,6 +41,21 @@ npm run admin:grant -- email@example.com
 
 Khởi động lại ứng dụng sau khi sửa `.env`.
 
+## Phân công công việc
+
+Điền tên thành viên và commit hoặc pull request tương ứng với phần đã thực hiện. Mỗi thành viên chọn ít nhất một chức năng có đủ thêm, sửa, xóa để trình bày luồng từ giao diện qua API đến cơ sở dữ liệu.
+
+| Chức năng | Giao diện và thao tác | API và cơ sở dữ liệu | Người thực hiện | Commit hoặc PR |
+| --- | --- | --- | --- | --- |
+| Quản lý sân | [Giao diện chủ sân](src/pages/Owner.jsx) để thêm sân, sửa giá hoặc giờ hoạt động, ẩn sân và mở lại. | [API sân](server/routes/courts.js) tạo, sửa và xóa mềm sân bằng `active: false`. [API chủ sân](server/routes/owner.js) khôi phục sân. [Model Court](server/models/Court.js) lưu sân và tham chiếu chủ sân. |  |  |
+| Xem lịch, đặt và hủy sân | [Chi tiết sân](src/pages/CourtDetail.jsx), [giỏ đặt sân](src/pages/Cart.jsx) và [lịch sử](src/pages/Bookings.jsx). Quản trị viên đổi giờ trong [hộp đổi lịch](src/components/AdminBookingEditDialog.jsx). | [API lịch trống](server/routes/courts.js), [đặt/hủy sân](server/routes/bookings.js) và [đổi lịch](server/routes/admin.js). [Model Booking](server/models/Booking.js) lưu các khung 30 phút và có chỉ mục chống trùng giờ. |  |  |
+| Đánh giá sân | [Tab Đánh giá](src/pages/CourtDetail.jsx) cho khách có lịch đã xác nhận gửi, sửa và xóa đánh giá của mình. | [API đánh giá](server/routes/courts.js) tạo hoặc cập nhật theo cặp sân và khách, xóa đánh giá rồi tính lại điểm sân qua [model Review](server/models/Review.js). |  |  |
+| Quản lý giải đấu | [Trang quản lý giải](src/pages/ManageTournaments.jsx) để tạo giải, duyệt đội, xếp hoặc sửa lịch trận và hủy giải. [Trang giải](src/pages/Tournaments.jsx) cho khách xem và đăng ký đội. | [API giải đấu](server/routes/tournaments.js) lưu [Tournament](server/models/Tournament.js), giữ hoặc nhả các khung sân liên quan trong [Booking](server/models/Booking.js). |  |  |
+| Đăng ký, đăng nhập và phân quyền | [Form tài khoản](src/pages/Auth.jsx), [hồ sơ](src/pages/Account.jsx) và [AuthContext](src/AuthContext.jsx) đồng bộ trạng thái đăng nhập. | [API xác thực](server/routes/auth.js) dùng bcrypt và JWT. [Middleware](server/middleware/auth.js) kiểm tra phiên và vai trò lưu trong [User](server/models/User.js). |  |  |
+| Tìm kiếm sân, lịch sử và thống kê | [Trang tìm sân](src/pages/Home.jsx) lọc và phân trang. [Lịch sử](src/pages/Bookings.jsx) và [giao diện chủ sân](src/pages/Owner.jsx) hiển thị đơn đặt và báo cáo. | [API tra cứu](server/routes/courts.js), [lịch sử khách](server/routes/bookings.js) và [thống kê chủ sân](server/routes/owner.js) đọc `Court` và `Booking`. |  |  |
+| Thanh toán VietQR và mã giảm giá | [Giỏ đặt sân](src/pages/Cart.jsx) hiển thị giá và mã VietQR. [Trang quản lý mã](src/pages/AdminCoupons.jsx) tạo, cập nhật hoặc tạm dừng mã giảm giá. | [API đặt sân](server/routes/bookings.js) tính lại giá và tạo đơn. [Webhook](server/routes/payments.js) đối soát giao dịch. [Model Coupon](server/models/Coupon.js) lưu điều kiện ưu đãi. |  |  |
+| Tìm đồng đội và nhóm chơi | [Trang cộng đồng](src/pages/Community.jsx) cho đăng, tham gia hoặc đóng bài. [Trang nhóm](src/pages/Teams.jsx) cho mời thành viên, nhắn tin và chia chi phí. | [API cộng đồng](server/routes/community.js) quản lý [bài tìm trận](server/models/MatchPost.js), [nhóm](server/models/TeamGroup.js), [tin nhắn](server/models/TeamMessage.js) và [khoản chia](server/models/TeamExpense.js). |  |  |
+
 ## Bản dựng và bản quyền
 
 `npm run build` tạo bản dựng cổng khách tại `dist/` và cổng quản lý tại `dist-management/`.
