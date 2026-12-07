@@ -1,11 +1,91 @@
-THÔNG BÁO BẢN QUYỀN MÂN ĐÀN.FC
+MÂN ĐÀN.FC
+THÔNG BÁO BẢN QUYỀN VÀ GHI NHẬN NGUỒN
+
+1. Bản quyền mã nguồn
 
 © 2026 Nguyễn Hữu Quyết (Quyết DEV PTIT) và các tác giả đóng góp.
-Mọi quyền đối với mã nguồn của dự án được bảo lưu bởi các chủ sở hữu tương ứng.
+Mọi quyền được bảo lưu đối với phần mã nguồn do các tác giả phát triển.
+Việc sao chép, sửa đổi hoặc phân phối phần mã nguồn này cần sự cho phép
+của chủ sở hữu quyền hoặc thuộc phạm vi pháp luật cho phép.
 
-Việc sao chép, sửa đổi hoặc phân phối mã nguồn cần có sự cho phép của chủ sở hữu quyền
-hoặc thuộc phạm vi pháp luật cho phép.
+Hình ảnh, dữ liệu, phông chữ và thư viện của bên thứ ba áp dụng
+giấy phép hoặc điều khoản tương ứng của từng nguồn.
 
-Thư viện, phông chữ, hình ảnh và dữ liệu bên thứ ba áp dụng giấy phép của từng nguồn.
-Dữ liệu dự báo do Open-Meteo cung cấp theo giấy phép CC BY 4.0.
-Nguồn dữ liệu https://open-meteo.com/
+2. Danh mục sân, ảnh sân và dữ liệu mô phỏng
+
+Danh mục sân và ảnh được đối chiếu theo từng bản ghi trong
+server/data/verified-court-catalog.json. Trường sourcePage dẫn đến
+trang tham chiếu và trường imageUrl trỏ đến ảnh lưu trong dự án.
+
+- Thế Giới Thể Thao — https://thegioithethao.vn/
+- Siêu Thị Cầu Lông — https://sieuthicaulong.vn/
+- Babolat Việt Nam — https://babolat.com.vn/
+- Decathlon Việt Nam — https://www.decathlon.vn/
+- ShopVNB — https://shopvnb.com/
+- Thể Thao Thiên Trường — https://thethaothientruong.vn/
+
+Danh mục mẫu trong server/data/venue-catalog.json tham chiếu Alobo.
+Trường sourceUrl dẫn đến trang tham chiếu của từng sân.
+https://www.alobo.vn/
+
+Danh mục Hà Nội ban đầu nằm trong server/data/hanoi-badminton-directory.json
+và server/data/hanoi-court-additions.json. Nguồn từng ảnh đã ghi nhận
+nằm ở trường sourcePage của server/data/hanoi-court-photos.json.
+Quyền sử dụng lại ảnh và nội dung gốc phụ thuộc vào điều khoản
+hoặc sự cho phép của chủ thể quyền tương ứng.
+
+Giờ hoạt động, giá và cấu hình sân con mô phỏng được tạo trong
+server/lib/catalog-schedule.js. Hồ sơ tài khoản, đơn đặt sân,
+đánh giá và bài đăng phát sinh từ hoạt động trên ứng dụng.
+
+3. Thời tiết, địa danh và vị trí
+
+- Open-Meteo cung cấp dữ liệu dự báo thời tiết và dự báo tổ hợp.
+  Dữ liệu API áp dụng Creative Commons Attribution 4.0 International.
+  Ứng dụng tổng hợp dữ liệu để hiện dự báo theo giờ và theo ngày.
+  https://open-meteo.com/en/terms
+  https://creativecommons.org/licenses/by/4.0/
+- GeoNames là nguồn dữ liệu địa danh của API tìm địa danh Open-Meteo.
+  Bộ dữ liệu GeoNames áp dụng CC BY 4.0.
+  https://open-meteo.com/en/docs/geocoding-api#attribution
+  https://www.geonames.org/export/
+- BigDataCloud cung cấp API tra tên khu vực từ vị trí của trình duyệt.
+  https://www.bigdatacloud.com/docs/free-api/free-reverse-geocode-to-city-api
+- Vercel cung cấp thông tin vị trí ước lượng theo IP. Ứng dụng ánh xạ
+  mã vùng ISO 3166-2 trong server/lib/ip-weather.js.
+  https://vercel.com/docs/headers/request-headers
+  https://www.iso.org/obp/ui/#iso:code:3166:VN
+- Danh mục tỉnh, thành và tên địa phương trước sắp xếp trong
+  shared/weather-provinces.js tham chiếu Nghị quyết 202/2025/QH15.
+  https://baochinhphu.vn/nghi-quyet-cua-quoc-hoi-ve-sap-xep-don-vi-hanh-chinh-cap-tinh-102250612191145158.htm
+
+4. Ảnh địa danh, phông chữ và thư viện
+
+- Ảnh địa danh trong public/images/weather/ đến từ Wikimedia Commons.
+  Tên tác giả, trang ảnh và giấy phép của từng ảnh được ghi trong
+  src/lib/weather-landmarks.js và hiển thị trong phần dự báo.
+  https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia
+- Thông tin nguồn và tác giả của một số ảnh minh họa giao diện
+  và video public/videos/waterfall.mp4 hiện chưa được ghi trong kho.
+- Be Vietnam Pro và Lora dùng SIL Open Font License 1.1. Văn bản
+  giấy phép nằm trong public/fonts/be-vietnam-pro-OFL.txt
+  và public/fonts/lora-OFL.txt.
+- Biểu tượng Lucide dùng giấy phép ISC, với các phần từ Feather
+  theo giấy phép MIT. Xem thông báo kèm theo gói lucide-react.
+  Các thư viện khác áp dụng giấy phép của từng gói. Danh mục và
+  phiên bản được ghi trong package.json và package-lock.json.
+
+5. Dịch vụ tích hợp
+
+- OpenAI Responses API hỗ trợ hai chatbot của ứng dụng.
+  https://developers.openai.com/api/reference/resources/responses/methods/create
+- Google OAuth hỗ trợ đăng nhập, Gmail SMTP gửi thư xác minh,
+  và Twilio Verify hỗ trợ xác minh qua SMS khi được cấu hình.
+  https://developers.google.com/identity/openid-connect/openid-connect
+  https://www.twilio.com/docs/verify/api
+- Google Maps mở tra cứu vị trí sân từ địa chỉ trong ứng dụng.
+  https://developers.google.com/maps/documentation/urls/get-started
+- VietQR của NAPAS được dùng cho mã chuyển khoản và webhook SePay
+  cung cấp thông tin giao dịch để đối soát.
+  https://www.napas.com.vn/dich-vu-chuyen-tien-nhanh-napas-247
+  https://docs.sepay.vn/tich-hop-webhooks.html

@@ -64,4 +64,4 @@ Khởi động lại ứng dụng sau khi sửa `.env`.
 
 `npm run build` tạo bản dựng cổng khách tại `dist/` và cổng quản lý tại `dist-management/`.
 
-[Thông báo bản quyền và ghi nhận nguồn dữ liệu](LICENSE)
+[Bản quyền, nguồn dữ liệu và giấy phép bên thứ ba](LICENSE)
